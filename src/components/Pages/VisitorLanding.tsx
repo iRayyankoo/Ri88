@@ -490,6 +490,7 @@ export default function VisitorLanding() {
                         <a href="#specs" className="hover:text-text-primary transition-colors">المواصفات</a>
                         <a href="#pricing" className="hover:text-text-primary transition-colors">الأسعار</a>
                         <Link href="/auth" className="hover:text-brand-primary transition-colors">دخول المنصة</Link>
+                        <a href="/privacy.html" className="hover:text-text-primary transition-colors underline underline-offset-4">سياسة الخصوصية</a>
                     </div>
 
                     <div className="flex flex-col items-center sm:items-end gap-1.5 text-text-muted">
