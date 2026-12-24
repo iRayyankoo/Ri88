@@ -34,6 +34,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: '/ri88-app/:path*',
+        headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'unsafe-none' }],
+      },
     ]
   },
 };
