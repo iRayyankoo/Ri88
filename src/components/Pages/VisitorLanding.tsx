@@ -219,6 +219,13 @@ export default function VisitorLanding() {
                                 <span>استعراض الأدوات</span>
                                 <ArrowUpLeft size={13} />
                             </a>
+                            <a
+                                href="/ri88-app/index.html"
+                                className="btn-outline-accent col-span-2 w-full sm:w-auto justify-center text-xs sm:text-sm py-2.5 sm:py-2 px-3 sm:px-4"
+                            >
+                                <span>تثبيت تطبيق Ri88</span>
+                                <ArrowUpLeft size={13} />
+                            </a>
                         </motion.div>
 
                         {/* Monospace Trust Specs */}

@@ -7,7 +7,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (names) {
       return Promise.all(
-        names.map(function (name) {
+        names.filter(function (name) { return !name.startsWith('ri88-public-app-'); }).map(function (name) {
           return caches.delete(name);
         })
       );
@@ -17,7 +17,7 @@ self.addEventListener('activate', function (e) {
       return self.clients.matchAll({ type: 'window' });
     }).then(function (clients) {
       clients.forEach(function (client) {
-        if (client.url && 'navigate' in client) {
+        if (client.url && 'navigate' in client && !new URL(client.url).pathname.startsWith('/ri88-app/')) {
           client.navigate(client.url);
         }
       });
