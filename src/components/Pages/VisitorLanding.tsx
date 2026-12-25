@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useVisitorLanding } from '@/hooks/useVisitorLanding';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import Logo from '@/components/Brand/Logo';
+import Ri88LiveHub from '@/components/Pages/Ri88LiveHub';
 
 export default function VisitorLanding() {
     const { popularTools, launchTool, handleStartFree } = useVisitorLanding();
@@ -124,6 +125,10 @@ export default function VisitorLanding() {
 
                     {/* Numbered Nav Links */}
                     <nav className="hidden lg:flex items-center gap-6 text-xs font-mono">
+                        <a href="#platforms" className="flex items-center gap-1.5 text-text-muted hover:text-text-primary transition-colors">
+                            <span className="nav-num">00</span>
+                            <span>المنصات الحية</span>
+                        </a>
                         <a href="#tools" className="flex items-center gap-1.5 text-text-muted hover:text-text-primary transition-colors">
                             <span className="nav-num">01</span>
                             <span>الأدوات المختارة</span>
@@ -308,6 +313,9 @@ export default function VisitorLanding() {
                 </div>
                 </div>
             </section>
+
+            {/* ── LIVE ECOSYSTEM HUB: ALL 5 RI88 PLATFORMS ── */}
+            <Ri88LiveHub />
 
             {/* ── SECTION 1: SELECTED TOOLS (WINDOW MOCKUPS) ── */}
             <section id="tools" className="relative z-10 py-20 px-4 sm:px-8 max-w-7xl mx-auto">
