@@ -38,8 +38,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
+        <script
+          id="ri88-theme-init"
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var d=document,r=d&&d.documentElement;if(!r)return;var p=null;if(typeof d.cookie==='string'&&d.cookie){var c=d.cookie.split(';');for(var i=0;i<c.length;i++){var s=c[i].trim();if(s.indexOf('ri88_theme=')===0){var v='';try{v=decodeURIComponent(s.slice(11)).trim();}catch(e){}if(v==='light'||v==='dark'||v==='system'){p=v;break;}}}}if(!p){try{var ls=window.localStorage.getItem('theme');if(ls==='light'||ls==='dark')p=ls;}catch(e){}}if(!p)p='system';var t=p;if(t==='system'){var dark=typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-color-scheme: dark)').matches;t=dark?'dark':'light';}r.dataset.theme=t;r.dataset.themePreference=p;r.classList.toggle('light',t==='light');r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;try{var a=window.localStorage.getItem('accent');if(a==='teal'||a==='cobalt'||a==='gold'||a==='violet')r.setAttribute('data-accent',a);}catch(e){}}catch(e){}})();`,
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />

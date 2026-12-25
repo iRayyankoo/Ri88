@@ -16,31 +16,148 @@ interface HubPlatform {
   name: string;
   description: string;
   accent: string;
+  accentLight: string;
+  accentDark: string;
   url: string;
+  total?: number;
   latest: HubArticle[];
 }
 
-const PLATFORMS: Omit<HubPlatform, 'latest'>[] = [
-  { platform: 'ai', name: 'مدار التقنية', description: 'أخبار التقنية والذكاء الاصطناعي', accent: '#2563eb', url: 'https://ai.ri88.info/' },
-  { platform: 'marketing', name: 'وراء الحملة', description: 'أخبار التسويق والحملات الإعلانية', accent: '#1f7a5c', url: 'https://marketing.ri88.info/' },
-  { platform: 'cx', name: 'جهة العميل', description: 'الخدمة بعيون اللي يستخدمها', accent: '#9333ea', url: 'https://cx.ri88.info/' },
-  { platform: 'build', name: 'كيف انبنى؟', description: 'دراسات مشاريع رقمية وهندسة بناء', accent: '#d97706', url: 'https://build.ri88.info/' },
-  { platform: 'design', name: 'مختبر التصميم', description: 'أنظمة التصميم والمعاينات التفاعلية الحيّة', accent: '#6366f1', url: 'https://design.ri88.info/home' },
+interface PlatformSeed extends Omit<HubPlatform, 'latest' | 'total'> {
+  envKey: string;
+}
+
+const PLATFORMS: PlatformSeed[] = [
+  {
+    platform: 'ai',
+    name: 'مدار التقنية',
+    description: 'أخبار التقنية والذكاء الاصطناعي',
+    accent: '#a73155',
+    accentLight: '#a73155',
+    accentDark: '#f3a4bd',
+    url: 'https://ai.ri88.info/',
+    envKey: 'RI88_AI_URL',
+  },
+  {
+    platform: 'marketing',
+    name: 'وراء الحملة',
+    description: 'أخبار التسويق والحملات الإعلانية',
+    accent: '#08675d',
+    accentLight: '#08675d',
+    accentDark: '#72d0bd',
+    url: 'https://marketing.ri88.info/',
+    envKey: 'RI88_MKT_URL',
+  },
+  {
+    platform: 'cx',
+    name: 'جهة العميل',
+    description: 'الخدمة بعيون اللي يستخدمها',
+    accent: '#65417e',
+    accentLight: '#65417e',
+    accentDark: '#d6b5f4',
+    url: 'https://cx.ri88.info/',
+    envKey: 'RI88_CX_URL',
+  },
+  {
+    platform: 'build',
+    name: 'كيف انبنى؟',
+    description: 'دراسات مشاريع رقمية وهندسة بناء',
+    accent: '#245fa9',
+    accentLight: '#245fa9',
+    accentDark: '#9bc7ff',
+    url: 'https://build.ri88.info/',
+    envKey: 'RI88_BUILD_URL',
+  },
+  {
+    platform: 'design',
+    name: 'مختبر التصميم',
+    description: 'أنظمة التصميم والمعاينات التفاعلية الحيّة',
+    accent: '#0066d6',
+    accentLight: '#0066d6',
+    accentDark: '#61a7ff',
+    url: 'https://design.ri88.info/home',
+    envKey: 'RI88_DESIGN_URL',
+  },
 ];
 
-async function fetchOne(p: Omit<HubPlatform, 'latest'>): Promise<HubPlatform> {
-  const endpoint = new URL('/api/ri88-latest.json', p.url).toString();
+function isSafeHttpUrl(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4500);
-    const res = await fetch(endpoint, { signal: ctrl.signal, next: { revalidate: 300 } });
-    clearTimeout(timer);
-    if (!res.ok) return { ...p, latest: [] };
-    const data = await res.json();
-    const latest = Array.isArray(data?.latest) ? data.latest.slice(0, 2) : [];
-    return { ...p, latest };
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
   } catch {
-    return { ...p, latest: [] };
+    return false;
+  }
+}
+
+function sanitizeImageUrl(value: unknown, baseUrl: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (isSafeHttpUrl(trimmed)) return trimmed;
+  if (trimmed.startsWith('/')) {
+    try {
+      const resolved = new URL(trimmed, baseUrl);
+      if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+        return resolved.toString();
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function sanitizeArticle(raw: unknown, baseUrl: string): HubArticle | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const title = typeof item.title === 'string' ? item.title.trim() : '';
+  const url = typeof item.url === 'string' ? item.url.trim() : '';
+  if (!title || !isSafeHttpUrl(url)) return null;
+
+  const summary = typeof item.summary === 'string' ? item.summary.trim() : '';
+  const topic = typeof item.topic === 'string' && item.topic.trim() ? item.topic.trim() : undefined;
+  const date = typeof item.date === 'string' && item.date.trim() ? item.date.trim() : undefined;
+  const image = sanitizeImageUrl(item.image, baseUrl);
+
+  const article: HubArticle = { title, summary, url };
+  if (topic) article.topic = topic;
+  if (date) article.date = date;
+  if (image) article.image = image;
+  return article;
+}
+
+async function fetchOne(seed: PlatformSeed): Promise<HubPlatform> {
+  const { envKey, ...canonical } = seed;
+  const envOverride = process.env[envKey]?.trim();
+  const fetchBase = envOverride && isSafeHttpUrl(envOverride) ? envOverride : canonical.url;
+  const endpoint = new URL('/api/ri88-latest.json', fetchBase).toString();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+
+  try {
+    const res = await fetch(endpoint, { signal: ctrl.signal, next: { revalidate: 300 } });
+    if (!res.ok) return { ...canonical, latest: [] };
+    const data = (await res.json()) as Record<string, unknown> | null;
+    const total =
+      typeof data?.total === 'number' && Number.isFinite(data.total) && data.total >= 0
+        ? Math.floor(data.total)
+        : undefined;
+    const latest = Array.isArray(data?.latest)
+      ? data.latest
+          .map((entry) => sanitizeArticle(entry, canonical.url))
+          .filter((entry): entry is HubArticle => entry !== null)
+          .slice(0, 2)
+      : [];
+    return total !== undefined
+      ? { ...canonical, total, latest }
+      : { ...canonical, latest };
+  } catch {
+    return { ...canonical, latest: [] };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
