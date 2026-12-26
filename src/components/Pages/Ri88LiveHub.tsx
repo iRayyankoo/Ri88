@@ -133,6 +133,18 @@ const CANONICAL_BY_KEY: Record<string, HubPlatform> = Object.fromEntries(
   FALLBACK_PLATFORMS.map((item) => [item.platform, item])
 );
 
+function isSafeHttpUrl(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  const trimmed = v.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function normalizePlatforms(incoming: unknown): HubPlatform[] {
   if (!Array.isArray(incoming) || incoming.length === 0) return FALLBACK_PLATFORMS;
   const byKey = new Map<string, Record<string, unknown>>();
@@ -148,10 +160,14 @@ function normalizePlatforms(incoming: unknown): HubPlatform[] {
       typeof match.total === 'number' && Number.isFinite(match.total) && match.total >= 0
         ? Math.floor(match.total)
         : undefined;
-    const latest = Array.isArray(match.latest)
-      ? (match.latest as HubArticle[]).filter(
-          (art) => art && typeof art.title === 'string' && typeof art.url === 'string'
-        )
+    const latest: HubArticle[] = Array.isArray(match.latest)
+      ? (match.latest as HubArticle[])
+          .filter((art) => art && typeof art.title === 'string' && art.title.trim().length > 0)
+          .map((art) => ({
+            ...art,
+            url: isSafeHttpUrl(art.url) ? art.url.trim() : canonical.url,
+            image: isSafeHttpUrl(art.image) ? art.image.trim() : undefined,
+          }))
       : [];
     return total !== undefined
       ? { ...canonical, total, latest }
