@@ -35,7 +35,7 @@ const PLATFORMS: PlatformSeed[] = [
     accent: '#a73155',
     accentLight: '#a73155',
     accentDark: '#f3a4bd',
-    url: 'https://ai.ri88.info/',
+    url: 'https://ai.ri88.org/',
     envKey: 'RI88_AI_URL',
   },
   {
@@ -45,7 +45,7 @@ const PLATFORMS: PlatformSeed[] = [
     accent: '#08675d',
     accentLight: '#08675d',
     accentDark: '#72d0bd',
-    url: 'https://marketing.ri88.info/',
+    url: 'https://marketing.ri88.org/',
     envKey: 'RI88_MKT_URL',
   },
   {
@@ -55,7 +55,7 @@ const PLATFORMS: PlatformSeed[] = [
     accent: '#65417e',
     accentLight: '#65417e',
     accentDark: '#d6b5f4',
-    url: 'https://cx.ri88.info/',
+    url: 'https://cx.ri88.org/',
     envKey: 'RI88_CX_URL',
   },
   {
@@ -65,7 +65,7 @@ const PLATFORMS: PlatformSeed[] = [
     accent: '#245fa9',
     accentLight: '#245fa9',
     accentDark: '#9bc7ff',
-    url: 'https://build.ri88.info/',
+    url: 'https://build.ri88.org/',
     envKey: 'RI88_BUILD_URL',
   },
   {
@@ -75,7 +75,7 @@ const PLATFORMS: PlatformSeed[] = [
     accent: '#0066d6',
     accentLight: '#0066d6',
     accentDark: '#61a7ff',
-    url: 'https://design.ri88.info/home',
+    url: 'https://design.ri88.org/home',
     envKey: 'RI88_DESIGN_URL',
   },
 ];

@@ -162,7 +162,7 @@ const DeveloperPortal = () => {
                             <Copy className="w-4 h-4 text-text-muted group-hover:text-text-primary cursor-pointer transition-colors" />
                         </div>
                         <p className="text-text-muted mb-2"># Example Request</p>
-                        <p><span className="text-purple-400">curl</span> -X POST &quot;https://api.ri88.info/v1/tools/process&quot; \</p>
+                        <p><span className="text-purple-400">curl</span> -X POST &quot;https://api.ri88.org/v1/tools/process&quot; \</p>
                         <p className="pl-4">  -H &quot;Authorization: Bearer <span className="text-brand-primary">YOUR_API_KEY</span>&quot; \</p>
                         <p className="pl-4">  -H &quot;Content-Type: application/json&quot; \</p>
                         <p className="pl-4">  -d &apos;{JSON.stringify({ input: "data", action: "run" })}&apos;</p>

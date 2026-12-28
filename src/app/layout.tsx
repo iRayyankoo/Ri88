@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Ri88 | بوابة المبدع العربي الرقمية",
     description: "أدوات ذكية ومعالجة ملفات متقدمة.",
-    url: "https://ri88.info",
+    url: "https://ri88.org",
     siteName: "Ri88",
     locale: "ar_SA",
     type: "website",

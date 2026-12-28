@@ -59,7 +59,7 @@ export function buildRi88ThemeCookie(pref: ThemePreference, hostname?: string): 
             : typeof window !== 'undefined' && window.location && typeof window.location.hostname === 'string'
                 ? window.location.hostname
                 : '';
-    const domainAttr = host === 'ri88.info' || host.endsWith('.ri88.info') ? '; Domain=.ri88.info' : '';
+    const domainAttr = host === 'ri88.org' || host.endsWith('.ri88.org') ? '; Domain=.ri88.org' : '';
     return `ri88_theme=${encodeURIComponent(safePref)}; Path=/; Max-Age=31536000; SameSite=Lax${domainAttr}`;
 }
 

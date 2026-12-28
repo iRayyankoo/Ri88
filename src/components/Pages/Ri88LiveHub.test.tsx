@@ -16,7 +16,7 @@ const MOCK_HUB_RESPONSE = {
       accent: '#a73155',
       accentLight: '#a73155',
       accentDark: '#f3a4bd',
-      url: 'https://ai.ri88.info/',
+      url: 'https://ai.ri88.org/',
       total: 946,
       latest: [
         {
@@ -24,13 +24,13 @@ const MOCK_HUB_RESPONSE = {
           summary: 'ملخص الخبر الأول في مدار التقنية',
           topic: 'الذكاء الاصطناعي',
           date: '2026-12-25',
-          url: 'https://ai.ri88.info/read?story=1',
-          image: 'https://ai.ri88.info/read/photo?id=1',
+          url: 'https://ai.ri88.org/read?story=1',
+          image: 'https://ai.ri88.org/read/photo?id=1',
         },
         {
           title: 'تحديث أدوات المطورين',
           summary: 'ملخص الخبر الثاني',
-          url: 'https://ai.ri88.info/read?story=2',
+          url: 'https://ai.ri88.org/read?story=2',
         },
       ],
     },
@@ -41,7 +41,7 @@ const MOCK_HUB_RESPONSE = {
       accent: '#08675d',
       accentLight: '#08675d',
       accentDark: '#72d0bd',
-      url: 'https://marketing.ri88.info/',
+      url: 'https://marketing.ri88.org/',
       total: 623,
       latest: [
         {
@@ -49,8 +49,8 @@ const MOCK_HUB_RESPONSE = {
           summary: 'قراءة معمقة لنتائج الحملة',
           topic: 'حملات',
           date: '2026-12-24',
-          url: 'https://marketing.ri88.info/read?story=1',
-          image: 'https://marketing.ri88.info/read/photo?id=1',
+          url: 'https://marketing.ri88.org/read?story=1',
+          image: 'https://marketing.ri88.org/read/photo?id=1',
         },
       ],
     },
@@ -61,7 +61,7 @@ const MOCK_HUB_RESPONSE = {
       accent: '#65417e',
       accentLight: '#65417e',
       accentDark: '#d6b5f4',
-      url: 'https://cx.ri88.info/',
+      url: 'https://cx.ri88.org/',
       total: 464,
       latest: [
         {
@@ -69,7 +69,7 @@ const MOCK_HUB_RESPONSE = {
           summary: 'كيف تحولت الرحلة الرقمية',
           topic: 'تجربة العميل',
           date: '2026-12-23',
-          url: 'https://cx.ri88.info/stories/1',
+          url: 'https://cx.ri88.org/stories/1',
         },
       ],
     },
@@ -80,7 +80,7 @@ const MOCK_HUB_RESPONSE = {
       accent: '#245fa9',
       accentLight: '#245fa9',
       accentDark: '#9bc7ff',
-      url: 'https://build.ri88.info/',
+      url: 'https://build.ri88.org/',
       total: 7,
       latest: [
         {
@@ -88,7 +88,7 @@ const MOCK_HUB_RESPONSE = {
           summary: 'قرارات معمارية وهندسية',
           topic: 'هندسة',
           date: '2026-12-22',
-          url: 'https://build.ri88.info/studies/1',
+          url: 'https://build.ri88.org/studies/1',
         },
       ],
     },
@@ -99,7 +99,7 @@ const MOCK_HUB_RESPONSE = {
       accent: '#0066d6',
       accentLight: '#0066d6',
       accentDark: '#61a7ff',
-      url: 'https://design.ri88.info/home',
+      url: 'https://design.ri88.org/home',
       total: 564,
       latest: [
         {
@@ -107,7 +107,7 @@ const MOCK_HUB_RESPONSE = {
           summary: 'توازن الألوان والطباعة',
           topic: 'أنظمة تصميم',
           date: '2026-12-21',
-          url: 'https://design.ri88.info/home',
+          url: 'https://design.ri88.org/home',
         },
       ],
     },

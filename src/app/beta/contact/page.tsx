@@ -12,7 +12,7 @@ export default function ContactPage() {
                     <Mail size={24} color="#D35BFF" />
                     <div>
                         <div style={{ fontWeight: 'bold' }}>البريد الإلكتروني</div>
-                        <div style={{ fontSize: '14px', color: '#888' }}>support@ri88.info</div>
+                        <div style={{ fontSize: '14px', color: '#888' }}>support@ri88.org</div>
                     </div>
                 </div>
 

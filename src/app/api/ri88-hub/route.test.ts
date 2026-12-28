@@ -3,11 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GET, revalidate } from './route';
 
 const EXPECTED_PALETTE: Record<string, { accentLight: string; accentDark: string; url: string }> = {
-  ai: { accentLight: '#a73155', accentDark: '#f3a4bd', url: 'https://ai.ri88.info/' },
-  marketing: { accentLight: '#08675d', accentDark: '#72d0bd', url: 'https://marketing.ri88.info/' },
-  cx: { accentLight: '#65417e', accentDark: '#d6b5f4', url: 'https://cx.ri88.info/' },
-  build: { accentLight: '#245fa9', accentDark: '#9bc7ff', url: 'https://build.ri88.info/' },
-  design: { accentLight: '#0066d6', accentDark: '#61a7ff', url: 'https://design.ri88.info/home' },
+  ai: { accentLight: '#a73155', accentDark: '#f3a4bd', url: 'https://ai.ri88.org/' },
+  marketing: { accentLight: '#08675d', accentDark: '#72d0bd', url: 'https://marketing.ri88.org/' },
+  cx: { accentLight: '#65417e', accentDark: '#d6b5f4', url: 'https://cx.ri88.org/' },
+  build: { accentLight: '#245fa9', accentDark: '#9bc7ff', url: 'https://build.ri88.org/' },
+  design: { accentLight: '#0066d6', accentDark: '#61a7ff', url: 'https://design.ri88.org/home' },
 };
 
 const LEGACY_HEXES = ['#2563eb', '#1f7a5c', '#9333ea', '#d97706', '#6366f1'];
@@ -35,11 +35,11 @@ describe('/api/ri88-hub GET route', () => {
 
   it('returns all 5 official light/dark brand pairs, total counts, sanitized latest items, and Cache-Control header', async () => {
     const totalsByHost: Record<string, number> = {
-      'ai.ri88.info': 946,
-      'marketing.ri88.info': 623,
-      'cx.ri88.info': 464,
-      'build.ri88.info': 7,
-      'design.ri88.info': 564,
+      'ai.ri88.org': 946,
+      'marketing.ri88.org': 623,
+      'cx.ri88.org': 464,
+      'build.ri88.org': 7,
+      'design.ri88.org': 564,
     };
 
     const fetchMock = vi.fn(async (input: string | URL) => {
@@ -59,7 +59,7 @@ describe('/api/ri88-hub GET route', () => {
               topic: 'تقنية',
               date: '2026-12-25',
               url: `https://${parsed.hostname}/read/1`,
-              image: parsed.hostname === 'design.ri88.info' ? '   ' : `https://${parsed.hostname}/img/1.jpg`,
+              image: parsed.hostname === 'design.ri88.org' ? '   ' : `https://${parsed.hostname}/img/1.jpg`,
             },
             {
               title: 'رابط غير آمن يجب حذفه',
@@ -152,7 +152,7 @@ describe('/api/ri88-hub GET route', () => {
       if (callIndex === 4) {
         return new Response(JSON.stringify({ total: -5, latest: 'bad' }), { status: 200 });
       }
-      return new Response(JSON.stringify({ total: Number.NaN, latest: [null, { title: '', url: 'https://design.ri88.info/x' }] }), {
+      return new Response(JSON.stringify({ total: Number.NaN, latest: [null, { title: '', url: 'https://design.ri88.org/x' }] }), {
         status: 200,
       });
     });
@@ -200,7 +200,7 @@ describe('/api/ri88-hub GET route', () => {
     };
 
     expect(requestedUrls).toContain('http://127.0.0.1:4101/api/ri88-latest.json');
-    expect(payload.platforms.find((p) => p.platform === 'ai')?.url).toBe('https://ai.ri88.info/');
+    expect(payload.platforms.find((p) => p.platform === 'ai')?.url).toBe('https://ai.ri88.org/');
     expect(payload.platforms.find((p) => p.platform === 'ai')?.total).toBe(12);
   });
 });

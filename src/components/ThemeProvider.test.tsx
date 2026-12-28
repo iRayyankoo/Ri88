@@ -132,15 +132,15 @@ describe('ThemeProvider & Contract #1 cross-domain ri88_theme sync', () => {
     expect(parseRi88ThemeCookie('')).toBeNull();
   });
 
-  it('scopes buildRi88ThemeCookie Domain=.ri88.info ONLY on ri88.info and *.ri88.info', () => {
-    expect(buildRi88ThemeCookie('light', 'ri88.info')).toBe(
-      'ri88_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.info'
+  it('scopes buildRi88ThemeCookie Domain=.ri88.org ONLY on ri88.org and *.ri88.org', () => {
+    expect(buildRi88ThemeCookie('light', 'ri88.org')).toBe(
+      'ri88_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.org'
     );
-    expect(buildRi88ThemeCookie('dark', 'www.ri88.info')).toBe(
-      'ri88_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.info'
+    expect(buildRi88ThemeCookie('dark', 'www.ri88.org')).toBe(
+      'ri88_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.org'
     );
-    expect(buildRi88ThemeCookie('system', 'ai.ri88.info')).toBe(
-      'ri88_theme=system; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.info'
+    expect(buildRi88ThemeCookie('system', 'ai.ri88.org')).toBe(
+      'ri88_theme=system; Path=/; Max-Age=31536000; SameSite=Lax; Domain=.ri88.org'
     );
     expect(buildRi88ThemeCookie('light', 'localhost')).toBe(
       'ri88_theme=light; Path=/; Max-Age=31536000; SameSite=Lax'
@@ -148,7 +148,7 @@ describe('ThemeProvider & Contract #1 cross-domain ri88_theme sync', () => {
     expect(buildRi88ThemeCookie('dark', '127.0.0.1')).toBe(
       'ri88_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax'
     );
-    expect(buildRi88ThemeCookie('light', 'evilri88.info')).toBe(
+    expect(buildRi88ThemeCookie('light', 'evilri88.org')).toBe(
       'ri88_theme=light; Path=/; Max-Age=31536000; SameSite=Lax'
     );
   });
