@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpLeft, Radio, Sparkles } from 'lucide-react';
 import { useTheme } from '@/components/ThemeProvider';
+import { PORTAL_CARD_KEYS, type PortalCardOverride } from '@/lib/ri88-control';
 
 interface HubArticle {
   title: string;
@@ -145,34 +146,164 @@ function isSafeHttpUrl(v: unknown): v is string {
   }
 }
 
-function normalizePlatforms(incoming: unknown): HubPlatform[] {
-  if (!Array.isArray(incoming) || incoming.length === 0) return FALLBACK_PLATFORMS;
+function sanitizeOptionalOverrideText(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, maxLen);
+}
+
+function buildNormalizedCard(
+  canonical: HubPlatform,
+  match?: Record<string, unknown>,
+  override?: Partial<PortalCardOverride>
+): HubPlatform {
+  const name =
+    sanitizeOptionalOverrideText(override?.name, 80) ??
+    sanitizeOptionalOverrideText(match?.name, 80) ??
+    canonical.name;
+  const description =
+    sanitizeOptionalOverrideText(override?.description, 240) ??
+    sanitizeOptionalOverrideText(match?.description, 240) ??
+    canonical.description;
+
+  const total =
+    typeof match?.total === 'number' && Number.isFinite(match.total) && match.total >= 0
+      ? Math.floor(match.total)
+      : undefined;
+  const latest: HubArticle[] = Array.isArray(match?.latest)
+    ? (match.latest as HubArticle[])
+        .filter((art) => art && typeof art.title === 'string' && art.title.trim().length > 0)
+        .map((art) => ({
+          ...art,
+          url: isSafeHttpUrl(art.url) ? art.url.trim() : canonical.url,
+          image: isSafeHttpUrl(art.image) ? art.image.trim() : undefined,
+        }))
+    : [];
+
+  return total !== undefined
+    ? { ...canonical, name, description, total, latest }
+    : { ...canonical, name, description, latest };
+}
+
+export function normalizePlatforms(
+  incoming: unknown,
+  cardOverrides?: Partial<Record<string, Partial<PortalCardOverride>>> | null
+): HubPlatform[] {
   const byKey = new Map<string, Record<string, unknown>>();
-  for (const raw of incoming) {
-    if (raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).platform === 'string') {
-      byKey.set((raw as Record<string, unknown>).platform as string, raw as Record<string, unknown>);
+  if (Array.isArray(incoming)) {
+    for (const raw of incoming) {
+      if (
+        raw &&
+        typeof raw === 'object' &&
+        typeof (raw as Record<string, unknown>).platform === 'string'
+      ) {
+        const key = (raw as Record<string, unknown>).platform as string;
+        if (!byKey.has(key)) {
+          byKey.set(key, raw as Record<string, unknown>);
+        }
+      }
     }
   }
-  return FALLBACK_PLATFORMS.map((canonical) => {
-    const match = byKey.get(canonical.platform);
-    if (!match) return canonical;
-    const total =
-      typeof match.total === 'number' && Number.isFinite(match.total) && match.total >= 0
-        ? Math.floor(match.total)
+
+  const hasKnownCardOverride = Boolean(
+    cardOverrides &&
+      typeof cardOverrides === 'object' &&
+      PORTAL_CARD_KEYS.some((key) => {
+        const entry = Object.prototype.hasOwnProperty.call(cardOverrides, key)
+          ? cardOverrides[key]
+          : undefined;
+        return Boolean(entry && typeof entry === 'object');
+      })
+  );
+
+  if (hasKnownCardOverride && cardOverrides) {
+    const decorated: Array<{ card: HubPlatform; order: number; tieBreak: number }> = [];
+    for (let idx = 0; idx < FALLBACK_PLATFORMS.length; idx += 1) {
+      const canonical = FALLBACK_PLATFORMS[idx];
+      const match = byKey.get(canonical.platform);
+      const ov = Object.prototype.hasOwnProperty.call(cardOverrides, canonical.platform)
+        ? cardOverrides[canonical.platform]
         : undefined;
-    const latest: HubArticle[] = Array.isArray(match.latest)
-      ? (match.latest as HubArticle[])
-          .filter((art) => art && typeof art.title === 'string' && art.title.trim().length > 0)
-          .map((art) => ({
-            ...art,
-            url: isSafeHttpUrl(art.url) ? art.url.trim() : canonical.url,
-            image: isSafeHttpUrl(art.image) ? art.image.trim() : undefined,
-          }))
-      : [];
-    return total !== undefined
-      ? { ...canonical, total, latest }
-      : { ...canonical, latest };
-  });
+      const visible =
+        typeof ov?.visible === 'boolean'
+          ? ov.visible
+          : typeof match?.visible === 'boolean'
+            ? match.visible
+            : true;
+      if (!visible) continue;
+
+      const order =
+        typeof ov?.order === 'number' && Number.isFinite(ov.order)
+          ? Math.floor(ov.order)
+          : typeof match?.order === 'number' && Number.isFinite(match.order)
+            ? Math.floor(match.order)
+            : idx + 1;
+
+      decorated.push({
+        card: buildNormalizedCard(canonical, match, ov),
+        order,
+        tieBreak: idx,
+      });
+    }
+    decorated.sort((a, b) => a.order - b.order || a.tieBreak - b.tieBreak);
+    return decorated.map((entry) => entry.card);
+  }
+
+  if (!Array.isArray(incoming)) return FALLBACK_PLATFORMS;
+  if (incoming.length === 0) return [];
+
+  const seen = new Set<string>();
+  const collected: Array<{ card: HubPlatform; order: number; tieBreak: number }> = [];
+  let sawKnownPlatform = false;
+  let hasExplicitOrder = false;
+
+  for (let idx = 0; idx < incoming.length; idx += 1) {
+    const raw = incoming[idx];
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const key = typeof item.platform === 'string' ? item.platform : '';
+    const canonical = Object.prototype.hasOwnProperty.call(CANONICAL_BY_KEY, key)
+      ? CANONICAL_BY_KEY[key]
+      : undefined;
+    if (!canonical || seen.has(key)) continue;
+
+    seen.add(key);
+    sawKnownPlatform = true;
+    if (item.visible === false) continue;
+
+    const hasOrder = typeof item.order === 'number' && Number.isFinite(item.order);
+    if (hasOrder) hasExplicitOrder = true;
+
+    collected.push({
+      card: buildNormalizedCard(canonical, item, undefined),
+      order: hasOrder ? Math.floor(item.order as number) : idx + 1,
+      tieBreak: idx,
+    });
+  }
+
+  if (!sawKnownPlatform) {
+    return FALLBACK_PLATFORMS;
+  }
+
+  if (hasExplicitOrder) {
+    collected.sort((a, b) => a.order - b.order || a.tieBreak - b.tieBreak);
+  }
+
+  return collected.map((entry) => entry.card);
+}
+
+function getDynamicGridClass(index: number, totalCount: number): string {
+  if (totalCount === 1) return 'md:col-span-2 lg:col-span-6';
+  if (totalCount === 2) return 'lg:col-span-3';
+  if (totalCount === 3) return 'lg:col-span-2';
+  if (totalCount === 4) return 'lg:col-span-3';
+  if (totalCount === 5) {
+    if (index < 2) return 'lg:col-span-3';
+    if (index === 4) return 'md:col-span-2 lg:col-span-2';
+    return 'lg:col-span-2';
+  }
+  return 'lg:col-span-2';
 }
 
 function formatTotalLabel(total: number, unit: string): string {
@@ -188,19 +319,44 @@ export default function Ri88LiveHub() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/ri88-hub')
+    const hubPromise = fetch('/api/ri88-hub')
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && Array.isArray(d?.platforms) && d.platforms.length) {
-          setPlatforms(normalizePlatforms(d.platforms));
-          setLoaded(true);
-        } else if (active) {
-          setLoaded(true);
+      .catch(() => null);
+    const controlPromise = fetch('/api/ri88-control', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
+    Promise.all([hubPromise, controlPromise])
+      .then(([hubData, controlData]) => {
+        if (!active) return;
+        const hasValidHubPlatforms = Array.isArray(hubData?.platforms);
+        const rawCards = controlData?.portal?.cards;
+        const hasValidControlCards = Boolean(
+          rawCards &&
+            typeof rawCards === 'object' &&
+            !Array.isArray(rawCards) &&
+            PORTAL_CARD_KEYS.some((key) => {
+              const entry = (rawCards as Record<string, unknown>)[key];
+              return Boolean(entry && typeof entry === 'object');
+            })
+        );
+
+        if (hasValidHubPlatforms || hasValidControlCards) {
+          setPlatforms(
+            normalizePlatforms(
+              hasValidHubPlatforms ? hubData.platforms : FALLBACK_PLATFORMS,
+              hasValidControlCards
+                ? (rawCards as Partial<Record<string, Partial<PortalCardOverride>>>)
+                : null
+            )
+          );
         }
+        setLoaded(true);
       })
       .catch(() => {
         if (active) setLoaded(true);
       });
+
     return () => {
       active = false;
     };
@@ -239,41 +395,54 @@ export default function Ri88LiveHub() {
         </a>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 sm:gap-5">
-        {platforms.map((p) => {
-          const canonical = CANONICAL_BY_KEY[p.platform] || p;
-          const activeAccent = isDark
-            ? p.accentDark || canonical.accentDark
-            : p.accentLight || canonical.accentLight;
-          const meta = PLATFORM_VISUAL_META[p.platform] || {
-            logoLight: '/ri88-app/assets/r8-ai.svg',
-            logoDark: '/ri88-app/assets/r8-ai-dark.svg',
-            unit: 'مادة',
-            domain: 'ri88.org',
-            featured: false,
-            gridClass: 'lg:col-span-2',
-          };
-          const logoSrc = isDark ? meta.logoDark : meta.logoLight;
-          const lead = p.latest[0];
-          const second = p.latest[1];
-          const hasValidLeadImage = Boolean(lead?.image && !brokenImages[p.platform]);
+      {loaded && platforms.length === 0 ? (
+        <div
+          data-empty-platforms="true"
+          className="rounded-2xl border border-border-subtle bg-[var(--surface-raised)] p-8 text-center text-sm text-text-muted font-cairo"
+        >
+          لا توجد منصات معروضة حالياً.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 sm:gap-5">
+          {platforms.map((p, index) => {
+            const canonical = Object.prototype.hasOwnProperty.call(CANONICAL_BY_KEY, p.platform)
+              ? CANONICAL_BY_KEY[p.platform]
+              : p;
+            const activeAccent = isDark
+              ? p.accentDark || canonical.accentDark
+              : p.accentLight || canonical.accentLight;
+            const meta = Object.prototype.hasOwnProperty.call(PLATFORM_VISUAL_META, p.platform)
+              ? PLATFORM_VISUAL_META[p.platform]
+              : {
+                  logoLight: '/ri88-app/assets/r8-ai.svg',
+                  logoDark: '/ri88-app/assets/r8-ai-dark.svg',
+                  unit: 'مادة',
+                  domain: 'ri88.org',
+                  featured: false,
+                  gridClass: 'lg:col-span-2',
+                };
+            const gridClass = getDynamicGridClass(index, platforms.length);
+            const logoSrc = isDark ? meta.logoDark : meta.logoLight;
+            const lead = p.latest[0];
+            const second = p.latest[1];
+            const hasValidLeadImage = Boolean(lead?.image && !brokenImages[p.platform]);
 
-          const cardBorder = isDark ? `${activeAccent}3d` : `${activeAccent}2e`;
-          const subtleBorder = isDark ? `${activeAccent}29` : `${activeAccent}22`;
-          const pillBg = isDark ? `${activeAccent}24` : `${activeAccent}16`;
-          const pillBorder = isDark ? `${activeAccent}42` : `${activeAccent}30`;
-          const logoBg = isDark ? `${activeAccent}1f` : `${activeAccent}12`;
-          const cardShadow = isDark
-            ? `0 12px 30px -20px ${activeAccent}45`
-            : `0 10px 26px -20px ${activeAccent}38`;
+            const cardBorder = isDark ? `${activeAccent}3d` : `${activeAccent}2e`;
+            const subtleBorder = isDark ? `${activeAccent}29` : `${activeAccent}22`;
+            const pillBg = isDark ? `${activeAccent}24` : `${activeAccent}16`;
+            const pillBorder = isDark ? `${activeAccent}42` : `${activeAccent}30`;
+            const logoBg = isDark ? `${activeAccent}1f` : `${activeAccent}12`;
+            const cardShadow = isDark
+              ? `0 12px 30px -20px ${activeAccent}45`
+              : `0 10px 26px -20px ${activeAccent}38`;
 
-          return (
-            <article
-              key={p.platform}
-              data-platform-card={p.platform}
-              data-platform={p.platform}
-              data-accent={activeAccent}
-              className={`${meta.gridClass} relative w-full min-w-0 overflow-hidden rounded-2xl border bg-[var(--surface-raised)] flex flex-col transition-all duration-200 hover:-translate-y-0.5`}
+            return (
+              <article
+                key={p.platform}
+                data-platform-card={p.platform}
+                data-platform={p.platform}
+                data-accent={activeAccent}
+                className={`${gridClass} relative w-full min-w-0 overflow-hidden rounded-2xl border bg-[var(--surface-raised)] flex flex-col transition-all duration-200 hover:-translate-y-0.5`}
               style={
                 {
                   borderColor: cardBorder,
@@ -482,7 +651,8 @@ export default function Ri88LiveHub() {
             </article>
           );
         })}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

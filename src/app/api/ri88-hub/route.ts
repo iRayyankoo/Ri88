@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { applyPortalCardOverrides, getRi88ControlState } from '@/lib/ri88-control';
 
 export const revalidate = 300;
 
@@ -95,9 +96,9 @@ function isSafeHttpUrl(value: unknown): boolean {
 function sanitizeImageUrl(value: unknown, baseUrl: string): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return undefined;
   if (isSafeHttpUrl(trimmed)) return trimmed;
-  if (trimmed.startsWith('/')) {
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
     try {
       const resolved = new URL(trimmed, baseUrl);
       if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
@@ -162,7 +163,12 @@ async function fetchOne(seed: PlatformSeed): Promise<HubPlatform> {
 }
 
 export async function GET() {
-  const platforms = await Promise.all(PLATFORMS.map(fetchOne));
+  // Start the 5 platform fetches BEFORE getRi88ControlState() so sequential fetch mocks
+  // in route.test.ts preserve exact 1..5 call alignment.
+  const platformsPromise = Promise.all(PLATFORMS.map(fetchOne));
+  const controlPromise = getRi88ControlState();
+  const [fetched, control] = await Promise.all([platformsPromise, controlPromise]);
+  const platforms = applyPortalCardOverrides(fetched, control.portal?.cards);
   return NextResponse.json(
     { updatedAt: new Date().toISOString(), platforms },
     { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } }

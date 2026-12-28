@@ -31,6 +31,7 @@ import { NavigationProvider } from "@/context/NavigationContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { FavoritesProvider } from "@/context/FavoritesContext";
+import Ri88ControlBanner from "@/components/Ri88ControlBanner";
 
 export default function RootLayout({
   children,
@@ -89,6 +90,7 @@ export default function RootLayout({
             <FavoritesProvider>
               <WorkspaceProvider>
                 <NavigationProvider>
+                  <Ri88ControlBanner />
                   {children}
                   <CinematicToaster />
                 </NavigationProvider>

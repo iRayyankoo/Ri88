@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { __resetRi88ControlCacheForTests } from '@/lib/ri88-control';
 import { GET, revalidate } from './route';
 
 const EXPECTED_PALETTE: Record<string, { accentLight: string; accentDark: string; url: string }> = {
@@ -16,14 +17,17 @@ describe('/api/ri88-hub GET route', () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
+    __resetRi88ControlCacheForTests();
     delete process.env.RI88_AI_URL;
     delete process.env.RI88_MKT_URL;
     delete process.env.RI88_CX_URL;
     delete process.env.RI88_BUILD_URL;
     delete process.env.RI88_DESIGN_URL;
+    delete process.env.RI88_CONTROL_STATE_URL;
   });
 
   afterEach(() => {
+    __resetRi88ControlCacheForTests();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     process.env = { ...originalEnv };
@@ -203,4 +207,99 @@ describe('/api/ri88-hub GET route', () => {
     expect(payload.platforms.find((p) => p.platform === 'ai')?.url).toBe('https://ai.ri88.org/');
     expect(payload.platforms.find((p) => p.platform === 'ai')?.total).toBe(12);
   });
+
+  it('applies portal.cards visibility, order, name, and description overrides while locking canonical accents and URLs', async () => {
+    process.env.RI88_CONTROL_STATE_URL = 'http://127.0.0.1:4199/public.json';
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const urlStr = String(input);
+      if (urlStr === 'http://127.0.0.1:4199/public.json') {
+        return new Response(
+          JSON.stringify({
+            version: 1,
+            portal: {
+              cards: {
+                ai: { visible: true, order: 5, name: '   ', description: 'وصف مخصص لمدار' },
+                marketing: { visible: false, order: 2, name: 'مخفي', description: 'مخفي' },
+                cx: { visible: true, order: 3, name: null, description: null },
+                build: { visible: true, order: 2, name: 'كيف انبنى — مطوّر', description: '' },
+                design: { visible: true, order: 1, name: 'مختبر Ri88 للتصميم', description: 'معاينات حيّة' },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ total: 10, latest: [] }), { status: 200 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await GET();
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      platforms: Array<{
+        platform: string;
+        name: string;
+        description: string;
+        accentLight: string;
+        url: string;
+      }>;
+    };
+
+    expect(payload.platforms.map((p) => p.platform)).toEqual(['design', 'build', 'cx', 'ai']);
+    expect(payload.platforms[0].name).toBe('مختبر Ri88 للتصميم');
+    expect(payload.platforms[0].description).toBe('معاينات حيّة');
+    expect(payload.platforms[0].accentLight).toBe('#0066d6');
+    expect(payload.platforms[0].url).toBe('https://design.ri88.org/home');
+
+    // Whitespace name preserves canonical name while non-empty description overrides
+    expect(payload.platforms[3].name).toBe('مدار التقنية');
+    expect(payload.platforms[3].description).toBe('وصف مخصص لمدار');
+  });
+
+  it('rejects protocol-relative //, backslash /\\, and control-char image URLs in sanitizeImageUrl', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const u = String(input);
+        if (u.includes('marketing.ri88.org')) {
+          return new Response(
+            JSON.stringify({
+              total: 2,
+              latest: [
+                { title: 'CtrlChar', url: 'https://marketing.ri88.org/3', image: '/ok\nimg.png' },
+                { title: 'ValidRel', url: 'https://marketing.ri88.org/4', image: '/images/valid.webp' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            total: 2,
+            latest: [
+              { title: 'ProtoRel', url: 'https://ai.ri88.org/1', image: '//evil.example/tracker.png' },
+              { title: 'Backslash', url: 'https://ai.ri88.org/2', image: '/\\evil.example/tracker.png' },
+            ],
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const response = await GET();
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      platforms: Array<{ platform: string; latest: Array<{ title: string; image?: string }> }>;
+    };
+    const aiLatest = payload.platforms.find((p) => p.platform === 'ai')?.latest ?? [];
+    const mktLatest = payload.platforms.find((p) => p.platform === 'marketing')?.latest ?? [];
+    expect(aiLatest).toHaveLength(2);
+    expect(aiLatest[0].image).toBeUndefined();
+    expect(aiLatest[1].image).toBeUndefined();
+    expect(mktLatest).toHaveLength(2);
+    expect(mktLatest[0].image).toBeUndefined();
+    expect(mktLatest[1].image).toBe('https://marketing.ri88.org/images/valid.webp');
+  });
 });
+
