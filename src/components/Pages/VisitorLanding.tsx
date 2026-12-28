@@ -502,7 +502,7 @@ export default function VisitorLanding() {
                     </div>
 
                     <div className="flex flex-col items-center sm:items-end gap-1.5 text-text-muted">
-                        <a href="https://irayyankoo.github.io/rayyan-portfolio/" lang="ar" dir="rtl" aria-label="صنع بواسطة Ri88، زيارة الموقع الشخصي" className="inline-flex items-center gap-2 rounded-sm text-xs leading-none hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary">
+                        <a href="https://me.ri88.org/" lang="ar" dir="rtl" aria-label="صنع بواسطة Ri88، زيارة الموقع الشخصي" className="inline-flex items-center gap-2 rounded-sm text-xs leading-none hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary">
                             <span>صنع بواسطة</span>
                             <Logo size="sm" showText={false} />
                         </a>
