@@ -398,8 +398,9 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(imgs.length).toBe(7);
     for (const img of imgs) {
       const src = img.getAttribute('src') || '';
-      expect(src).toMatch(/^\/assets\/bento-3d\/[a-z]+\.webp$/);
-      expect(fs.existsSync(path.join(repoRoot, 'public', src.replace(/^\//, '')))).toBe(true);
+      expect(src).toMatch(/^\/assets\/bento-3d\/[a-z]+\.webp(\?v=\d+)?$/);
+      const cleanSrc = src.split('?')[0];
+      expect(fs.existsSync(path.join(repoRoot, 'public', cleanSrc.replace(/^\//, '')))).toBe(true);
     }
   });
 
