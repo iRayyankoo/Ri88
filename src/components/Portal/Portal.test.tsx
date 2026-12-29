@@ -367,6 +367,30 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(container.querySelector('[data-quick-strip="recent"]')).toBeNull();
   });
 
+  it('keeps the homepage compact with 12 curated flagship cards initially and supports expand/collapse', async () => {
+    await mountHomePortal();
+
+    const cards = () => container.querySelectorAll('article[data-tool-card]');
+    expect(cards().length).toBe(12);
+    expect(container.querySelector('[data-testid="tools-rendered-count"]')?.textContent).toBe('12');
+    expect(container.querySelector('[data-tool-card="saudi-zatca-qr"]')).not.toBeNull();
+    expect(container.querySelector('[data-tool-card="pdf-merge"]')).not.toBeNull();
+
+    const loadMoreBtn = container.querySelector('[data-testid="tools-load-more"]') as HTMLButtonElement;
+    expect(loadMoreBtn).not.toBeNull();
+    await act(async () => {
+      loadMoreBtn.click();
+    });
+    expect(cards().length).toBe(24);
+
+    const collapseBtn = container.querySelector('[data-testid="tools-collapse"]') as HTMLButtonElement;
+    expect(collapseBtn).not.toBeNull();
+    await act(async () => {
+      collapseBtn.click();
+    });
+    expect(cards().length).toBe(12);
+  });
+
   describe('Static Integrity: PWA Manifest, Root SW, Layout Cache-Killer & Legal Pages', () => {
     const repoRoot = process.cwd();
 

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Star, ArrowUpLeft, RotateCcw } from 'lucide-react';
+import { Star, ArrowUpLeft, RotateCcw, ChevronDown, ChevronUp, LayoutGrid } from 'lucide-react';
 import {
   tools,
   categories,
@@ -13,6 +13,28 @@ import {
 import { ToolIcon } from '@/components/tools/IconMap';
 import { useFavorites } from '@/context/FavoritesContext';
 import { SUITE_META, searchTools } from '@/components/Portal/search';
+
+const INITIAL_VISIBLE_COUNT = 12;
+const EXPAND_STEP = 12;
+
+/**
+ * Curated flagship tools displayed first on the homepage (3 balanced desktop rows)
+ * spanning all 5 core suites so visitors reach Ri88LiveHub without endless scrolling.
+ */
+const FEATURED_HOME_SLUGS = [
+  'saudi-zatca-qr',
+  'saudi-eos',
+  'vat-calc',
+  'zakat',
+  'hijri',
+  'pdf-merge',
+  'pdf-compress',
+  'img-to-pdf',
+  'img-compress',
+  'img-social',
+  'cleaner',
+  'dev-json',
+] as const;
 
 export interface CategorizedToolsGridProps {
   searchQuery: string;
@@ -30,8 +52,23 @@ export default function CategorizedToolsGrid({
   onResetFilters,
 }: CategorizedToolsGridProps) {
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
+  const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_VISIBLE_COUNT);
 
   const visibleTools = useMemo(() => tools.filter((t) => !t.hidden), []);
+
+  const curatedAllTools = useMemo(() => {
+    const featuredSet = new Set<string>(FEATURED_HOME_SLUGS);
+    const featured = FEATURED_HOME_SLUGS.map((slug) =>
+      visibleTools.find((t) => t.id === slug)
+    ).filter((t): t is (typeof visibleTools)[number] => Boolean(t));
+    const rest = visibleTools.filter((t) => !featuredSet.has(t.id));
+    return [...featured, ...rest];
+  }, [visibleTools]);
+
+  // Reset pagination whenever filters or search change so the page stays compact
+  useEffect(() => {
+    setVisibleLimit(INITIAL_VISIBLE_COUNT);
+  }, [searchQuery, selectedSuite, activeCategory]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -50,7 +87,7 @@ export default function CategorizedToolsGrid({
   );
 
   const filteredTools = useMemo(() => {
-    let base = visibleTools;
+    let base = !selectedSuite && activeCategory === 'all' ? curatedAllTools : visibleTools;
 
     if (selectedSuite) {
       base = base.filter((tool) => tool.suite === selectedSuite);
@@ -64,16 +101,22 @@ export default function CategorizedToolsGrid({
       return searchTools(searchQuery, base);
     }
     return base;
-  }, [visibleTools, selectedSuite, activeCategory, isFavorite, searchQuery]);
+  }, [curatedAllTools, visibleTools, selectedSuite, activeCategory, isFavorite, searchQuery]);
 
   const hasActiveFilter = Boolean(searchQuery.trim() || selectedSuite || activeCategory !== 'all');
+  const displayedTools = useMemo(
+    () => filteredTools.slice(0, visibleLimit),
+    [filteredTools, visibleLimit]
+  );
+  const remainingCount = Math.max(0, filteredTools.length - displayedTools.length);
+  const isExpanded = visibleLimit > INITIAL_VISIBLE_COUNT && filteredTools.length > INITIAL_VISIBLE_COUNT;
 
   return (
     <section
       id="tools-grid"
       data-portal-section="tools-grid"
       aria-labelledby="portal-tools-heading"
-      className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6"
+      className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5"
       dir="rtl"
     >
       {/* Section Header */}
@@ -83,18 +126,34 @@ export default function CategorizedToolsGrid({
             id="portal-tools-heading"
             className="text-xl sm:text-2xl font-black font-cairo text-text-primary tracking-tight"
           >
-            استكشف جميع الأدوات
+            {hasActiveFilter ? 'نتائج التصفية' : 'أبرز الأدوات المختارة'}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted font-cairo">
-            عرض{' '}
-            <span className="font-mono font-bold text-brand-primary" data-testid="tools-visible-count">
-              {filteredTools.length}
-            </span>{' '}
-            من أصل {visibleTools.length} أداة عربية فورية
+            {remainingCount > 0 ? (
+              <>
+                عرض{' '}
+                <span className="font-mono font-bold text-text-primary" data-testid="tools-rendered-count">
+                  {displayedTools.length}
+                </span>{' '}
+                من أصل{' '}
+                <span className="font-mono font-bold text-brand-primary" data-testid="tools-visible-count">
+                  {filteredTools.length}
+                </span>{' '}
+                أداة عربية فورية
+              </>
+            ) : (
+              <>
+                عرض{' '}
+                <span className="font-mono font-bold text-brand-primary" data-testid="tools-visible-count">
+                  {filteredTools.length}
+                </span>{' '}
+                من أصل {visibleTools.length} أداة عربية فورية
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {hasActiveFilter && (
             <button
               type="button"
@@ -107,9 +166,10 @@ export default function CategorizedToolsGrid({
           )}
           <Link
             href="/tools"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-raised border border-border-subtle text-xs font-bold font-cairo text-brand-primary hover:border-brand-primary/60 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-primary/10 border border-brand-primary/25 text-xs font-bold font-cairo text-brand-primary hover:bg-brand-primary hover:text-white transition-colors"
           >
-            <span>فتح الدليل الكامل</span>
+            <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>الدليل الكامل ({visibleTools.length})</span>
             <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
@@ -146,7 +206,7 @@ export default function CategorizedToolsGrid({
       <div
         role="tablist"
         aria-label="تصنيفات الأدوات"
-        className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar"
+        className="flex items-center gap-2 overflow-x-auto pb-1.5 no-scrollbar"
       >
         {categories.map((cat) => {
           const isActive = !selectedSuite && activeCategory === cat.id;
@@ -200,71 +260,115 @@ export default function CategorizedToolsGrid({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredTools.map((tool) => {
-            const fav = isFavorite(tool.id);
-            const catMeta = getCategoryById(tool.cat);
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            {displayedTools.map((tool) => {
+              const fav = isFavorite(tool.id);
+              const catMeta = getCategoryById(tool.cat);
 
-            return (
-              <article
-                key={tool.id}
-                data-tool-card={tool.id}
-                className="group relative flex flex-col rounded-2xl bg-surface-raised border border-border-subtle hover:border-brand-primary/50 transition-all shadow-xs hover:shadow-md overflow-hidden"
-              >
-                <Link
-                  href={`/tools/${tool.id}`}
-                  className="flex-1 flex flex-col p-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-primary"
+              return (
+                <article
+                  key={tool.id}
+                  data-tool-card={tool.id}
+                  className="group relative flex flex-col rounded-2xl bg-surface-raised border border-border-subtle hover:border-brand-primary/50 transition-all shadow-xs hover:shadow-md overflow-hidden"
                 >
-                  <div className="flex items-start justify-between gap-3 mb-3.5">
-                    <div className="w-11 h-11 rounded-xl bg-brand-primary/10 border border-brand-primary/20 text-brand-primary flex items-center justify-center shrink-0">
-                      <ToolIcon name={tool.icon} className="w-5 h-5" />
+                  <Link
+                    href={`/tools/${tool.id}`}
+                    className="flex-1 flex flex-col p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-primary"
+                  >
+                    <div className="flex items-start justify-between gap-2.5 mb-3">
+                      <div className="w-10 h-10 rounded-xl bg-brand-primary/10 border border-brand-primary/20 text-brand-primary flex items-center justify-center shrink-0">
+                        <ToolIcon name={tool.icon} className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-bold font-cairo px-2 py-0.5 rounded-lg bg-surface-base border border-border-subtle text-text-muted ml-8">
+                        {catMeta?.nameAr ?? tool.cat}
+                      </span>
                     </div>
-                    <span className="text-[11px] font-bold font-cairo px-2.5 py-1 rounded-lg bg-surface-base border border-border-subtle text-text-muted ml-8">
-                      {catMeta?.nameAr ?? tool.cat}
-                    </span>
-                  </div>
 
-                  <h3 className="text-base font-black font-cairo text-text-primary group-hover:text-brand-primary transition-colors mb-1.5 leading-snug">
-                    {tool.titleAr}
-                  </h3>
+                    <h3 className="text-[15px] font-black font-cairo text-text-primary group-hover:text-brand-primary transition-colors mb-1 leading-snug">
+                      {tool.titleAr}
+                    </h3>
 
-                  <p className="text-xs text-text-muted font-cairo leading-relaxed line-clamp-2 flex-1">
-                    {tool.descAr}
-                  </p>
+                    <p className="text-xs text-text-muted font-cairo leading-relaxed line-clamp-2 flex-1">
+                      {tool.descAr}
+                    </p>
 
-                  <div className="mt-4 pt-3 border-t border-border-subtle/70 flex items-center justify-between text-xs font-bold text-brand-primary font-cairo">
-                    <span>فتح الأداة</span>
-                    <ArrowUpLeft
-                      className="w-4 h-4 transition-transform group-hover:-translate-x-0.5 group-hover:-translate-y-0.5"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </Link>
+                    <div className="mt-3 pt-2.5 border-t border-border-subtle/70 flex items-center justify-between text-xs font-bold text-brand-primary font-cairo">
+                      <span>فتح الأداة</span>
+                      <ArrowUpLeft
+                        className="w-4 h-4 transition-transform group-hover:-translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
 
+                  <button
+                    type="button"
+                    data-favorite-toggle={tool.id}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void toggleFavorite(tool.id, tool.titleAr);
+                    }}
+                    aria-label={
+                      fav ? `إزالة ${tool.titleAr} من المفضلة` : `إضافة ${tool.titleAr} إلى المفضلة`
+                    }
+                    aria-pressed={fav}
+                    className={`absolute top-3.5 left-3.5 w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
+                      fav
+                        ? 'bg-amber-400/15 border-amber-400/40 text-amber-500'
+                        : 'bg-surface-base/90 border-border-subtle text-text-muted hover:text-amber-500'
+                    }`}
+                  >
+                    <Star className={`w-4 h-4 ${fav ? 'fill-amber-400' : ''}`} aria-hidden="true" />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Compact Expand / Browse Full Directory Bar */}
+          {(remainingCount > 0 || isExpanded) && (
+            <div
+              data-testid="tools-grid-pagination"
+              className="flex flex-wrap items-center justify-center gap-3 pt-2"
+            >
+              {remainingCount > 0 && (
                 <button
                   type="button"
-                  data-favorite-toggle={tool.id}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    void toggleFavorite(tool.id, tool.titleAr);
-                  }}
-                  aria-label={
-                    fav ? `إزالة ${tool.titleAr} من المفضلة` : `إضافة ${tool.titleAr} إلى المفضلة`
-                  }
-                  aria-pressed={fav}
-                  className={`absolute top-4 left-4 w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
-                    fav
-                      ? 'bg-amber-400/15 border-amber-400/40 text-amber-500'
-                      : 'bg-surface-base/90 border-border-subtle text-text-muted hover:text-amber-500'
-                  }`}
+                  data-testid="tools-load-more"
+                  onClick={() => setVisibleLimit((prev) => prev + EXPAND_STEP)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface-raised border border-border-strong text-xs sm:text-sm font-bold font-cairo text-text-primary hover:border-brand-primary/60 hover:text-brand-primary transition-colors"
                 >
-                  <Star className={`w-4 h-4 ${fav ? 'fill-amber-400' : ''}`} aria-hidden="true" />
+                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    عرض المزيد (+{Math.min(EXPAND_STEP, remainingCount)} من {remainingCount} متبقية)
+                  </span>
                 </button>
-              </article>
-            );
-          })}
-        </div>
+              )}
+
+              {isExpanded && (
+                <button
+                  type="button"
+                  data-testid="tools-collapse"
+                  onClick={() => setVisibleLimit(INITIAL_VISIBLE_COUNT)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-base border border-border-subtle text-xs sm:text-sm font-bold font-cairo text-text-muted hover:text-text-primary transition-colors"
+                >
+                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  <span>عرض مختصر</span>
+                </button>
+              )}
+
+              <Link
+                href="/tools"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-primary text-white text-xs sm:text-sm font-bold font-cairo hover:opacity-90 transition-opacity shadow-xs"
+              >
+                <span>تصفح الدليل الكامل ({visibleTools.length} أداة)</span>
+                <ArrowUpLeft className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
