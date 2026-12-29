@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   images: {
     remotePatterns: [
       {
@@ -11,34 +10,47 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/pro/tools',
+        destination: '/tools',
+        permanent: true,
+      },
+      {
+        source: '/pro/tools/:path*',
+        destination: '/tools/:path*',
+        permanent: true,
+      },
+      {
+        source: '/',
+        has: [
+          {
+            type: 'query',
+            key: 'tool',
+            value: '(?<slug>[a-z0-9-]+)',
+          },
+        ],
+        destination: '/tools/:slug',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: '/ri88-app/:path*',
         headers: [
-          {
-            key: 'Cross-Origin-Embedder-Policy',
-            value: 'credentialless',
-          },
-          {
-            key: 'Cross-Origin-Opener-Policy',
-            value: 'same-origin',
-          },
-          {
-            key: 'Cache-Control',
-            value: 'no-store, must-revalidate',
-          },
-          {
-            key: 'Pragma',
-            value: 'no-cache',
-          },
+          { key: 'Cross-Origin-Embedder-Policy', value: 'unsafe-none' },
         ],
       },
       {
-        source: '/ri88-app/:path*',
-        headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'unsafe-none' }],
+        source: '/pdfjs/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
       },
-    ]
+    ];
   },
 };
 

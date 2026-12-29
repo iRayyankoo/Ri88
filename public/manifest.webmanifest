@@ -1,0 +1,79 @@
+{
+  "id": "/",
+  "name": "Ri88 | بوابة الأدوات العربية المجانية",
+  "short_name": "Ri88",
+  "description": "أكثر من 130 أداة عربية مجانية وفورية تعمل محلياً في متصفحك: أدوات سعودية، زاتكا، PDF، صور، نصوص، ومطورين بدون تسجيل.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0c10",
+  "theme_color": "#0D9488",
+  "categories": ["utilities", "productivity", "developer"],
+  "icons": [
+    {
+      "src": "/ri88-app/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ri88-app/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ri88-app/assets/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/ri88-app/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "كل الأدوات",
+      "short_name": "الأدوات",
+      "url": "/tools",
+      "icons": [
+        {
+          "src": "/ri88-app/assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "رمز QR الفاتورة الإلكترونية",
+      "short_name": "زاتكا QR",
+      "url": "/tools/saudi-zatca-qr",
+      "icons": [
+        {
+          "src": "/ri88-app/assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "دمج ملفات PDF",
+      "short_name": "دمج PDF",
+      "url": "/tools/pdf-merge",
+      "icons": [
+        {
+          "src": "/ri88-app/assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

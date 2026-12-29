@@ -55,7 +55,7 @@ const ToolPopup = () => {
     // Copy Tool Link
     const handleShareLink = async () => {
         try {
-            const url = `${window.location.origin}/?tool=${encodeURIComponent(tool.id)}`;
+            const url = `${window.location.origin}/tools/${encodeURIComponent(tool.id)}`;
             await navigator.clipboard.writeText(url);
             setLinkCopied(true);
             toast.success('تم نسخ رابط الأداة بنجاح 🔗');

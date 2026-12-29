@@ -1,11 +1,11 @@
 "use client";
 import React from 'react';
 import { useNavigation } from '@/context/NavigationContext';
-import { tools } from '@/data/tools';
+import { tools, isToolCategoryId, Tool, ToolCategoryId } from '@/data/tools';
 import { ArrowRight } from 'lucide-react';
 import ToolRouter from '../tools/ToolRouter';
 
-export const resolveActiveTool = (activeToolId: string | null, activeDbTool: Record<string, unknown> | null) => {
+export const resolveActiveTool = (activeToolId: string | null, activeDbTool: Record<string, unknown> | null): Tool => {
     const staticTool = tools.find(t => t.id === activeToolId);
     let routerId = activeToolId || tools[0].id;
     const dbStr = (key: string): string => (typeof activeDbTool?.[key] === 'string' ? activeDbTool[key] as string : '');
@@ -14,9 +14,14 @@ export const resolveActiveTool = (activeToolId: string | null, activeDbTool: Rec
         routerId = dbToolUrl.replace('/tools/', '');
     }
 
+    const rawCat = activeDbTool ? dbStr('category') : '';
+    const resolvedCat: ToolCategoryId = isToolCategoryId(rawCat)
+        ? rawCat
+        : (staticTool?.cat ?? tools[0].cat);
+
     return {
         id: routerId,
-        cat: activeDbTool ? (dbStr('category') || staticTool?.cat || tools[0].cat) : (staticTool?.cat || tools[0].cat),
+        cat: resolvedCat,
         icon: dbStr('icon') || staticTool?.icon || tools[0].icon,
         status: staticTool?.status || 'existing',
         title: activeDbTool ? (dbStr('name') || tools[0].title) : (staticTool?.title || tools[0].title),

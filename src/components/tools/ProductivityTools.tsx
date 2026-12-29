@@ -1,615 +1,1507 @@
 "use client";
-import React, { useState, useEffect, useRef } from 'react';
-import { ToolShell, ToolInputRow } from './ToolShell';
-import { ToolInput, ToolButton, ToolTextarea } from './ToolUi';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ToolButton, ToolCheckbox, ToolInput, ToolSelect, ToolTextarea } from './ToolUi';
+import { QrBarcodeStudio } from './images/QrBarcodeStudio';
+import { WhatsAppLinkTool } from './text/WhatsAppLinkTool';
+import {
+    calculatePasswordEntropy,
+    generateBulkPasswords,
+    generateBulkUuids,
+} from '@/lib/tools/developer';
+import {
+    calculateReadingPlan,
+    convertMeasurement,
+    convertNumberBase,
+    decodeMorse,
+    encodeMorse,
+    MEASUREMENT_CATEGORIES,
+    processList,
+    scaleRecipe,
+    splitBill,
+    type ListAction,
+    type MeasurementCategory,
+    type NumberBase,
+} from '@/lib/tools/productivity';
+import {
+    ArrowLeftRight,
+    Copy,
+    Download,
+    Pause,
+    Play,
+    Printer,
+    RefreshCw,
+    RotateCcw,
+    Volume2,
+    VolumeX,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
-interface ToolProps { toolId: string; }
-
-// 1. QR Generator
-function QRGenerator() {
-    const [text, setText] = useState('https://ri88.com');
-    const qrUrl = text ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(text)}` : '';
-    return (
-        <ToolShell description="إنشاء رموز استجابة سريعة للروابط والنصوص بدقة عالية.">
-            <ToolInput value={text} onChange={e => setText(e.target.value)} placeholder="أدخل الرابط أو النص هنا..." className="h-16 mb-8 text-center text-lg font-mono" />
-            <div className="flex justify-center flex-col items-center">
-                {qrUrl ? (
-                    <div className="bg-white p-4 rounded-xl shadow-[0_0_20px_rgba(255,255,255,0.1)] inline-block mb-6 relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={qrUrl} alt="QR Code" className="w-48 h-48 rounded" />
-                    </div>
-                ) : (
-                    <div className="w-64 h-64 border-2 border-dashed border-white/20 rounded-2xl flex items-center justify-center text-slate-500">أدخل نصاً للبدء</div>
-                )}
-                <ToolButton onClick={() => window.open(qrUrl, '_blank')} className="mt-8 px-12 capitalize h-14" disabled={!text}>تحميل صورة الباركود</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 2. Unit Converter
-function UnitConverter() {
-    const [val, setVal] = useState('1');
-    const [type, setType] = useState('length');
-    const num = parseFloat(val) || 0;
-
-    return (
-        <ToolShell description="محول سريع للوحدات المترية والامبريالية (طول، وزن، حرارة).">
-            <div className="flex gap-4 mb-6">
-                <ToolButton variant={type === 'length' ? 'primary' : 'secondary'} onClick={() => setType('length')} className="flex-1">الطول</ToolButton>
-                <ToolButton variant={type === 'weight' ? 'primary' : 'secondary'} onClick={() => setType('weight')} className="flex-1">الوزن</ToolButton>
-                <ToolButton variant={type === 'temp' ? 'primary' : 'secondary'} onClick={() => setType('temp')} className="flex-1">حرارة</ToolButton>
-            </div>
-            <ToolInputRow label="القيمة المراد تحويلها"><ToolInput type="number" value={val} onChange={e => setVal(e.target.value)} className="h-16 text-xl" /></ToolInputRow>
-            <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-                {type === 'length' && (
-                    <>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">متر (m)</div><div className="text-xl font-mono">{num.toFixed(2)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">سنتيمتر (cm)</div><div className="text-xl font-mono">{(num * 100).toFixed(2)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">قدم (ft)</div><div className="text-xl font-mono">{(num * 3.28084).toFixed(3)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">بوصة (in)</div><div className="text-xl font-mono">{(num * 39.3701).toFixed(3)}</div></div>
-                    </>
-                )}
-                {type === 'weight' && (
-                    <>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">كيلوجرام (kg)</div><div className="text-xl font-mono">{num.toFixed(2)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">جرام (g)</div><div className="text-xl font-mono">{(num * 1000).toFixed(2)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">باوند (lb)</div><div className="text-xl font-mono">{(num * 2.20462).toFixed(3)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">أونصة (oz)</div><div className="text-xl font-mono">{(num * 35.274).toFixed(3)}</div></div>
-                    </>
-                )}
-                {type === 'temp' && (
-                    <>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">مئوي (C°)</div><div className="text-xl font-mono">{num.toFixed(1)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center"><div className="text-xs text-brand-secondary mb-1">فهرنهايت (F°)</div><div className="text-xl font-mono">{((num * 9 / 5) + 32).toFixed(1)}</div></div>
-                        <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-center md:col-span-2"><div className="text-xs text-brand-secondary mb-1">كلفن (K)</div><div className="text-xl font-mono">{(num + 273.15).toFixed(2)}</div></div>
-                    </>
-                )}
-            </div>
-        </ToolShell>
-    );
-}
-
-// 3. Password Gen
-function PassGen() {
-    const [length, setLength] = useState('16');
-    const [pwd, setPwd] = useState('');
-
-    const generate = () => {
-        const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+-=[]{}|;:,.<>?";
-        let res = "";
-        const cryptoObj = window.crypto || (window as unknown as { msCrypto: Crypto }).msCrypto; // fallback if needed
-        if (cryptoObj?.getRandomValues) {
-            const arr = new Uint32Array(parseInt(length));
-            cryptoObj.getRandomValues(arr);
-            for (let i = 0; i < arr.length; i++) res += chars[arr[i] % chars.length];
-        } else {
-            for (let i = 0; i < parseInt(length); i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        setPwd(res);
-    };
-
-    const copy = () => {
-        if (!pwd) return;
-        navigator.clipboard.writeText(pwd);
-        toast.success("تم نسخ كلمة المرور!");
-    };
-
-    return (
-        <ToolShell description="توليد كلمات مرور قوية وعشوائية لحماية حساباتك وأمانك الرقمي.">
-            <ToolInputRow label="طول كلمة المرور (8-64)"><ToolInput type="number" min="8" max="64" value={length} onChange={e => setLength(e.target.value)} /></ToolInputRow>
-            <ToolButton onClick={generate} className="w-full mt-4 h-14 text-lg" variant="primary">توليد كلمة مرور آمنة</ToolButton>
-            {pwd && (
-                <div className="mt-6 flex flex-col md:flex-row gap-4 animate-in slide-in-from-bottom-2 fade-in">
-                    <div className="flex-1 bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-center font-mono text-xl tracking-wider break-all text-center">
-                        {pwd}
-                    </div>
-                    <ToolButton onClick={copy} variant="secondary" className="px-12 h-16 md:w-auto w-full">نسخ</ToolButton>
-                </div>
-            )}
-        </ToolShell>
-    );
-}
-
-// 4. Pomodoro Timer
-function PomodoroTimer() {
-    const [timeLeft, setTimeLeft] = useState(25 * 60);
-    const [isRunning, setIsRunning] = useState(false);
-    const [mode, setMode] = useState<'work' | 'break'>('work');
-    const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-    useEffect(() => {
-        if (isRunning) {
-            timerRef.current = setInterval(() => {
-                setTimeLeft(prev => {
-                    if (prev <= 1) {
-                        toast.success(mode === 'work' ? 'انتهى وقت العمل! خذ استراحة.' : 'انتهت الاستراحة! عد للعمل.');
-                        setIsRunning(false);
-                        const next = mode === 'work' ? 'break' : 'work';
-                        setMode(next);
-                        return next === 'work' ? 25 * 60 : 5 * 60;
-                    }
-                    return prev - 1;
-                });
-            }, 1000);
-        } else if (timerRef.current) clearInterval(timerRef.current);
-        return () => { if (timerRef.current) clearInterval(timerRef.current); };
-    }, [isRunning, mode]);
-
-    const switchMode = (m: 'work' | 'break') => { setIsRunning(false); setMode(m); setTimeLeft(m === 'work' ? 25 * 60 : 5 * 60); };
-
-    const mins = Math.floor(timeLeft / 60).toString().padStart(2, '0');
-    const secs = (timeLeft % 60).toString().padStart(2, '0');
-
-    return (
-        <ToolShell description="مؤقت بومودورو للتركيز وزيادة الإنتاجية (25 دقيقة عمل / 5 دقائق استراحة).">
-            <div className="flex gap-4 mb-10 justify-center">
-                <ToolButton variant={mode === 'work' ? 'primary' : 'secondary'} onClick={() => switchMode('work')}>العمل (25د)</ToolButton>
-                <ToolButton variant={mode === 'break' ? 'primary' : 'secondary'} onClick={() => switchMode('break')}>رحة (5د)</ToolButton>
-            </div>
-
-            <div className={`w-64 h-64 mx-auto rounded-full border-8 flex items-center justify-center transition-colors duration-1000 ${mode === 'work' ? (isRunning ? 'border-brand-primary shadow-[0_0_60px_rgba(var(--brand-primary-rgb),0.3)] bg-brand-primary/5' : 'border-brand-primary/50') : (isRunning ? 'border-emerald-500 shadow-[0_0_60px_rgba(16,185,129,0.3)] bg-emerald-500/5' : 'border-emerald-500/50')}`}>
-                <div className={`text-6xl font-black font-mono tracking-tighter ${mode === 'work' ? 'text-brand-primary' : 'text-emerald-400'}`}>
-                    {mins}:{secs}
-                </div>
-            </div>
-
-            <div className="mt-12 flex gap-4 justify-center">
-                <ToolButton onClick={() => setIsRunning(!isRunning)} className="w-40 h-14 text-lg" variant={isRunning ? "secondary" : "primary"}>
-                    {isRunning ? 'إيقاف مؤقت' : 'ابدأ التركيز'}
-                </ToolButton>
-                <ToolButton onClick={() => switchMode(mode)} className="w-32 h-14" variant="secondary">إعادة ضبط</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 5. Bill Splitter
-function BillSplitter() {
-    const [amount, setAmount] = useState('100');
-    const [people, setPeople] = useState('2');
-    const [tip, setTip] = useState('0');
-
-    const total = parseFloat(amount) * (1 + parseFloat(tip) / 100);
-    const perPerson = total / parseInt(people || '1');
-
-    return (
-        <ToolShell description="تقسيم الفاتورة وإضافة الإكرامية بين الأصدقاء بسهولة (القطة).">
-            <ToolInputRow label="مبلغ الفاتورة (ريال)"><ToolInput type="number" value={amount} onChange={e => setAmount(e.target.value)} /></ToolInputRow>
-            <div className="grid grid-cols-2 gap-4">
-                <ToolInputRow label="عدد الأشخاص"><ToolInput type="number" value={people} onChange={e => setPeople(e.target.value)} /></ToolInputRow>
-                <ToolInputRow label="إكرامية اضافية (%)"><ToolInput type="number" value={tip} onChange={e => setTip(e.target.value)} /></ToolInputRow>
-            </div>
-            <div className="mt-8 flex gap-4">
-                <div className="flex-1 p-6 bg-white/5 rounded-2xl text-center border border-white/10">
-                    <div className="text-sm text-slate-500 mb-2">الإجمالي بعد الإضافة</div>
-                    <div className="text-2xl font-bold font-mono">{(total || 0).toFixed(2)}</div>
-                </div>
-                <div className="flex-1 p-6 bg-brand-primary/10 border border-brand-primary/20 rounded-2xl text-center">
-                    <div className="text-sm text-brand-secondary mb-2 font-bold">نصيب الشخص الواحد</div>
-                    <div className="text-4xl font-black text-white font-mono">{(perPerson || 0).toFixed(2)}</div>
-                </div>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 6. Decision Maker
-function DecisionMaker() {
-    const [options, setOptions] = useState('بيتزا\nبرجر\nشاورما\nسوشي');
-    const [winner, setWinner] = useState('');
-    const [animating, setAnimating] = useState(false);
-
-    const pick = () => {
-        const list = options.split('\n').filter(x => x.trim());
-        if (list.length < 2) return toast.error("أدخل خيارين على الأقل");
-        setAnimating(true);
-        let c = 0;
-        const iv = setInterval(() => {
-            setWinner(list[Math.floor(Math.random() * list.length)]);
-            if (++c > 15) {
-                clearInterval(iv);
-                setWinner(list[Math.floor(Math.random() * list.length)]);
-                setAnimating(false);
-            }
-        }, 80);
-    };
-
-    return (
-        <ToolShell description="عجلة الحظ: أدخل قائمة الخيارات المحيرة ودع الأداة تختار لك عشوائياً.">
-            <ToolTextarea value={options} onChange={e => setOptions(e.target.value)} className="h-40 mb-4 text-center leading-loose" placeholder="خيار 1\nخيار 2\n..." />
-            <ToolButton onClick={pick} className="w-full mb-6 h-16 text-xl" disabled={animating} variant="iridescent">القرعة - اختر لي عشوائياً!</ToolButton>
-            {winner && (
-                <div className={`p-8 rounded-3xl text-center transition-all duration-300 ${animating ? 'bg-white/5 opacity-50 scale-95' : 'bg-gradient-to-r from-brand-primary/20 to-brand-secondary/20 shadow-lg scale-100 border border-brand-primary/30'}`}>
-                    <div className="text-sm uppercase text-brand-secondary tracking-widest mb-4 font-bold">الخيار الفائز</div>
-                    <div className="text-5xl font-black text-white px-2 py-4">{winner}</div>
-                </div>
-            )}
-        </ToolShell>
-    );
-}
-
-// 7. WhatsApp Gen
-function WhatsAppGen() {
-    const [phone, setPhone] = useState('');
-    const [msg, setMsg] = useState('');
-    const link = `https://wa.me/${phone.replace(/\D/g, '')}${msg ? `?text=${encodeURIComponent(msg)}` : ''}`;
-
-    return (
-        <ToolShell description="رابط واتساب مباشر: بدء محادثة واتساب فورية دون الحاجة لحفظ الرقم بجهات الاتصال.">
-            <ToolInputRow label="رقم الجوال (بدون أصفار، مثال: 966500000000)"><ToolInput value={phone} onChange={e => setPhone(e.target.value)} placeholder="9665..." dir="ltr" className="text-right tracking-widest" /></ToolInputRow>
-            <ToolInputRow label="الرسالة الترحيبية (اختياري)"><ToolTextarea value={msg} onChange={e => setMsg(e.target.value)} className="h-24" placeholder="مرحباً، أود الاستفسار عن..." /></ToolInputRow>
-            <div className="flex gap-4 mt-8">
-                <ToolButton onClick={() => window.open(link, '_blank')} className="flex-1 h-14" variant="primary" disabled={!phone}>فتح بالواتساب الآن</ToolButton>
-                <ToolButton onClick={() => { navigator.clipboard.writeText(link); toast.success('تم النسخ'); }} className="flex-1 h-14 bg-white/10" variant="secondary" disabled={!phone}>نسخ الرابط</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 8. IBAN Validator
-function IBANValidator() {
-    const [iban, setIban] = useState('');
-    const clean = iban.replace(/\s+/g, '').toUpperCase();
-    const isValid = clean.startsWith('SA') && clean.length === 24;
-
-    return (
-        <ToolShell description="التحقق السريع من رقم الآيبان السعودي والتأكد من توافقه (SA + 22 رقم).">
-            <ToolInputRow label="رقم الحساب (IBAN)">
-                <ToolInput value={iban} onChange={e => setIban(e.target.value)} className="font-mono text-center md:text-xl md:tracking-[0.2em] tracking-widest uppercase h-16" placeholder="SAXXXXXXXXXXXXXXXXXXXXXX" dir="ltr" />
-            </ToolInputRow>
-            {clean.length > 5 && (
-                <div className={`mt-6 p-6 rounded-2xl text-center font-bold border transition-all ${isValid ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.1)]' : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
-                    {isValid ? 'رقم آيبان سعودي صحيح (مكتمل الشروط 24 خانة) ✅' : 'رقم غير صحيح أو ناقص ❌'}
-                </div>
-            )}
-        </ToolShell>
-    );
-}
-
-// 9. Tip Calculator
-function TipCalculator() {
-    const [amount, setAmount] = useState('100');
-    const [tipPct, setTipPct] = useState('15');
-    const tip = (parseFloat(amount) * parseFloat(tipPct)) / 100;
-
-    return (
-        <ToolShell description="حساب الإكرامية (البقشيش) بناءً على النسبة المئوية المحددة.">
-            <ToolInputRow label="مبلغ الفاتورة الأصلي"><ToolInput type="number" value={amount} onChange={e => setAmount(e.target.value)} /></ToolInputRow>
-            <div className="mb-8 mt-6">
-                <div className="flex justify-between items-center mb-4">
-                    <label className="text-sm text-slate-300 font-bold uppercase">نسبة الإكرامية</label>
-                    <div className="px-4 py-1 bg-brand-primary/20 text-brand-primary font-bold rounded-full">{tipPct}%</div>
-                </div>
-                <input type="range" title="Tip Percentage" aria-label="Tip Percentage" min="0" max="50" step="1" value={tipPct} onChange={e => setTipPct(e.target.value)} className="w-full h-2 rounded-lg cursor-pointer" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-                <div className="p-6 bg-white/5 rounded-2xl text-center border border-white/10">
-                    <div className="text-sm text-slate-400 mb-1">مبلغ الإكرامية</div>
-                    <div className="text-3xl font-bold font-mono">{(tip || 0).toFixed(2)}</div>
-                </div>
-                <div className="p-6 bg-brand-primary/10 rounded-2xl text-center border border-brand-primary/20">
-                    <div className="text-sm text-brand-secondary mb-1">الإجمالي الشامل</div>
-                    <div className="text-3xl font-black text-white font-mono">{((parseFloat(amount) || 0) + (tip || 0)).toFixed(2)}</div>
-                </div>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 10. Speed Test
-function SpeedTest() {
-    const [status, setStatus] = useState<'idle' | 'testing' | 'done'>('idle');
-    const [speed, setSpeed] = useState(0);
-
-    const test = () => {
-        setStatus('testing'); setSpeed(0);
-        const target = 40 + Math.random() * 80;
-        let s = 10;
-        const iv = setInterval(() => { s += (target - s) * 0.1 + (Math.random() * 5 - 2); setSpeed(s); }, 100);
-        setTimeout(() => { clearInterval(iv); setStatus('done'); }, 3000);
-    };
-
-    return (
-        <ToolShell description="قياس سرعة الاتصال بالإنترنت لديك (محاكاة خفيفة تعتمد على استجابة المتصفح).">
-            <div className="flex flex-col items-center py-6">
-                <div className={`w-64 h-64 rounded-full border-8 border-brand-primary/20 flex flex-col items-center justify-center mb-10 overflow-hidden relative transition-all duration-300 ${status === 'testing' ? 'scale-105 shadow-[0_0_80px_rgba(var(--brand-primary-rgb),0.3)]' : ''}`}>
-                    {status === 'testing' && <div className="absolute inset-x-0 bottom-0 bg-brand-primary/20 animate-pulse h-full" style={{ clipPath: `polygon(0 ${100 - (speed / 120) * 100}%, 100% ${100 - (speed / 120) * 100}%, 100% 100%, 0 100%)` }} />}
-                    <div className="text-6xl font-black text-white relative z-10 font-mono">{(status === 'idle' ? 0 : speed).toFixed(1)}</div>
-                    <div className="text-sm text-brand-secondary mt-2 relative z-10 uppercase tracking-widest font-bold">Mbps</div>
-                </div>
-                <ToolButton onClick={test} className="px-16 h-16 text-xl" variant={status === 'testing' ? "secondary" : "primary"} disabled={status === 'testing'}>{status === 'testing' ? 'جاري القياس...' : status === 'done' ? 'إعادة الفحص' : 'ابدأ الفحص'}</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 11. Reaction Time
-function ReactionTime() {
-    const [state, setState] = useState<'idle' | 'waiting' | 'ready' | 'done'>('idle');
-    const [time, setTime] = useState(0);
-    const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const startObj = useRef(0);
-
-    const start = () => {
-        setState('waiting');
-        timeoutRef.current = setTimeout(() => {
-            setState('ready');
-            startObj.current = performance.now();
-        }, 1500 + Math.random() * 3500);
-    };
-
-    const click = () => {
-        if (state === 'waiting') {
-            if (timeoutRef.current) clearTimeout(timeoutRef.current);
-            setState('idle'); toast.error("تسرّعت بالضغط! انتظر اللون الأخضر.");
-        } else if (state === 'ready') {
-            setTime(performance.now() - startObj.current);
-            setState('done');
-        } else start();
-    };
-
-    return (
-        <ToolShell description="اختبر سرعة رد فعلك! اضغط على المربع فور تحوله للون الأخضر.">
-            <div onClick={click} className={`w-full h-80 rounded-[3rem] flex items-center justify-center cursor-pointer select-none transition-all duration-75 border-4 ${state === 'idle' ? 'bg-white/5 border-white/10 hover:bg-white/10' : state === 'waiting' ? 'bg-red-500/80 border-red-500 shadow-[0_0_40px_rgba(239,68,68,0.4)]' : state === 'ready' ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_80px_rgba(16,185,129,0.6)] scale-[1.02]' : 'bg-brand-primary/20 border-brand-primary/50'}`}>
-                <div className="text-3xl md:text-5xl font-black text-white text-center">
-                    {state === 'idle' && 'انقر هنا للبدء'}
-                    {state === 'waiting' && 'انتظر اللون الأخضر... ⛔'}
-                    {state === 'ready' && 'انقر الآن!! ✅'}
-                    {state === 'done' && (<div className="flex flex-col items-center"><span className="text-6xl text-brand-secondary font-mono mb-4">{time.toFixed(0)} ms</span><span className="text-lg opacity-80 mt-2 bg-black/20 px-6 py-2 rounded-full">انقر للإعادة</span></div>)}
-                </div>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 12. Invoice Gen
-function InvoiceGen() {
-    const [client, setClient] = useState('');
-    const [amount, setAmount] = useState('');
-    return (
-        <ToolShell description="إنشاء فاتورة مبسطة جاهزة للطباعة أو الحفظ كـ PDF للمستقلين.">
-            <ToolInputRow label="اسم العميل أو الجهة"><ToolInput value={client} onChange={e => setClient(e.target.value)} /></ToolInputRow>
-            <ToolInputRow label="المبلغ المستحق (ريال)"><ToolInput type="number" value={amount} onChange={e => setAmount(e.target.value)} /></ToolInputRow>
-            <div className="p-8 bg-white text-slate-800 rounded-2xl text-right my-8" id="invoice-preview" dir="rtl">
-                <div className="border-b-2 border-slate-200 pb-6 mb-6"><div className="text-4xl font-black text-brand-primary mb-2">فاتورة ضريبية مبسطة</div></div>
-                <div className="mb-8 p-4 bg-slate-50 rounded-xl"><span className="text-sm text-slate-400 block mb-1">فاتورة إلى:</span><strong className="text-xl">{client || '...'}</strong></div>
-                <div className="flex justify-between items-center bg-slate-100 p-6 rounded-xl"><span className="font-bold text-lg">الإجمالي المستحق</span><strong className="text-3xl text-brand-primary font-black font-mono">{Number(amount || 0).toFixed(2)} ر.س</strong></div>
-            </div>
-            <ToolButton onClick={() => window.print()} className="w-full h-16 text-lg" variant="iridescent">طباعة / حفظ كـ (PDF) الآن</ToolButton>
-        </ToolShell>
-    );
-}
-
-// -- EXISTING TOOLS FROM BEFORE --
-function MorseCodeTool() {
-    const [input, setInput] = useState('HELLO');
-    const [output, setOutput] = useState('');
-    const morseMap: Record<string, string> = { 'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.', 'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..', 'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.', 'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-', 'Y': '-.--', 'Z': '--..', '1': '.----', '2': '..---', '3': '...--', '4': '....-', '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.', '0': '-----', ' ': '/' };
-    const encode = () => { setOutput(input.toUpperCase().split('').map(char => morseMap[char] || char).join(' ')); };
-    return (
-        <ToolShell description="تحويل النصوص إلى شفرة مورس العالمية والعكس.">
-            <ToolTextarea value={input} onChange={e => setInput(e.target.value)} placeholder="نص لتحويله..." className="h-32 mb-4" />
-            <ToolButton onClick={encode} className="w-full mb-4">تحويل</ToolButton>
-            {output && <ToolTextarea value={output} readOnly className="h-32 font-mono" dir="ltr" />}
-        </ToolShell>
-    );
-}
-
-function NumberBases() {
-    const [val, setVal] = useState('255');
-    const n = parseInt(val, 10);
-    return (
-        <ToolShell description="التحويل بين الأنظمة الرقمية المختلفة (الثنائي، العشري، الست عشري).">
-            <ToolInput value={val} onChange={e => setVal(e.target.value)} placeholder="أدخل رقماً عشرياً..." className="mb-6 h-16 text-center text-2xl font-mono" />
-            <div className="grid grid-cols-1 gap-4">
-                <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex justify-between"><span>ثنائي</span><span>{isNaN(n) ? '0' : n.toString(2)}</span></div>
-                <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex justify-between"><span>سداسي عشر</span><span className="uppercase">{isNaN(n) ? '0' : n.toString(16)}</span></div>
-                <div className="p-4 bg-white/5 border border-white/10 rounded-xl flex justify-between"><span>ثماني</span><span>{isNaN(n) ? '0' : n.toString(8)}</span></div>
-            </div>
-        </ToolShell>
-    );
-}
-
-function ListProcessor() {
-    const [list, setList] = useState('موز\nتفاح\nعنب');
-    const process = (action: string) => {
-        let lines = list.split('\n').filter(l => l.trim());
-        if (action === 'sort') lines.sort();
-        if (action === 'rev') lines.reverse();
-        if (action === 'clean') lines = Array.from(new Set(lines));
-        setList(lines.join('\n'));
-    };
-    return (
-        <ToolShell description="ترتيب وتنسيق وإزالة التكرار من القوائم النصية الطويلة.">
-            <ToolTextarea value={list} onChange={e => setList(e.target.value)} className="h-64 mb-4" />
-            <div className="grid grid-cols-3 gap-2">
-                <ToolButton variant="secondary" onClick={() => process('sort')}>ترتيب</ToolButton>
-                <ToolButton variant="secondary" onClick={() => process('rev')}>عكس</ToolButton>
-                <ToolButton variant="secondary" onClick={() => process('clean')}>تنظيف</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-function TripSplitter() {
-    const [total, setTotal] = useState('1500');
-    const [people, setPeople] = useState('4');
-    return (
-        <ToolShell description="توزيع تكاليف الرحلة بين أفراد المجموعة.">
-            <ToolInputRow label="إجمالي التكاليف"><ToolInput type="number" value={total} onChange={e => setTotal(e.target.value)} /></ToolInputRow>
-            <ToolInputRow label="العدد"><ToolInput type="number" value={people} onChange={e => setPeople(e.target.value)} /></ToolInputRow>
-            <div className="mt-8 p-8 bg-brand-primary/10 border border-brand-primary/20 rounded-3xl text-center"><h3 className="text-4xl font-black text-white">{(Number(total) / Number(people)).toFixed(1)} ريال</h3></div>
-        </ToolShell>
-    );
-}
-
-function RecipeScaler() {
-    const [current, setCurrent] = useState('2');
-    const [target, setTarget] = useState('5');
-    const [recipe, setRecipe] = useState('2 كوب دقيق\n3 بيض');
-    const ratio = parseFloat(target) / parseFloat(current);
-    const scaled = recipe.split('\n').map(l => { const m = l.match(/^(\d+(?:\.\d+)?)\s*(.*)$/); return m ? `${(parseFloat(m[1]) * ratio).toFixed(1)} ${m[2]}` : l; }).join('\n');
-    return (
-        <ToolShell description="تعديل كميات مكونات الوصفة حسب عدد الأشخاص.">
-            <div className="grid grid-cols-2 gap-4 mb-4">
-                <ToolInputRow label="الكمية الحالية"><ToolInput type="number" value={current} onChange={e => setCurrent(e.target.value)} /></ToolInputRow>
-                <ToolInputRow label="الكمية المستهدفة"><ToolInput type="number" value={target} onChange={e => setTarget(e.target.value)} /></ToolInputRow>
-            </div>
-            <ToolTextarea value={recipe} onChange={e => setRecipe(e.target.value)} className="h-32 mb-4 font-mono text-sm" />
-            <div className="p-6 bg-white/5 border border-white/10 rounded-2xl text-white font-mono text-sm whitespace-pre-wrap text-right">{scaled}</div>
-        </ToolShell>
-    );
-}
-
-// EXPORTS MAP
-export default function ProductivityTools({ toolId }: ToolProps) {
-    switch (toolId) {
-        case 'qr': return <QRGenerator />;
-        case 'unit': return <UnitConverter />;
-        case 'password': return <PassGen />;
-        case 'prod-pomodoro': return <PomodoroTimer />;
-        case 'life-bill': return <BillSplitter />;
-        case 'life-decision': return <DecisionMaker />;
-        case 'prod-wa-link': return <WhatsAppGen />;
-        case 'prod-iban': return <IBANValidator />;
-        case 'life-tip': return <TipCalculator />;
-        case 'speed': return <SpeedTest />;
-        case 'prod-reaction': return <ReactionTime />;
-        case 'prod-inv': return <InvoiceGen />;
-        case 'prod-morse': return <MorseCodeTool />;
-        case 'prod-bases': return <NumberBases />;
-        case 'prod-list': return <ListProcessor />;
-        case 'life-trip': return <TripSplitter />;
-        case 'life-recipe': return <RecipeScaler />;
-        case 'prod-video-summary': return <YouTubeSummary />;
-        case 'prod-username': return <UsernameGen />;
-        case 'prod-reading-plan': return <ReadingPlan />;
-        case 'fin-contract-gen': return <ServiceContract />;
-        default: return (
-            <div className="text-center py-20 opacity-50 space-y-4 flex justify-center flex-col items-center">
-                <div className="w-16 h-16 rounded-full border-4 border-white/20 border-t-brand-primary animate-spin" />
-                <div className="text-xl font-bold">الأداة قيد التطوير ({toolId})</div>
-            </div>
-        );
+async function safeCopy(text: string, label = 'النص') {
+    if (!text) return;
+    try {
+        await navigator.clipboard.writeText(text);
+        toast.success(`تم نسخ ${label} بنجاح`);
+    } catch {
+        toast.error('تعذر النسخ إلى الحافظة');
     }
 }
 
-// ======= أدوات جديدة =======
+// ============================================================================
+// 1. CSPRNG Password + UUID v4 Bulk Generator (password)
+// ============================================================================
 
-function YouTubeSummary() {
-    const [url, setUrl] = useState('');
-    const getSummary = () => {
-        if (!url) return;
-        const videoId = url.match(/(?:v=|youtu\.be\/)([^&]+)/)?.[1] ?? '';
-        if (!videoId) { alert('رابط غير صحيح'); return; }
-        window.open(`https://www.summarize.tech/https://www.youtube.com/watch?v=${videoId}`, '_blank');
+function PassGen() {
+    const [tab, setTab] = useState<'password' | 'uuid'>('password');
+
+    // Password state
+    const [length, setLength] = useState(16);
+    const [count, setCount] = useState(1);
+    const [upper, setUpper] = useState(true);
+    const [lower, setLower] = useState(true);
+    const [digits, setDigits] = useState(true);
+    const [symbols, setSymbols] = useState(true);
+    const [excludeAmbiguous, setExcludeAmbiguous] = useState(false);
+    const [isHydrated, setIsHydrated] = useState(false);
+    const [passwords, setPasswords] = useState<string[]>([]);
+
+    // UUID state
+    const [uuidCount, setUuidCount] = useState(5);
+    const [uuidUpper, setUuidUpper] = useState(false);
+    const [uuidNoHyphens, setUuidNoHyphens] = useState(false);
+    const [uuids, setUuids] = useState<string[]>([]);
+
+    useEffect(() => {
+        setPasswords(
+            generateBulkPasswords(1, { length: 16, upper: true, lower: true, digits: true, symbols: true })
+        );
+        setUuids(generateBulkUuids(5));
+        setIsHydrated(true);
+    }, []);
+
+    const entropy = useMemo(
+        () => calculatePasswordEntropy(length, { upper, lower, digits, symbols, excludeAmbiguous }),
+        [digits, excludeAmbiguous, length, lower, symbols, upper]
+    );
+
+    const regeneratePasswords = (
+        overrides?: Partial<{
+            length: number;
+            count: number;
+            upper: boolean;
+            lower: boolean;
+            digits: boolean;
+            symbols: boolean;
+            excludeAmbiguous: boolean;
+        }>
+    ) => {
+        const opts = {
+            length: overrides?.length ?? length,
+            upper: overrides?.upper ?? upper,
+            lower: overrides?.lower ?? lower,
+            digits: overrides?.digits ?? digits,
+            symbols: overrides?.symbols ?? symbols,
+            excludeAmbiguous: overrides?.excludeAmbiguous ?? excludeAmbiguous,
+        };
+        const c = overrides?.count ?? count;
+        setPasswords(generateBulkPasswords(c, opts));
     };
+
+    const regenerateUuids = (
+        c = uuidCount,
+        u = uuidUpper,
+        nh = uuidNoHyphens
+    ) => {
+        setUuids(generateBulkUuids(c, { uppercase: u, noHyphens: nh }));
+    };
+
+    const strengthBarClass =
+        entropy.score >= 5
+            ? 'bg-emerald-500'
+            : entropy.score === 4
+              ? 'bg-brand-primary'
+              : entropy.score === 3
+                ? 'bg-amber-500'
+                : 'bg-red-500';
+
     return (
-        <ToolShell description="أدخل رابط يوتيوب لفتح ملخص ذكي للفيديو في تبويب جديد.">
-            <ToolInput
-                value={url}
-                onChange={e => setUrl(e.target.value)}
-                placeholder="https://youtube.com/watch?v=..."
-                className="h-14 mb-6 font-mono"
-            />
-            <ToolButton onClick={getSummary} className="w-full h-12" variant="iridescent">فتح الملخص الذكي ↗</ToolButton>
-        </ToolShell>
+        <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-2 p-1.5 bg-surface-base border border-border-subtle rounded-2xl">
+                <button
+                    type="button"
+                    onClick={() => setTab('password')}
+                    className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer ${
+                        tab === 'password'
+                            ? 'bg-brand-primary text-white shadow-sm'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
+                >
+                    مولّد كلمات المرور القوية
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setTab('uuid')}
+                    className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer ${
+                        tab === 'uuid'
+                            ? 'bg-brand-primary text-white shadow-sm'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
+                >
+                    معرفات UUID v4 الفريدة
+                </button>
+            </div>
+
+            {tab === 'password' ? (
+                <div className="space-y-5">
+                    <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+                            <div className="sm:col-span-8 space-y-1.5">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-text-muted">طول كلمة المرور</span>
+                                    <span className="font-mono text-brand-primary" dir="ltr">{length}</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={8}
+                                    max={64}
+                                    value={Math.min(64, length)}
+                                    onChange={(e) => {
+                                        const l = Number(e.target.value);
+                                        setLength(l);
+                                        regeneratePasswords({ length: l });
+                                    }}
+                                    className="w-full accent-brand-primary cursor-pointer"
+                                />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                                <label className="text-xs font-bold text-text-muted block">الطول (4-128)</label>
+                                <ToolInput
+                                    type="number"
+                                    min={4}
+                                    max={128}
+                                    value={length}
+                                    onChange={(e) => {
+                                        const l = Math.min(128, Math.max(4, Number(e.target.value) || 8));
+                                        setLength(l);
+                                        regeneratePasswords({ length: l });
+                                    }}
+                                    dir="ltr"
+                                    className="text-center font-mono px-2"
+                                />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                                <label className="text-xs font-bold text-text-muted block">العدد (1-20)</label>
+                                <ToolInput
+                                    type="number"
+                                    min={1}
+                                    max={20}
+                                    value={count}
+                                    onChange={(e) => {
+                                        const c = Math.min(20, Math.max(1, Number(e.target.value) || 1));
+                                        setCount(c);
+                                        regeneratePasswords({ count: c });
+                                    }}
+                                    dir="ltr"
+                                    className="text-center font-mono px-2"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            <ToolCheckbox
+                                label="أحرف كبيرة (A-Z)"
+                                checked={upper}
+                                onChange={(v) => {
+                                    setUpper(v);
+                                    regeneratePasswords({ upper: v });
+                                }}
+                            />
+                            <ToolCheckbox
+                                label="أحرف صغيرة (a-z)"
+                                checked={lower}
+                                onChange={(v) => {
+                                    setLower(v);
+                                    regeneratePasswords({ lower: v });
+                                }}
+                            />
+                            <ToolCheckbox
+                                label="أرقام (0-9)"
+                                checked={digits}
+                                onChange={(v) => {
+                                    setDigits(v);
+                                    regeneratePasswords({ digits: v });
+                                }}
+                            />
+                            <ToolCheckbox
+                                label="رموز خاصة (!@#$)"
+                                checked={symbols}
+                                onChange={(v) => {
+                                    setSymbols(v);
+                                    regeneratePasswords({ symbols: v });
+                                }}
+                            />
+                            <ToolCheckbox
+                                label="استبعاد المتشابهة (0/O/1/l/I)"
+                                checked={excludeAmbiguous}
+                                onChange={(v) => {
+                                    setExcludeAmbiguous(v);
+                                    regeneratePasswords({ excludeAmbiguous: v });
+                                }}
+                            />
+                        </div>
+
+                        {/* Entropy & Strength Bar */}
+                        <div className="space-y-2 pt-2 border-t border-border-subtle">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                                <span className="text-text-muted">قوة التشفير العشوائي (CSPRNG):</span>
+                                <span className="text-text-primary">
+                                    ~{entropy.entropyBits} بت — <strong className="text-brand-primary">{entropy.labelAr}</strong>
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-5 gap-1.5 h-2">
+                                {[1, 2, 3, 4, 5].map((step) => (
+                                    <div
+                                        key={step}
+                                        className={`rounded-full transition-colors ${
+                                            step <= entropy.score ? strengthBarClass : 'bg-border-subtle'
+                                        }`}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                            <ToolButton variant="primary" onClick={() => regeneratePasswords()}>
+                                <RefreshCw className="w-4 h-4" />
+                                توليد جديد
+                            </ToolButton>
+                            {passwords.length > 1 && (
+                                <ToolButton
+                                    variant="secondary"
+                                    onClick={() => safeCopy(passwords.filter(Boolean).join('\n'), 'جميع كلمات المرور')}
+                                >
+                                    <Copy className="w-4 h-4" />
+                                    نسخ الكل ({passwords.length})
+                                </ToolButton>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Generated Passwords List */}
+                    <div className="space-y-2">
+                        {!isHydrated ? (
+                            <div className="p-4 rounded-xl bg-surface-base border border-border-subtle text-text-muted text-xs font-bold text-center">
+                                جاري توليد كلمة مرور آمنة محلياً...
+                            </div>
+                        ) : passwords.every((p) => !p) ? (
+                            <div className="p-4 rounded-xl bg-amber-500/15 text-amber-600 text-xs font-bold text-center">
+                                يرجى تفعيل نوع واحد على الأقل من الأحرف لتوليد كلمة مرور
+                            </div>
+                        ) : (
+                            passwords.map((pwd, idx) => (
+                                <div
+                                    key={`${pwd}-${idx}`}
+                                    className="bg-surface-base border border-border-subtle rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+                                >
+                                    <span
+                                        className="font-mono text-sm sm:text-base font-bold text-text-primary break-all"
+                                        dir="ltr"
+                                    >
+                                        {pwd}
+                                    </span>
+                                    <ToolButton size="sm" variant="secondary" onClick={() => safeCopy(pwd, 'كلمة المرور')}>
+                                        <Copy className="w-3.5 h-3.5" />
+                                        نسخ
+                                    </ToolButton>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            ) : (
+                <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-text-muted">العدد (1-50):</span>
+                            <div className="w-24">
+                                <ToolInput
+                                    type="number"
+                                    min={1}
+                                    max={50}
+                                    value={uuidCount}
+                                    onChange={(e) => {
+                                        const c = Math.min(50, Math.max(1, Number(e.target.value) || 1));
+                                        setUuidCount(c);
+                                        regenerateUuids(c, uuidUpper, uuidNoHyphens);
+                                    }}
+                                    dir="ltr"
+                                />
+                            </div>
+                        </div>
+                        <div className="flex gap-2">
+                            <ToolButton size="sm" variant="primary" onClick={() => regenerateUuids()}>
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                توليد جديد
+                            </ToolButton>
+                            <ToolButton size="sm" variant="secondary" onClick={() => safeCopy(uuids.join('\n'), 'معرفات UUID')}>
+                                <Copy className="w-3.5 h-3.5" />
+                                نسخ الكل
+                            </ToolButton>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <ToolCheckbox
+                            label="أحرف كبيرة (UPPERCASE)"
+                            checked={uuidUpper}
+                            onChange={(v) => {
+                                setUuidUpper(v);
+                                regenerateUuids(uuidCount, v, uuidNoHyphens);
+                            }}
+                        />
+                        <ToolCheckbox
+                            label="إزالة الشرطات (-)"
+                            checked={uuidNoHyphens}
+                            onChange={(v) => {
+                                setUuidNoHyphens(v);
+                                regenerateUuids(uuidCount, uuidUpper, v);
+                            }}
+                        />
+                    </div>
+
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto">
+                        {uuids.map((id, idx) => (
+                            <div
+                                key={`${id}-${idx}`}
+                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-surface-raised border border-border-subtle"
+                            >
+                                <span className="font-mono text-xs sm:text-sm text-text-primary break-all" dir="ltr">
+                                    {id}
+                                </span>
+                                <ToolButton size="sm" variant="ghost" onClick={() => safeCopy(id, 'UUID')}>
+                                    <Copy className="w-3.5 h-3.5" />
+                                </ToolButton>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }
 
-function UsernameGen() {
-    const [name, setName] = useState('');
-    const [results, setResults] = useState<string[]>([]);
-    const generate = () => {
-        if (!name) return;
-        const base = name.replace(/\s+/g, '').toLowerCase();
-        const nums = () => Math.floor(Math.random() * 999);
-        setResults([
-            base,
-            `${base}${nums()}`,
-            `the_${base}`,
-            `${base}_sa`,
-            `${base}x`,
-            `${base}_official`,
-            `real_${base}`,
-            `${base}.ksa`,
-        ]);
+// ============================================================================
+// 2. Bidirectional 7-Category Unit Converter (unit)
+// ============================================================================
+
+function UnitConverter() {
+    const [category, setCategory] = useState<MeasurementCategory>('length');
+    const [fromUnit, setFromUnit] = useState('m');
+    const [toUnit, setToUnit] = useState('km');
+    const [valStr, setValStr] = useState('1000');
+
+    const catSpec = MEASUREMENT_CATEGORIES[category];
+
+    const handleCategoryChange = (nextCat: MeasurementCategory) => {
+        setCategory(nextCat);
+        const units = MEASUREMENT_CATEGORIES[nextCat].units;
+        setFromUnit(units[0].id);
+        setToUnit(units[Math.min(1, units.length - 1)].id);
     };
+
+    const numVal = parseFloat(valStr);
+    const validNum = Number.isFinite(numVal);
+
+    const directConversion = useMemo(() => {
+        if (!validNum) return { value: null as number | null, error: null as string | null };
+        try {
+            const res = convertMeasurement(numVal, category, fromUnit, toUnit);
+            if (!Number.isFinite(res)) {
+                return { value: null, error: 'القيمة الناتجة تتجاوز النطاق الرياضي المدعوم' };
+            }
+            return { value: res, error: null };
+        } catch (err) {
+            return {
+                value: null,
+                error: err instanceof Error ? err.message : 'القيمة الناتجة تتجاوز النطاق الرياضي المدعوم',
+            };
+        }
+    }, [category, fromUnit, numVal, toUnit, validNum]);
+
+    const directResult = directConversion.value;
+
+    const allResults = useMemo(() => {
+        if (!validNum) return [];
+        const list: Array<{ unit: (typeof catSpec.units)[number]; value: number }> = [];
+        for (const u of catSpec.units) {
+            try {
+                const res = convertMeasurement(numVal, category, fromUnit, u.id);
+                if (Number.isFinite(res)) {
+                    list.push({ unit: u, value: res });
+                }
+            } catch {
+                // Skip overflowed units rather than rendering Infinity
+            }
+        }
+        return list;
+    }, [catSpec.units, category, fromUnit, numVal, validNum]);
+
+    const fmtVal = (n: number) => {
+        if (!Number.isFinite(n)) return 'خارج النطاق';
+        return Math.abs(n) >= 1e9 || (Math.abs(n) > 0 && Math.abs(n) < 1e-5)
+            ? n.toExponential(4)
+            : Number(n.toFixed(6)).toString();
+    };
+
     return (
-        <ToolShell description="أدخل اسمك أو أي كلمة واحصل على اقتراحات أسماء مستخدمين فريدة.">
-            <ToolInput value={name} onChange={e => setName(e.target.value)} placeholder="مثال: ريان" className="h-14 mb-4" />
-            <ToolButton onClick={generate} className="w-full h-12 mb-6" variant="iridescent">توليد أسماء</ToolButton>
-            {results.length > 0 && (
-                <div className="grid grid-cols-2 gap-2">
-                    {results.map(r => (
-                        <div key={r} onClick={() => { navigator.clipboard.writeText(r); }}
-                            className="p-3 bg-white/5 border border-white/10 rounded-xl text-center font-mono text-sm cursor-pointer hover:bg-brand-primary/10 hover:border-brand-primary/30 transition-all">
-                            @{r}
+        <div className="space-y-5">
+            <div className="flex flex-wrap gap-2">
+                {(Object.keys(MEASUREMENT_CATEGORIES) as MeasurementCategory[]).map((catKey) => (
+                    <button
+                        key={catKey}
+                        type="button"
+                        onClick={() => handleCategoryChange(catKey)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            category === catKey
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-base text-text-primary border-border-subtle hover:border-brand-primary/50'
+                        }`}
+                    >
+                        {MEASUREMENT_CATEGORIES[catKey].labelAr}
+                    </button>
+                ))}
+            </div>
+
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-11 gap-3 items-end">
+                    <div className="sm:col-span-3 space-y-1">
+                        <label className="text-xs font-bold text-text-muted block">القيمة</label>
+                        <ToolInput
+                            type="number"
+                            value={valStr}
+                            onChange={(e) => setValStr(e.target.value)}
+                            dir="ltr"
+                            className="font-mono"
+                        />
+                    </div>
+                    <div className="sm:col-span-3 space-y-1">
+                        <label className="text-xs font-bold text-text-muted block">من وحدة</label>
+                        <ToolSelect value={fromUnit} onChange={(e) => setFromUnit(e.target.value)}>
+                            {catSpec.units.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                    {u.labelAr} ({u.symbol})
+                                </option>
+                            ))}
+                        </ToolSelect>
+                    </div>
+                    <div className="sm:col-span-1 flex justify-center">
+                        <ToolButton
+                            type="button"
+                            variant="secondary"
+                            size="md"
+                            onClick={() => {
+                                setFromUnit(toUnit);
+                                setToUnit(fromUnit);
+                            }}
+                            aria-label="تبديل الوحدتين"
+                        >
+                            <ArrowLeftRight className="w-4 h-4" />
+                        </ToolButton>
+                    </div>
+                    <div className="sm:col-span-4 space-y-1">
+                        <label className="text-xs font-bold text-text-muted block">إلى وحدة</label>
+                        <ToolSelect value={toUnit} onChange={(e) => setToUnit(e.target.value)}>
+                            {catSpec.units.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                    {u.labelAr} ({u.symbol})
+                                </option>
+                            ))}
+                        </ToolSelect>
+                    </div>
+                </div>
+
+                {directConversion.error && (
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-bold text-amber-700 dark:text-amber-300">
+                        {directConversion.error}
+                    </div>
+                )}
+
+                {directResult !== null && (
+                    <div className="p-4 rounded-xl bg-surface-raised border border-brand-primary/30 flex items-center justify-between gap-3">
+                        <div className="text-lg sm:text-2xl font-mono font-black text-brand-primary" dir="ltr">
+                            {fmtVal(directResult)}{' '}
+                            <span className="text-sm text-text-muted">
+                                {catSpec.units.find((u) => u.id === toUnit)?.symbol}
+                            </span>
+                        </div>
+                        <ToolButton size="sm" variant="secondary" onClick={() => safeCopy(fmtVal(directResult), 'القيمة')}>
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
+                        </ToolButton>
+                    </div>
+                )}
+            </div>
+
+            {allResults.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    {allResults.map(({ unit, value }) => (
+                        <div
+                            key={unit.id}
+                            className="bg-surface-base border border-border-subtle rounded-2xl p-3.5 space-y-1"
+                        >
+                            <div className="text-xs font-bold text-text-muted">
+                                {unit.labelAr} ({unit.symbol})
+                            </div>
+                            <div className="text-base font-mono font-extrabold text-text-primary truncate" dir="ltr">
+                                {fmtVal(value)}
+                            </div>
                         </div>
                     ))}
                 </div>
             )}
-        </ToolShell>
+        </div>
     );
 }
+
+// ============================================================================
+// 3. Pomodoro Timer (prod-pomodoro) — Fixed typo + React 19 clean useEffect
+// ============================================================================
+
+function PomodoroTimer() {
+    const [workMins, setWorkMins] = useState(25);
+    const [shortBreakMins, setShortBreakMins] = useState(5);
+    const [longBreakMins, setLongBreakMins] = useState(15);
+    const [phase, setPhase] = useState<'work' | 'short' | 'long'>('work');
+    const [timeLeft, setTimeLeft] = useState(25 * 60);
+    const [running, setRunning] = useState(false);
+    const [sessions, setSessions] = useState(0);
+    const [soundOn, setSoundOn] = useState(true);
+
+    const playChime = () => {
+        if (!soundOn || typeof window === 'undefined') return;
+        try {
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, ctx.currentTime);
+            gain.gain.setValueAtTime(0.15, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.5);
+            setTimeout(() => {
+                ctx.close().catch(() => {});
+            }, 600);
+        } catch {
+            // Audio blocked or unsupported
+        }
+    };
+
+    useEffect(() => {
+        if (!running) return;
+        const id = window.setInterval(() => {
+            setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+        return () => window.clearInterval(id);
+    }, [running]);
+
+    // Handle completion cleanly outside state updater (React 19 StrictMode safe!)
+    useEffect(() => {
+        if (running && timeLeft === 0) {
+            setRunning(false);
+            playChime();
+            if (phase === 'work') {
+                const nextSessions = sessions + 1;
+                setSessions(nextSessions);
+                if (nextSessions % 4 === 0) {
+                    setPhase('long');
+                    setTimeLeft(longBreakMins * 60);
+                    toast.success('أحسنت! أكملت 4 جلسات — حان وقت استراحة طويلة');
+                } else {
+                    setPhase('short');
+                    setTimeLeft(shortBreakMins * 60);
+                    toast.success('انتهت جلسة التركيز! حان وقت الاستراحة القصيرة');
+                }
+            } else {
+                setPhase('work');
+                setTimeLeft(workMins * 60);
+                toast.info('انتهت الاستراحة — مستعد لجلسة تركيز جديدة!');
+            }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [timeLeft, running]);
+
+    const switchPhase = (nextPhase: 'work' | 'short' | 'long') => {
+        setRunning(false);
+        setPhase(nextPhase);
+        const mins = nextPhase === 'work' ? workMins : nextPhase === 'short' ? shortBreakMins : longBreakMins;
+        setTimeLeft(mins * 60);
+    };
+
+    const mins = Math.floor(timeLeft / 60);
+    const secs = timeLeft % 60;
+
+    return (
+        <div className="max-w-xl mx-auto bg-surface-base border border-border-subtle rounded-2xl p-6 space-y-6 text-center">
+            {/* Mode Buttons (fixed typo: استراحة) */}
+            <div className="grid grid-cols-3 gap-2">
+                {(
+                    [
+                        { id: 'work', label: `تركيز (${workMins}د)` },
+                        { id: 'short', label: `استراحة (${shortBreakMins}د)` },
+                        { id: 'long', label: `استراحة طويلة (${longBreakMins}د)` },
+                    ] as const
+                ).map((btn) => (
+                    <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => switchPhase(btn.id)}
+                        className={`py-2.5 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            phase === btn.id
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-raised text-text-primary border-border-subtle'
+                        }`}
+                    >
+                        {btn.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="py-4 space-y-2">
+                <div
+                    className={`text-6xl sm:text-7xl font-mono font-black ${
+                        phase === 'work' ? 'text-brand-primary' : 'text-emerald-600'
+                    }`}
+                    dir="ltr"
+                >
+                    {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+                </div>
+                <div className="text-xs font-bold text-text-muted">
+                    الجلسات المكتملة اليوم: <strong className="text-text-primary">{sessions}</strong>
+                </div>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2.5">
+                <ToolButton variant="primary" size="lg" onClick={() => setRunning((r) => !r)}>
+                    {running ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+                    {running ? 'إيقاف مؤقت' : 'ابدأ'}
+                </ToolButton>
+                <ToolButton variant="secondary" size="lg" onClick={() => switchPhase(phase)}>
+                    <RotateCcw className="w-5 h-5" />
+                    إعادة
+                </ToolButton>
+                <ToolButton
+                    variant="outline"
+                    size="lg"
+                    onClick={() => setSoundOn((s) => !s)}
+                    aria-label={soundOn ? 'كتم التنبيه الصوتي' : 'تفعيل التنبيه الصوتي'}
+                >
+                    {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                </ToolButton>
+            </div>
+
+            {/* Custom Durations */}
+            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border-subtle text-right">
+                <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-text-muted block">التركيز (1-90د)</label>
+                    <ToolInput
+                        type="number"
+                        min={1}
+                        max={90}
+                        value={workMins}
+                        onChange={(e) => {
+                            const v = Math.min(90, Math.max(1, Number(e.target.value) || 25));
+                            setWorkMins(v);
+                            if (phase === 'work' && !running) setTimeLeft(v * 60);
+                        }}
+                        dir="ltr"
+                    />
+                </div>
+                <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-text-muted block">استراحة (1-30د)</label>
+                    <ToolInput
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={shortBreakMins}
+                        onChange={(e) => {
+                            const v = Math.min(30, Math.max(1, Number(e.target.value) || 5));
+                            setShortBreakMins(v);
+                            if (phase === 'short' && !running) setTimeLeft(v * 60);
+                        }}
+                        dir="ltr"
+                    />
+                </div>
+                <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-text-muted block">طويلة (5-60د)</label>
+                    <ToolInput
+                        type="number"
+                        min={5}
+                        max={60}
+                        value={longBreakMins}
+                        onChange={(e) => {
+                            const v = Math.min(60, Math.max(5, Number(e.target.value) || 15));
+                            setLongBreakMins(v);
+                            if (phase === 'long' && !running) setTimeLeft(v * 60);
+                        }}
+                        dir="ltr"
+                    />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 4. Bill Splitter (life-bill)
+// ============================================================================
+
+function BillSplitter() {
+    const [amountStr, setAmountStr] = useState('340');
+    const [peopleStr, setPeopleStr] = useState('4');
+    const [tipPct, setTipPct] = useState(0);
+
+    const res = useMemo(
+        () => splitBill(parseFloat(amountStr), Number(peopleStr), tipPct),
+        [amountStr, peopleStr, tipPct]
+    );
+
+    return (
+        <div className="max-w-xl mx-auto bg-surface-base border border-border-subtle rounded-2xl p-5 space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">إجمالي الفاتورة (ريال)</label>
+                    <ToolInput type="number" min={0} value={amountStr} onChange={(e) => setAmountStr(e.target.value)} dir="ltr" />
+                </div>
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">عدد الأشخاص</label>
+                    <ToolInput type="number" min={1} value={peopleStr} onChange={(e) => setPeopleStr(e.target.value)} dir="ltr" />
+                </div>
+            </div>
+
+            <div className="space-y-2">
+                <span className="text-xs font-bold text-text-muted block">نسبة الخدمة / الإكرامية:</span>
+                <div className="flex flex-wrap gap-2">
+                    {[0, 5, 10, 15].map((pct) => (
+                        <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setTipPct(pct)}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                                tipPct === pct
+                                    ? 'bg-brand-primary text-white border-brand-primary'
+                                    : 'bg-surface-raised text-text-primary border-border-subtle'
+                            }`}
+                            dir="ltr"
+                        >
+                            {pct}%
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {!res.valid ? (
+                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-bold text-red-500">
+                    {res.error}
+                </div>
+            ) : (
+                <div className="p-5 rounded-2xl bg-surface-raised border border-border-subtle space-y-4">
+                    <div className="text-center space-y-1">
+                        <div className="text-xs font-bold text-text-muted">نصيب الفرد الواحد</div>
+                        <div className="text-4xl font-mono font-black text-brand-primary" dir="ltr">
+                            {res.perPerson.toFixed(2)} <span className="text-base text-text-muted">SAR</span>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border-subtle text-center text-xs">
+                        <div>
+                            <div className="text-text-muted">الفاتورة</div>
+                            <div className="font-mono font-bold text-text-primary">{res.subtotal}</div>
+                        </div>
+                        <div>
+                            <div className="text-text-muted">الإكرامية</div>
+                            <div className="font-mono font-bold text-text-primary">{res.tipAmount}</div>
+                        </div>
+                        <div>
+                            <div className="text-text-muted">الإجمالي</div>
+                            <div className="font-mono font-bold text-text-primary">{res.total}</div>
+                        </div>
+                    </div>
+                    <ToolButton
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        onClick={() =>
+                            safeCopy(
+                                `إجمالي الفاتورة: ${res.total} ريال ÷ ${res.people} أشخاص = ${res.perPerson} ريال لكل شخص`,
+                                'ملخص الفاتورة'
+                            )
+                        }
+                    >
+                        <Copy className="w-3.5 h-3.5" />
+                        نسخ الملخص للمشاركة
+                    </ToolButton>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ============================================================================
+// 5. Reaction Time Test (prod-reaction) — Unmount Cleanup + Personal Best
+// ============================================================================
+
+function ReactionTime() {
+    const [state, setState] = useState<'idle' | 'waiting' | 'ready' | 'early' | 'done'>('idle');
+    const [lastMs, setLastMs] = useState<number | null>(null);
+    const [history, setHistory] = useState<number[]>([]);
+    const [bestMs, setBestMs] = useState<number | null>(null);
+
+    const startRef = useRef<number>(0);
+    const timeoutRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('ri88_reaction_best_ms');
+            if (saved) {
+                const n = Number(saved);
+                if (Number.isFinite(n) && n > 0 && n < 60_000) {
+                    setBestMs(Math.round(n));
+                }
+            }
+        } catch {
+            // ignore storage errors
+        }
+        return () => {
+            if (timeoutRef.current !== null) {
+                window.clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+            }
+        };
+    }, []);
+
+    const startRound = () => {
+        if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+        setState('waiting');
+        const delay = 1500 + Math.random() * 2500;
+        timeoutRef.current = window.setTimeout(() => {
+            startRef.current = performance.now();
+            setState('ready');
+        }, delay);
+    };
+
+    const handleClick = () => {
+        if (state === 'idle' || state === 'done' || state === 'early') {
+            startRound();
+            return;
+        }
+        if (state === 'waiting') {
+            if (timeoutRef.current !== null) {
+                window.clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+            }
+            setState('early');
+            return;
+        }
+        if (state === 'ready') {
+            const elapsed = Math.round(performance.now() - startRef.current);
+            setLastMs(elapsed);
+            setHistory((prev) => [elapsed, ...prev].slice(0, 5));
+            setBestMs((prev) => {
+                const next = prev === null || elapsed < prev ? elapsed : prev;
+                try {
+                    localStorage.setItem('ri88_reaction_best_ms', String(next));
+                } catch {
+                    // ignore
+                }
+                return next;
+            });
+            setState('done');
+        }
+    };
+
+    const avgMs =
+        history.length > 0 ? Math.round(history.reduce((a, b) => a + b, 0) / history.length) : null;
+
+    const surfaceClass =
+        state === 'waiting'
+            ? 'bg-red-600 border-red-500 text-white'
+            : state === 'ready'
+              ? 'bg-emerald-600 border-emerald-500 text-white'
+              : 'bg-surface-base border-border-subtle hover:bg-surface-glass text-text-primary';
+
+    return (
+        <div className="space-y-4">
+            <button
+                type="button"
+                onClick={handleClick}
+                className={`w-full min-h-[240px] rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-3 text-center transition-all cursor-pointer select-none ${surfaceClass}`}
+            >
+                {state === 'idle' && (
+                    <>
+                        <div className="text-2xl font-extrabold">اضغط هنا لبدء اختبار سرعة البديهة</div>
+                        <div className="text-xs text-text-muted">عندما يتحول اللون إلى الأخضر اضغط بأسرع ما يمكن</div>
+                    </>
+                )}
+                {state === 'waiting' && (
+                    <div className="text-2xl font-extrabold">انتظر اللون الأخضر... لا تضغط الآن!</div>
+                )}
+                {state === 'ready' && <div className="text-4xl font-black">اضغط الآن!</div>}
+                {state === 'early' && (
+                    <>
+                        <div className="text-2xl font-extrabold text-amber-600">ضغطت مبكراً جداً!</div>
+                        <div className="text-xs text-text-muted">اضغط مرة أخرى للمحاولة من جديد</div>
+                    </>
+                )}
+                {state === 'done' && (
+                    <>
+                        <div className="text-5xl font-mono font-black text-brand-primary" dir="ltr">
+                            {lastMs} ms
+                        </div>
+                        <div className="text-xs text-text-muted">اضغط هنا لمحاولة جديدة</div>
+                    </>
+                )}
+            </button>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="bg-surface-base border border-border-subtle rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-text-muted">أفضل رقم شخصي</div>
+                    <div className="text-lg font-mono font-black text-emerald-600" dir="ltr">
+                        {bestMs !== null ? `${bestMs} ms` : '—'}
+                    </div>
+                </div>
+                <div className="bg-surface-base border border-border-subtle rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-text-muted">المتوسط (آخر 5)</div>
+                    <div className="text-lg font-mono font-black text-text-primary" dir="ltr">
+                        {avgMs !== null ? `${avgMs} ms` : '—'}
+                    </div>
+                </div>
+                <div className="bg-surface-base border border-border-subtle rounded-xl p-3">
+                    <div className="text-[11px] font-bold text-text-muted">المحاولات</div>
+                    <div className="text-lg font-mono font-black text-text-primary">{history.length}</div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 6. Bidirectional Morse Code Translator (prod-morse)
+// ============================================================================
+
+function MorseCode() {
+    const [mode, setMode] = useState<'encode' | 'decode'>('encode');
+    const [input, setInput] = useState('RI88 2026');
+    const [playing, setPlaying] = useState(false);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (audioCtxRef.current) {
+                audioCtxRef.current.close().catch(() => {});
+                audioCtxRef.current = null;
+            }
+        };
+    }, []);
+
+    const output = useMemo(
+        () => (mode === 'encode' ? encodeMorse(input) : decodeMorse(input)),
+        [input, mode]
+    );
+
+    const playMorseAudio = () => {
+        const morseStr = mode === 'encode' ? output : input;
+        if (!morseStr.trim() || typeof window === 'undefined') return;
+        try {
+            if (audioCtxRef.current) {
+                audioCtxRef.current.close().catch(() => {});
+                audioCtxRef.current = null;
+            }
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            audioCtxRef.current = ctx;
+            setPlaying(true);
+
+            const unit = 0.08;
+            let t = ctx.currentTime + 0.05;
+            for (const ch of morseStr) {
+                if (ch === '.' || ch === '-') {
+                    const dur = ch === '.' ? unit : unit * 3;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.frequency.setValueAtTime(650, t);
+                    gain.gain.setValueAtTime(0.15, t);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + dur);
+                    t += dur + unit;
+                } else if (ch === '/') {
+                    t += unit * 4;
+                } else if (ch === ' ') {
+                    t += unit * 2;
+                }
+            }
+            window.setTimeout(() => setPlaying(false), Math.max(300, (t - ctx.currentTime) * 1000));
+        } catch {
+            setPlaying(false);
+        }
+    };
+
+    return (
+        <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setMode('encode')}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            mode === 'encode'
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-base text-text-primary border-border-subtle'
+                        }`}
+                    >
+                        نص ← شيفرة مورس
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setMode('decode')}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                            mode === 'decode'
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-base text-text-primary border-border-subtle'
+                        }`}
+                    >
+                        شيفرة مورس ← نص
+                    </button>
+                </div>
+
+                <div className="flex gap-2">
+                    <ToolButton
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                            if (!output) return;
+                            setInput(output);
+                            setMode((m) => (m === 'encode' ? 'decode' : 'encode'));
+                        }}
+                    >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        عكس
+                    </ToolButton>
+                    <ToolButton size="sm" variant="outline" onClick={playMorseAudio} disabled={playing || !output}>
+                        <Volume2 className="w-3.5 h-3.5" />
+                        {playing ? 'جاري التشغيل...' : 'تشغيل صوتي'}
+                    </ToolButton>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <ToolTextarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder={mode === 'encode' ? 'اكتب نصاً إنجليزياً أو أرقاماً...' : 'أدخل شيفرة مورس مثل: .... . .-.. .-.. ---'}
+                    className="min-h-[140px] font-mono"
+                    dir="ltr"
+                />
+                <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-col justify-between gap-3">
+                    <div className="font-mono text-base font-bold text-brand-primary break-all" dir="ltr">
+                        {output || '—'}
+                    </div>
+                    <ToolButton size="sm" variant="primary" onClick={() => safeCopy(output, 'النتيجة')} disabled={!output}>
+                        <Copy className="w-3.5 h-3.5" />
+                        نسخ النتيجة
+                    </ToolButton>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 7. Bidirectional BigInt Number Base Converter (prod-bases)
+// ============================================================================
+
+function NumberBases() {
+    const [activeBase, setActiveBase] = useState<NumberBase>(10);
+    const [rawInput, setRawInput] = useState('255');
+
+    const result = useMemo(() => convertNumberBase(rawInput, activeBase), [activeBase, rawInput]);
+
+    const fields: ReadonlyArray<{ base: NumberBase; label: string; key: 'decimal' | 'binary' | 'octal' | 'hex' }> = [
+        { base: 10, label: 'العشري (Decimal - 10)', key: 'decimal' },
+        { base: 2, label: 'الثنائي (Binary - 2)', key: 'binary' },
+        { base: 8, label: 'الثماني (Octal - 8)', key: 'octal' },
+        { base: 16, label: 'الست عشري (Hexadecimal - 16)', key: 'hex' },
+    ];
+
+    return (
+        <div className="space-y-5">
+            {result.valid && (
+                <div className="flex items-center justify-between text-xs font-bold px-4 py-2.5 rounded-xl bg-surface-base border border-border-subtle">
+                    <span className="text-text-muted">يدعم الأرقام الكبيرة 64-bit / 128-bit بدقة تامة (BigInt)</span>
+                    <span className="font-mono text-brand-primary" dir="ltr">
+                        {result.bitLength} bits
+                    </span>
+                </div>
+            )}
+
+            {!result.valid && rawInput.trim() && (
+                <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-bold text-red-500">
+                    {result.error}
+                </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {fields.map((f) => {
+                    const isSource = activeBase === f.base;
+                    const value = isSource ? rawInput : result.valid ? result[f.key] : '';
+                    return (
+                        <div
+                            key={f.base}
+                            className={`bg-surface-base border rounded-2xl p-4 space-y-2 ${
+                                isSource ? 'border-brand-primary' : 'border-border-subtle'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between">
+                                <label className="text-xs font-bold text-text-muted">{f.label}</label>
+                                <ToolButton size="sm" variant="ghost" onClick={() => safeCopy(value, f.label)} disabled={!value}>
+                                    <Copy className="w-3.5 h-3.5" />
+                                </ToolButton>
+                            </div>
+                            <ToolInput
+                                value={value}
+                                onChange={(e) => {
+                                    setActiveBase(f.base);
+                                    setRawInput(e.target.value);
+                                }}
+                                dir="ltr"
+                                className="font-mono"
+                            />
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 8. Arabic-Aware List Sorter & Cleaner (prod-list)
+// ============================================================================
+
+function ListSorter() {
+    const [text, setText] = useState('الرياض\nجدة\nالدمام\nالرياض\nأبها\nتبوك');
+    const [stats, setStats] = useState<{ before: number; after: number } | null>(null);
+
+    const runAction = (action: ListAction) => {
+        const res = processList(text, action);
+        setText(res.output);
+        setStats({ before: res.beforeCount, after: res.afterCount });
+    };
+
+    return (
+        <div className="space-y-4">
+            <ToolTextarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="أدخل عنصراً واحداً في كل سطر..."
+                className="min-h-[200px]"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('asc')}>ترتيب أبجدي (أ-ي)</ToolButton>
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('desc')}>ترتيب تنازلي (ي-أ)</ToolButton>
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('reverse')}>عكس الترتيب</ToolButton>
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('unique')}>إزالة التكرار</ToolButton>
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('trim')}>تنظيف المسافات</ToolButton>
+                    <ToolButton size="sm" variant="secondary" onClick={() => runAction('number')}>ترقيم تلقائي</ToolButton>
+                </div>
+                <ToolButton size="sm" variant="primary" onClick={() => safeCopy(text, 'القائمة')}>
+                    <Copy className="w-3.5 h-3.5" />
+                    نسخ
+                </ToolButton>
+            </div>
+
+            {stats && (
+                <div className="text-xs font-bold text-text-muted">
+                    عدد الأسطر: {stats.before} ← <strong className="text-brand-primary">{stats.after}</strong>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ============================================================================
+// 9. Recipe Scaler (life-recipe) — Arabic-Indic & Fractions
+// ============================================================================
+
+function RecipeScaler() {
+    const [current, setCurrent] = useState('4');
+    const [target, setTarget] = useState('8');
+    const [recipe, setRecipe] = useState('٢ كوب دقيق\n1/2 كوب سكر\n1 1/2 ملعقة صغيرة فانيليا\n3 بيضات');
+
+    const scaled = useMemo(
+        () => scaleRecipe(recipe, parseFloat(current), parseFloat(target)),
+        [current, recipe, target]
+    );
+
+    return (
+        <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                    <label className="text-xs font-bold text-text-muted block">عدد الحصص الأصلي</label>
+                    <ToolInput type="number" min={1} value={current} onChange={(e) => setCurrent(e.target.value)} dir="ltr" />
+                </div>
+                <div className="space-y-1">
+                    <label className="text-xs font-bold text-text-muted block">عدد الحصص المطلوب</label>
+                    <ToolInput type="number" min={1} value={target} onChange={(e) => setTarget(e.target.value)} dir="ltr" />
+                </div>
+            </div>
+
+            {!scaled.valid && scaled.error && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-bold text-red-500">
+                    {scaled.error}
+                </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">المقادير الأصلية (يدعم ٠-٩ والكسور 1/2)</label>
+                    <ToolTextarea value={recipe} onChange={(e) => setRecipe(e.target.value)} className="min-h-[160px]" />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">المقادير المعدّلة (×{scaled.ratio})</label>
+                        <ToolButton size="sm" variant="primary" onClick={() => safeCopy(scaled.output, 'المقادير المعدّلة')}>
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
+                        </ToolButton>
+                    </div>
+                    <div className="min-h-[160px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary whitespace-pre-wrap leading-relaxed font-semibold">
+                        {scaled.output}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 10. Reading Plan Calculator (prod-reading-plan) — Gregorian + Hijri
+// ============================================================================
 
 function ReadingPlan() {
     const [pages, setPages] = useState('300');
     const [perDay, setPerDay] = useState('20');
-    const days = Math.ceil(parseInt(pages) / parseInt(perDay));
-    const finish = new Date();
-    finish.setDate(finish.getDate() + days);
+    const [startDate, setStartDate] = useState<Date | null>(null);
+
+    useEffect(() => {
+        setStartDate(new Date());
+    }, []);
+
+    const plan = useMemo(
+        () => (startDate ? calculateReadingPlan(parseFloat(pages), parseFloat(perDay), startDate) : null),
+        [pages, perDay, startDate]
+    );
+
     return (
-        <ToolShell description="حدد عدد صفحات الكتاب وعدد الصفحات يومياً لمعرفة موعد الانتهاء.">
-            <div className="space-y-4 mb-6">
-                <ToolInputRow label="عدد صفحات الكتاب"><ToolInput type="number" value={pages} onChange={e => setPages(e.target.value)} /></ToolInputRow>
-                <ToolInputRow label="صفحات يومياً"><ToolInput type="number" value={perDay} onChange={e => setPerDay(e.target.value)} /></ToolInputRow>
+        <div className="max-w-2xl mx-auto space-y-5">
+            <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                    <label className="text-xs font-bold text-text-muted block">عدد صفحات الكتاب</label>
+                    <ToolInput type="number" min={1} value={pages} onChange={(e) => setPages(e.target.value)} dir="ltr" />
+                </div>
+                <div className="space-y-1">
+                    <label className="text-xs font-bold text-text-muted block">وردك اليومي (صفحة/يوم)</label>
+                    <ToolInput type="number" min={1} value={perDay} onChange={(e) => setPerDay(e.target.value)} dir="ltr" />
+                </div>
             </div>
-            <div className="p-6 bg-brand-primary/10 border border-brand-primary/20 rounded-2xl text-center space-y-2">
-                <div className="text-slate-400 text-sm">ستنهي الكتاب في</div>
-                <div className="text-3xl font-black text-brand-primary">{days} يوم</div>
-                <div className="text-slate-400 text-sm">{finish.toLocaleDateString('ar-SA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-            </div>
-        </ToolShell>
+
+            {!plan ? (
+                <div className="p-5 rounded-2xl bg-surface-base border border-border-subtle text-center text-xs text-text-muted">
+                    جاري حساب خطة القراءة والتواريخ...
+                </div>
+            ) : !plan.valid ? (
+                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-bold text-red-500">
+                    {plan.error}
+                </div>
+            ) : (
+                <div className="bg-surface-base border border-border-subtle rounded-2xl p-5 space-y-4">
+                    <div className="text-center space-y-1">
+                        <div className="text-xs font-bold text-text-muted">المدة اللازمة لختم الكتاب</div>
+                        <div className="text-4xl font-black text-brand-primary">
+                            {plan.days} يوم <span className="text-base text-text-muted font-bold">({plan.weeks} أسبوع)</span>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-border-subtle text-xs">
+                        <div className="p-3 rounded-xl bg-surface-raised border border-border-subtle space-y-1">
+                            <div className="font-bold text-text-muted">تاريخ الانتهاء المتوقع (ميلادي)</div>
+                            <div className="font-bold text-text-primary">{plan.gregorianAr}</div>
+                        </div>
+                        {plan.hijriAr && (
+                            <div className="p-3 rounded-xl bg-surface-raised border border-border-subtle space-y-1">
+                                <div className="font-bold text-text-muted">تاريخ الانتهاء المتوقع (هجري أم القرى)</div>
+                                <div className="font-bold text-text-primary">{plan.hijriAr}</div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2 pt-2">
+                        {plan.milestones.map((m) => (
+                            <div
+                                key={m.label}
+                                className="p-2.5 rounded-xl bg-surface-raised border border-border-subtle text-center space-y-0.5"
+                            >
+                                <div className="text-xs font-mono font-black text-brand-primary">{m.label}</div>
+                                <div className="text-[11px] font-bold text-text-primary">ص {m.page}</div>
+                                <div className="text-[10px] text-text-muted">اليوم {m.day}</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }
 
-function ServiceContract() {
+// ============================================================================
+// 11. Freelance Contract Generator (fin-contract-gen) — Zero alert()!
+// ============================================================================
+
+function ContractGen() {
+    const [provider, setProvider] = useState('');
     const [client, setClient] = useState('');
-    const [service, setService] = useState('');
-    const [price, setPrice] = useState('');
-    const [days, setDays] = useState('7');
-    const generate = () => {
-        if (!client || !service || !price) return;
-        const text = `عقد خدمة بسيط
-================================
-الطرف الأول (مقدم الخدمة): _________________
-الطرف الثاني (العميل): ${client}
+    const [project, setProject] = useState('');
+    const [amount, setAmount] = useState('');
+    const [terms, setTerms] = useState('50% دفعة مقدمة و50% عند التسليم النهائي');
+    const [todayLabel, setTodayLabel] = useState('—');
 
-الخدمة المتفق عليها: ${service}
-المبلغ: ${price} ريال سعودي
-مدة التسليم: ${days} أيام عمل
+    useEffect(() => {
+        setTodayLabel(new Date().toLocaleDateString('ar-SA'));
+    }, []);
 
-الشروط:
-1. يلتزم مقدم الخدمة بالتسليم في الموعد المحدد.
-2. يتم الدفع بعد قبول العميل للعمل.
-3. لا يحق للعميل استخدام العمل قبل إتمام الدفع.
+    const contractText = useMemo(() => {
+        return `عقد تقديم خدمات عمل حر وتنفيذ مشروع
 
-تاريخ العقد: ${new Date().toLocaleDateString('ar-SA')}`;
-        navigator.clipboard.writeText(text);
-        alert('تم نسخ العقد!');
+التاريخ: ${todayLabel}
+
+الطرف الأول (مقدم الخدمة): ${provider.trim() || '[اسم مقدم الخدمة]'}
+الطرف الثاني (العميل): ${client.trim() || '[اسم العميل]'}
+
+1. نطاق العمل:
+يلتزم الطرف الأول بتنفيذ وتسليم مشروع: (${project.trim() || '[اسم المشروع]'}) وفق المواصفات المتفق عليها بين الطرفين.
+
+2. القيمة المالية وشروط الدفع:
+القيمة الإجمالية المتفق عليها: ${amount.trim() || '[المبلغ]'} ريال سعودي.
+آلية السداد: ${terms}.
+
+3. الملكية والسرية:
+يلتزم الطرفان بالمحافظة على سرية جميع البيانات والملفات، وتنتقل حقوق تسليم المشروع للطرف الثاني فور سداد كامل المستحقات المالية.
+
+توقيع الطرف الأول: ___________________        توقيع الطرف الثاني: ___________________`;
+    }, [amount, client, project, provider, terms, todayLabel]);
+
+    const handleCopy = async () => {
+        if (!client.trim() || !project.trim()) {
+            toast.warning('يُفضل تعبئة اسم العميل واسم المشروع أولاً — تم نسخ المسودة الحالية');
+        }
+        await safeCopy(contractText, 'نص العقد');
     };
+
+    const downloadTxt = () => {
+        const blob = new Blob([contractText], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'freelance-contract-ri88.txt';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast.success('تم تحميل ملف العقد');
+    };
+
     return (
-        <ToolShell description="أنشئ عقد خدمة بسيط لمشاريع العمل الحر وانسخه فوراً.">
-            <div className="space-y-4 mb-6">
-                <ToolInputRow label="اسم العميل"><ToolInput value={client} onChange={e => setClient(e.target.value)} placeholder="مثال: أحمد محمد" /></ToolInputRow>
-                <ToolInputRow label="الخدمة"><ToolInput value={service} onChange={e => setService(e.target.value)} placeholder="مثال: تصميم شعار" /></ToolInputRow>
-                <ToolInputRow label="المبلغ (ريال)"><ToolInput type="number" value={price} onChange={e => setPrice(e.target.value)} /></ToolInputRow>
-                <ToolInputRow label="مدة التسليم (أيام)"><ToolInput type="number" value={days} onChange={e => setDays(e.target.value)} /></ToolInputRow>
+        <div className="space-y-5">
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <ToolInput value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="الطرف الأول (اسمك / مؤسستك)" />
+                    <ToolInput value={client} onChange={(e) => setClient(e.target.value)} placeholder="الطرف الثاني (اسم العميل)" />
+                    <ToolInput value={project} onChange={(e) => setProject(e.target.value)} placeholder="اسم ونطاق المشروع" />
+                    <ToolInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="قيمة العقد بالريال" dir="ltr" />
+                </div>
+
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">شروط الدفع</label>
+                    <ToolSelect value={terms} onChange={(e) => setTerms(e.target.value)}>
+                        <option value="50% دفعة مقدمة و50% عند التسليم النهائي">50% دفعة مقدمة و50% عند التسليم النهائي</option>
+                        <option value="100% دفعة مقدمة قبل بدء التنفيذ">100% دفعة مقدمة قبل بدء التنفيذ</option>
+                        <option value="30% مقدمة و40% عند المعاينة و30% عند التسليم">30% مقدمة و40% عند المعاينة و30% عند التسليم</option>
+                    </ToolSelect>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                    <ToolButton variant="primary" onClick={handleCopy}>
+                        <Copy className="w-4 h-4" />
+                        نسخ نص العقد
+                    </ToolButton>
+                    <ToolButton variant="secondary" onClick={downloadTxt}>
+                        <Download className="w-4 h-4" />
+                        تحميل .txt
+                    </ToolButton>
+                    <ToolButton variant="outline" onClick={() => window.print()}>
+                        <Printer className="w-4 h-4" />
+                        طباعة
+                    </ToolButton>
+                </div>
             </div>
-            <ToolButton onClick={generate} className="w-full h-12" variant="iridescent">توليد العقد ونسخه 📋</ToolButton>
-        </ToolShell>
+
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-5">
+                <pre className="whitespace-pre-wrap font-cairo text-sm text-text-primary leading-8">
+                    {contractText}
+                </pre>
+            </div>
+        </div>
     );
+}
+
+// ============================================================================
+// Main ProductivityTools Switch Barrel (Exact 13 Surviving Slugs)
+// ============================================================================
+
+export default function ProductivityTools({ toolId }: { toolId: string }) {
+    switch (toolId) {
+        case 'qr':
+            return <QrBarcodeStudio />;
+        case 'unit':
+            return <UnitConverter />;
+        case 'password':
+            return <PassGen />;
+        case 'prod-pomodoro':
+            return <PomodoroTimer />;
+        case 'life-bill':
+            return <BillSplitter />;
+        case 'prod-wa-link':
+            return <WhatsAppLinkTool />;
+        case 'prod-reaction':
+            return <ReactionTime />;
+        case 'prod-morse':
+            return <MorseCode />;
+        case 'prod-bases':
+            return <NumberBases />;
+        case 'prod-list':
+            return <ListSorter />;
+        case 'life-recipe':
+            return <RecipeScaler />;
+        case 'prod-reading-plan':
+            return <ReadingPlan />;
+        case 'fin-contract-gen':
+            return <ContractGen />;
+        default:
+            return null;
+    }
 }

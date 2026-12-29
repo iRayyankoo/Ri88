@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import ToolRouter from '@/components/tools/ToolRouter';
-import { tools } from '@/data/tools';
+import { tools, isToolCategoryId, ToolCategoryId } from '@/data/tools';
 import { useNavigation } from '@/context/NavigationContext';
 
 interface Window {
@@ -29,7 +29,7 @@ const MultiWindowWorkspace = () => {
     const { activeToolId, activeDbTool } = useNavigation();
     const [windows, setWindows] = useState<Window[]>([
         { id: '1', toolId: 'vat-calc', title: 'حاسبة الضريبة', x: 50, y: 50, isOpen: true, isMaximized: false },
-        { id: '2', toolId: 'currency', title: 'محول العملات', x: 400, y: 150, isOpen: true, isMaximized: false },
+        { id: '2', toolId: 'saudi-zatca-qr', title: 'باركود الفاتورة الإلكترونية', x: 400, y: 150, isOpen: true, isMaximized: false },
     ]);
 
     // Handle external tool launch requests
@@ -38,10 +38,11 @@ const MultiWindowWorkspace = () => {
             const staticTool = tools.find(t => t.id === activeToolId);
 
             // Build the merged title
-            const toolTitle = activeDbTool ? activeDbTool.name : (staticTool?.titleAr || staticTool?.title || 'أداة جديدة');
-            const toolCategory = activeDbTool ? activeDbTool.category : (staticTool?.cat || 'ai-tools');
-            const toolIcon = activeDbTool ? activeDbTool.icon : (staticTool?.icon || 'sparkles');
-            const toolDesc = activeDbTool ? activeDbTool.description : (staticTool?.descAr || staticTool?.desc || '');
+            const toolTitle = typeof activeDbTool?.name === 'string' ? activeDbTool.name : (staticTool?.titleAr || staticTool?.title || 'أداة جديدة');
+            const rawCategory = typeof activeDbTool?.category === 'string' ? activeDbTool.category : (staticTool?.cat || 'saudi');
+            const toolCategory: ToolCategoryId = isToolCategoryId(rawCategory) ? rawCategory : (staticTool?.cat || 'saudi');
+            const toolIcon = typeof activeDbTool?.icon === 'string' ? activeDbTool.icon : (staticTool?.icon || 'sparkles');
+            const toolDesc = typeof activeDbTool?.description === 'string' ? activeDbTool.description : (staticTool?.descAr || staticTool?.desc || '');
 
             let routerId = activeToolId;
             if (typeof activeDbTool?.url === 'string' && activeDbTool.url.startsWith('/tools/')) {

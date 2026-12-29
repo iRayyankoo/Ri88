@@ -173,7 +173,7 @@ const ToolsDirectory = () => {
         if (activeCategory !== 'all') return { 'Current': filteredTools };
 
         const groups: Record<string, DbTool[]> = {};
-        const priorityCats = ['productivity', 'finance', 'text', 'time', 'image', 'content', 'pdf', 'design', 'media', 'developer', 'saudi', 'sports', 'ai-tools', 'health'];
+        const priorityCats = ['saudi', 'finance', 'pdf', 'image', 'design', 'text', 'content', 'developer', 'productivity', 'time', 'business', 'health', 'education', 'media', 'gaming'];
 
         priorityCats.forEach(cat => {
             const groupTools = filteredTools.filter(t => t.category === cat);
@@ -187,20 +187,21 @@ const ToolsDirectory = () => {
     }, [filteredTools, activeCategory]);
 
     const groupTitles: Record<string, string> = {
-        'finance': 'أدوات مالية',
+        'saudi': 'خدمات سعودية',
+        'finance': 'المالية والزكاة',
         'pdf': 'أدوات PDF والمستندات',
-        'text': 'النصوص والمحتوى',
         'image': 'تحرير الصور',
+        'design': 'أدوات التصميم والألوان',
+        'text': 'النصوص العربية',
+        'content': 'المحتوى وSEO',
         'developer': 'أدوات المطورين',
         'productivity': 'الإنتاجية',
         'time': 'الوقت والتاريخ',
-        'content': 'صناعة المحتوى',
-        'design': 'أدوات التصميم',
-        'media': 'أدوات الوسائط',
-        'saudi': 'خدمات سعودية',
-        'sports': 'الرياضة',
-        'ai-tools': 'أدوات الذكاء الاصطناعي',
+        'business': 'الأعمال',
         'health': 'الصحة والرفاهية',
+        'education': 'التعليم',
+        'media': 'الصوت والشاشة',
+        'gaming': 'القرعة والألعاب',
         'others': 'أدوات أخرى',
         'Current': 'النتائج'
     };

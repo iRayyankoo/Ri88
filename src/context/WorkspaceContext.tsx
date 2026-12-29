@@ -121,8 +121,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (currentWorkspace?.branding?.primaryColor) {
             document.documentElement.style.setProperty('--brand-primary', currentWorkspace.branding.primaryColor);
         } else {
-            // Default color if no branding exists
-            document.documentElement.style.setProperty('--brand-primary', '#8B5CF6');
+            document.documentElement.style.removeProperty('--brand-primary');
         }
     }, [currentWorkspace?.branding?.primaryColor]);
 

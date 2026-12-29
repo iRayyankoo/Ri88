@@ -1,716 +1,1092 @@
 "use client";
-import React, { useState } from 'react';
-import { ToolShell, ToolInputRow } from './ToolShell';
-import { ToolInput, ToolTextarea, ToolButton, ToolCheckbox } from './ToolUi';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ToolButton, ToolCheckbox, ToolInput, ToolSelect, ToolTextarea } from './ToolUi';
 import {
-    fixArabicAdobe, cleanText, convertCase, generateHashtags,
-    buildUTM, generateLoremIpsum, extractLinks, removeTashkeel,
-    convertNumerals, fixArabicPunctuation
-} from '@/lib/tools/text';
+    analyzeArabicTextStats,
+    ARABIC_CLEAN_PRESETS,
+    buildUtmUrl,
+    cleanArabicText,
+    convertTextCase,
+    extractCleanLinks,
+    FANCY_TEXT_STYLES,
+    fixArabicForAdobe,
+    fixArabicPunctuationSafe,
+    generateArabicLorem,
+    generateSmartHashtags,
+    SAUDI_UTM_PRESETS,
+    splitIntoThread,
+    stripArabicDiacritics,
+    type ArabicCleanOptions,
+    type ArabicCleanPresetId,
+    type ExtendedCaseMode,
+    type ThreadNumberingMode,
+} from '@/lib/tools/arabic-text';
+import { generateQrDataUrl } from '@/lib/tools/qr';
+import { ArrowDownUp, Copy, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
-interface ToolProps {
-    toolId: string;
+async function safeCopy(text: string, label = 'النص') {
+    if (!text) return;
+    try {
+        await navigator.clipboard.writeText(text);
+        toast.success(`تم نسخ ${label} بنجاح`);
+    } catch {
+        toast.error('تعذر النسخ إلى الحافظة');
+    }
 }
 
-// 1. Adobe Arabic Fixer
+// ============================================================================
+// 1. Arabic Adobe Reshaper & BiDi Reverser (adobe-fix)
+// ============================================================================
+
 function AdobeFixer() {
-    const [input, setInput] = useState('');
-    const [output, setOutput] = useState('');
+    const [input, setInput] = useState('مرحباً بك في Adobe Photoshop 2026 — بوابة Ri88');
+    const [reverseForLegacy, setReverseForLegacy] = useState(true);
+    const [keepDiacritics, setKeepDiacritics] = useState(false);
 
-
-
-    const process = () => {
-        if (!input) return;
-        setOutput(fixArabicAdobe(input));
-    }
-
-    return (
-        <ToolShell
-            description="إصلاح النص العربي المتقطع لبرامج أدوبي (فوتوشوب، بريمير)."
-            results={output && (
-                <div className="h-full flex flex-col">
-                    <ToolTextarea
-                        readOnly
-                        title="النتيجة"
-                        value={output}
-                        className="flex-1 mb-4 min-h-[200px] text-right font-sans text-brand-primary bg-black/40 border-brand-secondary/20 focus:border-brand-secondary/50"
-                    />
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(output)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ النص
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص العربي (المتقطع)">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    className="text-right"
-                    rows={8}
-                    placeholder="اكتب النص العربي هنا..."
-                    title="النص العربي"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={process} className="w-full">إصلاح النص</ToolButton>
-        </ToolShell>
+    const output = useMemo(
+        () => fixArabicForAdobe(input, { reverseForLegacy, keepDiacritics }),
+        [input, keepDiacritics, reverseForLegacy]
     );
-}
-
-// 2. Text Cleaner
-function TextCleaner() {
-    const [input, setInput] = useState('');
-    const [output, setOutput] = useState('');
-    const [opts, setOpts] = useState({ spaces: true, lines: true, emoji: false, html: false });
-
-
-
-    const clean = () => {
-        setOutput(cleanText(input, opts));
-    }
 
     return (
-        <ToolShell
-            description="تنظيف النصوص من المسافات الزائدة والإيموجي والتنسيقات."
-            results={output && (
-                <div className="h-full flex flex-col items-center justify-center text-center">
-                    <div className="w-full h-full flex flex-col">
-                        <ToolTextarea
-                            readOnly
-                            value={output}
-                            title="النتيجة المنظفة"
-                            className="flex-1 mb-4 min-h-[200px] text-slate-300 bg-black/40 border-brand-secondary/20 focus:border-brand-secondary/50"
-                        />
-                        <ToolButton
-                            onClick={() => navigator.clipboard.writeText(output)}
-                            variant="secondary"
-                            className="w-full"
-                        >
-                            نسخ النص
+        <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <ToolCheckbox
+                    label="عكس بصري لبرامج أدوبي القديمة (مع حماية الإنجليزية والأرقام)"
+                    checked={reverseForLegacy}
+                    onChange={setReverseForLegacy}
+                />
+                <ToolCheckbox
+                    label="الإبقاء على الحركات والتشكيل"
+                    checked={keepDiacritics}
+                    onChange={setKeepDiacritics}
+                />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">النص العربي الأصلي</label>
+                    <ToolTextarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder="اكتب النص العربي هنا (مثال: سلام عليكم 2026)..."
+                        className="min-h-[160px]"
+                    />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">
+                            النص الجاهز للصق في Photoshop / Premiere (Presentation Forms-B)
+                        </label>
+                        <ToolButton size="sm" variant="primary" onClick={() => safeCopy(output, 'النص المعدّل')} disabled={!output}>
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
                         </ToolButton>
                     </div>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص الأصلي">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={8}
-                    placeholder="الصق النص هنا..."
-                    title="النص الأصلي"
-                />
-            </ToolInputRow>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-                <ToolCheckbox
-                    label="حذف المسافات"
-                    checked={opts.spaces}
-                    onChange={c => setOpts({ ...opts, spaces: c })}
-                />
-                <ToolCheckbox
-                    label="حذف الأسطر"
-                    checked={opts.lines}
-                    onChange={c => setOpts({ ...opts, lines: c })}
-                />
-                <ToolCheckbox
-                    label="حذف الإيموجي"
-                    checked={opts.emoji}
-                    onChange={c => setOpts({ ...opts, emoji: c })}
-                />
-                <ToolCheckbox
-                    label="حذف كود HTML"
-                    checked={opts.html}
-                    onChange={c => setOpts({ ...opts, html: c })}
-                />
-            </div>
-
-            <ToolButton onClick={clean} className="w-full">تنظيف النص</ToolButton>
-        </ToolShell >
-    );
-}
-
-// 3. Case Converter
-function CaseConverter() {
-    const [input, setInput] = useState('');
-
-
-
-    const convert = (mode: 'upper' | 'lower' | 'title') => {
-        setInput(convertCase(input, mode));
-    }
-
-    return (
-        <ToolShell
-            description="تحويل حالة الأحرف الإنجليزية (Capital/Small)."
-            results={input && (
-                <div className="h-full flex flex-col">
-                    <div className="flex-1 bg-black/40 border border-white/10 rounded-xl p-6 text-xl text-slate-300 overflow-auto font-mono mb-4">
-                        {input}
-                    </div>
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(input)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص المراد تحويله">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={8}
-                    placeholder="اكتب النص هنا..."
-                    title="النص الإنجليزي"
-                    dir="ltr"
-                />
-            </ToolInputRow>
-
-            <div className="grid grid-cols-1 gap-3 mt-4">
-                <ToolButton onClick={() => convert('upper')} variant="outline" className="text-lg">UPPERCASE</ToolButton>
-                <ToolButton onClick={() => convert('lower')} variant="outline" className="text-lg lowercase">lowercase</ToolButton>
-                <ToolButton onClick={() => convert('title')} variant="outline" className="text-lg capitalize">Title Case</ToolButton>
-            </div>
-        </ToolShell>
-    );
-}
-
-// 4. Hashtag Generator
-function HashtagGen() {
-    const [input, setInput] = useState('');
-    const [output, setOutput] = useState('');
-
-
-
-    const gen = () => {
-        setOutput(generateHashtags(input));
-    }
-
-    return (
-        <ToolShell
-            description="توليد هاشتاقات من النص."
-            results={output && (
-                <div className="h-full flex flex-col">
-                    <ToolTextarea
-                        readOnly
-                        value={output}
-                        title="الهاشتاقات المولدة"
-                        className="flex-1 mb-4 min-h-[200px] text-brand-secondary font-mono leading-relaxed bg-black/40 border-brand-secondary/20 focus:border-brand-secondary/50"
-                    />
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(output)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ الكل
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={6}
-                    placeholder="كلمات مفتاحية أو جملة..."
-                    title="النص"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={gen} className="mt-4 w-full">توليد الهاشتاقات</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 5. UTM Builder
-function UTMBuilder() {
-    const [url, setUrl] = useState('');
-    const [source, setSource] = useState('');
-    const [medium, setMedium] = useState('');
-    const [camp, setCamp] = useState('');
-    const [result, setResult] = useState('');
-
-
-
-    const build = () => {
-        const res = buildUTM({ url, source, medium, campaign: camp });
-        setResult(res);
-    }
-
-    return (
-        <ToolShell
-            description="بناء روابط تتبع الحملات (UTM)."
-            results={result && (
-                <div className="h-full flex flex-col justify-center items-center">
-                    <div className="w-full bg-black/40 p-4 rounded-xl border border-white/10 break-all font-mono text-sm text-brand-primary mb-6">
-                        {result}
-                    </div>
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(result)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ الرابط
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="رابط الموقع">
-                <ToolInput value={url} onChange={e => setUrl(e.target.value)} placeholder="google.com" dir="ltr" />
-            </ToolInputRow>
-            <div className="h-4"></div>
-            <ToolInputRow label="المصدر (Source)">
-                <ToolInput value={source} onChange={e => setSource(e.target.value)} placeholder="twitter" dir="ltr" />
-            </ToolInputRow>
-            <ToolInputRow label="الوسيلة (Medium)">
-                <ToolInput value={medium} onChange={e => setMedium(e.target.value)} placeholder="social" dir="ltr" />
-            </ToolInputRow>
-            <ToolInputRow label="الحملة (Campaign)">
-                <ToolInput value={camp} onChange={e => setCamp(e.target.value)} placeholder="sale" dir="ltr" />
-            </ToolInputRow>
-
-            <ToolButton onClick={build} className="mt-6 w-full">بناء الرابط</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 9. Lorem Ipsum
-function LoremIpsum() {
-    const [count, setCount] = useState(1);
-    const [output, setOutput] = useState('');
-
-
-
-    const gen = () => {
-        setOutput(generateLoremIpsum(count));
-    }
-
-    return (
-        <ToolShell
-            description="توليد نص عربي عشوائي (لوريم إيبسوم)."
-            results={output && (
-                <div className="h-full flex flex-col">
-                    <h3 className="text-sm font-bold text-slate-400 mb-4 text-center">النص المولد ({count} فقرات)</h3>
-                    <ToolTextarea
-                        readOnly
-                        value={output}
-                        title="النص المولد"
-                        className="flex-1 mb-4 min-h-[200px] text-right font-serif text-slate-300 leading-relaxed bg-black/40 border-slate-700/50"
-                    />
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(output)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ النص
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="عدد الفقرات">
-                <div className="flex items-center gap-4 bg-black/20 p-4 rounded-xl border border-white/10">
-                    <input
-                        type="range"
-                        min="1"
-                        max="10"
-                        value={count}
-                        onChange={e => setCount(parseInt(e.target.value))}
-                        aria-label="Number of paragraphs"
-                        className="flex-1 accent-brand-primary h-2 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                    />
-                    <span className="text-2xl font-black w-12 text-center text-brand-primary bg-brand-primary/10 rounded-lg py-1">{count}</span>
-                </div>
-            </ToolInputRow>
-            <ToolButton onClick={gen} className="mt-8 w-full">توليد النص</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 6. Markdown Viewer
-function MarkdownViewer() {
-    const [input, setInput] = useState('# Hello World\nType your markdown here...');
-    const [html, setHtml] = useState('');
-
-    const render = () => {
-        const text = input
-            .replace(/^# (.*$)/gim, '<h1>$1</h1>')
-            .replace(/^## (.*$)/gim, '<h2>$1</h2>')
-            .replace(/\*\*(.*)\*\*/gim, '<b>$1</b>')
-            .replace(/\n/gim, '<br />');
-        setHtml(text);
-    }
-
-    return (
-        <ToolShell
-            description="معاينة نصوص Markdown بسيطة."
-            results={
-                <div className="h-full flex flex-col bg-black/40 rounded-xl border border-white/10 overflow-hidden min-h-[400px]">
-                    <div className="bg-white/5 p-4 border-b border-white/5 flex justify-between items-center">
-                        <span className="font-bold text-white text-xs uppercase tracking-wider">معاينة</span>
-                        <div className="flex gap-2">
-                            <span className="w-3 h-3 rounded-full bg-red-400/80"></span>
-                            <span className="w-3 h-3 rounded-full bg-yellow-400/80"></span>
-                            <span className="w-3 h-3 rounded-full bg-green-400/80"></span>
-                        </div>
-                    </div>
                     <div
-                        className="flex-1 p-6 overflow-auto prose prose-invert max-w-none prose-headings:text-brand-primary prose-a:text-blue-400 prose-code:text-pink-400"
-                        dangerouslySetInnerHTML={{ __html: html || '<p class="text-slate-500 italic">ستظهر المعاينة هنا...</p>' }}
-                    />
-                </div>
-            }
-        >
-            <ToolInputRow label="محرر Markdown">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => { setInput(e.target.value); setTimeout(render, 100); }}
-                    className="font-mono text-sm leading-relaxed min-h-[400px]"
-                    rows={15}
-                    placeholder="# عنوان..."
-                    title="محرر Markdown"
-                />
-            </ToolInputRow>
-            <div className="text-xs text-slate-500 mt-2 text-center">المعاينة الحية مفعّلة</div>
-        </ToolShell>
-    );
-}
-
-// 7. Link Extractor
-function LinkExtractor() {
-    const [input, setInput] = useState('');
-    const [urls, setUrls] = useState<string[]>([]);
-
-
-
-    const extract = () => {
-        setUrls(extractLinks(input));
-    }
-
-    return (
-        <ToolShell
-            description="استخراج جميع الروابط من النص."
-            results={urls.length > 0 && (
-                <div className="h-full flex flex-col">
-                    <h3 className="text-sm font-bold text-slate-400 mb-4 flex items-center justify-between">
-                        <span>🔗 الروابط ({urls.length})</span>
-                    </h3>
-                    <div className="flex-1 overflow-auto space-y-2 mb-4 pr-1 scrollbar-thin">
-                        {urls.map((u, i) => (
-                            <div key={i} className="flex items-center gap-3 p-3 bg-black/40 rounded-xl border border-white/5 group hover:border-brand-primary/30 transition-colors">
-                                <span className="text-xs font-mono text-slate-500 w-6">{i + 1}</span>
-                                <a href={u} target="_blank" rel="noreferrer" className="flex-1 truncate text-brand-secondary text-sm hover:underline">{u}</a>
-                            </div>
-                        ))}
+                        className="min-h-[160px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary whitespace-pre-wrap break-words font-semibold select-all"
+                        dir="ltr"
+                    >
+                        {output || '—'}
                     </div>
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(urls.join('\n'))}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ القائمة
-                    </ToolButton>
                 </div>
-            )}
-        >
-            <ToolInputRow label="النص">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={10}
-                    placeholder="ألصق النص هنا لاستخراج الروابط..."
-                    title="النص"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={extract} className="mt-4 w-full">استخراج الروابط</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 8. Remove Tashkeel
-function RemoveTashkeel() {
-    const [input, setInput] = useState('');
-    const [output, setOutput] = useState('');
-
-
-
-    const remove = () => {
-        setOutput(removeTashkeel(input));
-    }
-
-    return (
-        <ToolShell
-            description="إزالة الحركات والتشكيل من النص العربي."
-            results={output && (
-                <div className="h-full flex flex-col">
-                    <h3 className="text-sm font-bold text-slate-400 mb-4 text-center">النص الصافي</h3>
-                    <ToolTextarea
-                        readOnly
-                        value={output}
-                        title="النص الصافي"
-                        className="flex-1 mb-4 min-h-[200px] text-right font-sans text-slate-200 bg-black/40 border-white/10 focus:border-white/20"
-                    />
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(output)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ النص
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص المشكول">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={8}
-                    placeholder="ضع النص هنا..."
-                    title="النص المشكول"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={remove} className="mt-4 w-full">إزالة التشكيل</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 10. Numerals
-function NumConverter() {
-    const [input, setInput] = useState('');
-    const [res, setRes] = useState('');
-
-
-
-    const toArabic = (txt: string) => convertNumerals(txt, 'arabic');
-    const toEnglish = (txt: string) => convertNumerals(txt, 'english');
-
-    return (
-        <ToolShell
-            description="تحويل الأرقام بين العربية والإنجليزية."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center">
-                    <div className="text-6xl font-black text-brand-primary mb-8 glow-text tracking-widest">
-                        {res}
-                    </div>
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(res)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="الأرقام (123 أو ١٢٣)">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={4}
-                    placeholder="123 or ١٢٣..."
-                    title="الأرقام"
-                />
-            </ToolInputRow>
-            <div className="grid grid-cols-2 gap-4 mt-6">
-                <ToolButton onClick={() => setRes(toArabic(input))} className="text-xl">١٢٣</ToolButton>
-                <ToolButton onClick={() => setRes(toEnglish(input))} variant="secondary" className="text-xl font-sans">123</ToolButton>
             </div>
-            <p className="text-xs text-slate-500 mt-4 text-center">اختر نوع التحويل المطلوب</p>
-        </ToolShell>
+        </div>
     );
 }
 
-// 11. Arabic Punctuation
-function ArabicPunctuation() {
-    const [input, setInput] = useState('');
-    const [output, setOutput] = useState('');
+// ============================================================================
+// 2. Comprehensive Arabic Text Cleaner (cleaner)
+// ============================================================================
 
-    const fix = () => {
-        setOutput(fixArabicPunctuation(input));
-    }
-
-    return (
-        <ToolShell
-            description="تصحيح الفواصل وعلامات التنصيص إلى علامات الترقيم العربية."
-            results={output && (
-                <div className="h-full flex flex-col">
-                    <h3 className="text-sm font-bold text-slate-400 mb-4 text-center">النص المصحح</h3>
-                    <ToolTextarea
-                        readOnly
-                        value={output}
-                        title="النص المصحح"
-                        className="flex-1 mb-4 min-h-[200px] text-right font-sans text-brand-primary bg-black/40 border-brand-secondary/20 focus:border-brand-secondary/50"
-                    />
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(output)}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ النص
-                    </ToolButton>
-                </div>
-            )}
-        >
-            <ToolInputRow label="النص">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={8}
-                    placeholder="اكتب النص هنا وسيتم تصحيح علامات الترقيم..."
-                    title="النص"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={fix} className="mt-4 w-full">تصحيح علامات الترقيم</ToolButton>
-        </ToolShell>
+function TextCleaner() {
+    const [input, setInput] = useState(
+        'بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ\n\nأَهْلاً   بِكُمْ  في  بَوّابَةِ Ri88  —  السعر: 1,500 ريال في ٢٠٢٦!\nأَهْلاً   بِكُمْ  في  بَوّابَةِ Ri88  —  السعر: 1,500 ريال في ٢٠٢٦!'
     );
-}
+    const [options, setOptions] = useState<ArabicCleanOptions>(ARABIC_CLEAN_PRESETS.full.options);
 
-// 12. Thread Maker
-function ThreadMaker() {
-    const [input, setInput] = useState('');
-    const [tweets, setTweets] = useState<string[]>([]);
+    const result = useMemo(() => cleanArabicText(input, options), [input, options]);
 
-    const createThread = () => {
-        if (!input.trim()) return setTweets([]);
+    const applyPreset = (id: ArabicCleanPresetId) => {
+        setOptions({ ...ARABIC_CLEAN_PRESETS[id].options });
+    };
 
-        const words = input.trim().split(/\s+/);
-        let currentTweet = '';
-        const newTweets: string[] = [];
-
-        // Max length approx 265 to leave room for '10/10 '
-        for (const word of words) {
-            if (currentTweet.length + word.length + 1 > 265) {
-                newTweets.push(currentTweet.trim());
-                currentTweet = word + ' ';
-            } else {
-                currentTweet += word + ' ';
-            }
-        }
-        if (currentTweet.trim()) newTweets.push(currentTweet.trim());
-
-        const total = newTweets.length;
-        const numbered = newTweets.map((t, i) => `${i + 1}/${total}\n${t}`);
-        setTweets(numbered);
+    const toggleOpt = (key: keyof Omit<ArabicCleanOptions, 'numerals'>, val: boolean) => {
+        setOptions((prev) => ({ ...prev, [key]: val }));
     };
 
     return (
-        <ToolShell
-            description="تقسيم المقالات الطويلة إلى سلسلة تغريدات (Thread)."
-            results={tweets.length > 0 && (
-                <div className="h-full flex flex-col">
-                    <h3 className="text-sm font-bold text-slate-400 mb-4 flex justify-between items-center">
-                        <span>التغريدات ({tweets.length})</span>
-                    </h3>
-                    <div className="flex-1 overflow-auto space-y-4 pr-1 scrollbar-thin mb-4">
-                        {tweets.map((t, i) => (
-                            <div key={i} className="bg-black/40 p-4 rounded-xl border border-white/5 relative group">
-                                <div className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">{t}</div>
-                                <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <ToolButton size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(t)}>نسخ</ToolButton>
+        <div className="space-y-5">
+            {/* One-Click Presets */}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-text-muted">قوالب سريعة:</span>
+                {(Object.keys(ARABIC_CLEAN_PRESETS) as ArabicCleanPresetId[]).map((id) => (
+                    <button
+                        key={id}
+                        type="button"
+                        onClick={() => applyPreset(id)}
+                        className="px-3.5 py-1.5 rounded-xl bg-surface-base border border-border-subtle text-xs font-bold text-text-primary hover:border-brand-primary hover:text-brand-primary cursor-pointer"
+                    >
+                        {ARABIC_CLEAN_PRESETS[id].label}
+                    </button>
+                ))}
+            </div>
+
+            {/* Granular Toggles */}
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <ToolCheckbox label="إزالة التشكيل والحركات (الموسّع)" checked={Boolean(options.removeDiacritics)} onChange={(v) => toggleOpt('removeDiacritics', v)} />
+                    <ToolCheckbox label="إزالة التطويل / الكشيدة (ـ)" checked={Boolean(options.removeTatweel)} onChange={(v) => toggleOpt('removeTatweel', v)} />
+                    <ToolCheckbox label="توحيد الألف (أ إ آ ٱ ← ا)" checked={Boolean(options.normalizeAlef)} onChange={(v) => toggleOpt('normalizeAlef', v)} />
+                    <ToolCheckbox label="توحيد الألف المقصورة (ى ← ي)" checked={Boolean(options.normalizeYa)} onChange={(v) => toggleOpt('normalizeYa', v)} />
+                    <ToolCheckbox label="تحويل التاء المربوطة (ة ← ه)" checked={Boolean(options.normalizeTehMarbuta)} onChange={(v) => toggleOpt('normalizeTehMarbuta', v)} />
+                    <ToolCheckbox label="حذف الرموز المخفية (Zero-Width)" checked={Boolean(options.removeZeroWidth)} onChange={(v) => toggleOpt('removeZeroWidth', v)} />
+                    <ToolCheckbox label="إزالة المسافات الزائدة" checked={Boolean(options.collapseSpaces)} onChange={(v) => toggleOpt('collapseSpaces', v)} />
+                    <ToolCheckbox label="حذف الأسطر الفارغة" checked={Boolean(options.removeBlankLines)} onChange={(v) => toggleOpt('removeBlankLines', v)} />
+                    <ToolCheckbox label="حذف الأسطر المكررة" checked={Boolean(options.removeDuplicateLines)} onChange={(v) => toggleOpt('removeDuplicateLines', v)} />
+                    <ToolCheckbox label="تنسيق علامات الترقيم العربية" checked={Boolean(options.fixPunctuation)} onChange={(v) => toggleOpt('fixPunctuation', v)} />
+                    <ToolCheckbox label="إزالة وسوم HTML" checked={Boolean(options.stripHtml)} onChange={(v) => toggleOpt('stripHtml', v)} />
+                    <ToolCheckbox label="إزالة الإيموجي (Emoji)" checked={Boolean(options.removeEmoji)} onChange={(v) => toggleOpt('removeEmoji', v)} />
+                </div>
+
+                {/* Numerals Segmented Control */}
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-border-subtle">
+                    <span className="text-xs font-bold text-text-muted">تحويل الأرقام:</span>
+                    <div className="flex flex-wrap gap-2">
+                        {(
+                            [
+                                { id: 'keep', label: 'إبقاء كما هي' },
+                                { id: 'western', label: 'إنجليزية (0-9)' },
+                                { id: 'arabic', label: 'عربية مشرقية (٠-٩)' },
+                            ] as const
+                        ).map((opt) => (
+                            <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setOptions((prev) => ({ ...prev, numerals: opt.id }))}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                    (options.numerals ?? 'keep') === opt.id
+                                        ? 'bg-brand-primary text-white border-brand-primary'
+                                        : 'bg-surface-raised text-text-primary border-border-subtle'
+                                }`}
+                            >
+                                {opt.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            {/* Stats Bar */}
+            <div className="flex flex-wrap gap-2 text-xs font-bold">
+                <span className="px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle text-text-primary">
+                    الحروف: {result.stats.originalChars} ← {result.stats.cleanedChars}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600">
+                    حركات محذوفة: {result.stats.diacriticsRemoved}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle text-text-muted">
+                    أسطر: {result.stats.originalLines} ← {result.stats.cleanedLines}
+                </span>
+                {result.stats.duplicateLinesRemoved > 0 && (
+                    <span className="px-3 py-1.5 rounded-xl bg-brand-primary/15 text-brand-primary">
+                        مكررات محذوفة: {result.stats.duplicateLinesRemoved}
+                    </span>
+                )}
+            </div>
+
+            {/* Input & Live Output */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">النص الأصلي</label>
+                        <button
+                            type="button"
+                            onClick={() => setInput('')}
+                            className="text-xs font-bold text-text-muted hover:text-red-500 flex items-center gap-1 cursor-pointer"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            مسح
+                        </button>
+                    </div>
+                    <ToolTextarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder="الصق النص العربي هنا لتنظيفه فوراً..."
+                        className="min-h-[200px]"
+                    />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-text-muted">النص النظيف (مباشر)</label>
+                        <div className="flex gap-1.5">
+                            <ToolButton
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setInput(result.output)}
+                                disabled={!result.output}
+                            >
+                                <ArrowDownUp className="w-3.5 h-3.5" />
+                                استبدال المدخل
+                            </ToolButton>
+                            <ToolButton
+                                size="sm"
+                                variant="primary"
+                                onClick={() => safeCopy(result.output, 'النص النظيف')}
+                                disabled={!result.output}
+                            >
+                                <Copy className="w-3.5 h-3.5" />
+                                نسخ
+                            </ToolButton>
+                        </div>
+                    </div>
+                    <div className="min-h-[200px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary whitespace-pre-wrap break-words leading-relaxed">
+                        {result.output || <span className="text-text-muted">—</span>}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 3. Dedicated Diacritics / Tashkeel Remover (text-dia)
+// ============================================================================
+
+function RemoveTashkeel() {
+    const [input, setInput] = useState('اَللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ');
+    const [removeTatweel, setRemoveTatweel] = useState(true);
+    const [normalizeAlef, setNormalizeAlef] = useState(false);
+
+    const processed = useMemo(() => {
+        const stripped = stripArabicDiacritics(input, { removeTatweel });
+        const output = normalizeAlef ? stripped.output.replace(/[أإآٱ]/g, 'ا') : stripped.output;
+        return { ...stripped, output };
+    }, [input, normalizeAlef, removeTatweel]);
+
+    return (
+        <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <ToolCheckbox label="إزالة التطويل (الكشيدة ـ)" checked={removeTatweel} onChange={setRemoveTatweel} />
+                <ToolCheckbox label="توحيد الهمزات (أ إ آ ← ا)" checked={normalizeAlef} onChange={setNormalizeAlef} />
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs font-bold">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600">
+                    تمت إزالة {processed.diacriticsRemoved} حركة تشكيل
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle text-text-muted">
+                    الحروف: {input.length} ← {processed.output.length}
+                </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">النص المشكّل</label>
+                    <ToolTextarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder="أدخل النص العربي المشكّل هنا..."
+                        className="min-h-[170px]"
+                    />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">النص بدون تشكيل</label>
+                        <ToolButton
+                            size="sm"
+                            variant="primary"
+                            onClick={() => safeCopy(processed.output, 'النص')}
+                            disabled={!processed.output}
+                        >
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
+                        </ToolButton>
+                    </div>
+                    <div className="min-h-[170px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary whitespace-pre-wrap break-words leading-relaxed">
+                        {processed.output || '—'}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 4. URL-Safe Arabic Punctuation Fixer (text-punc)
+// ============================================================================
+
+function ArabicPunctuation() {
+    const [input, setInput] = useState(
+        'هل جربت موقع "Ri88" اليوم? يمكنك زيارة https://www.ri88.org/tools?q=arabic , والسعر 1,500 ريال فقط!'
+    );
+
+    const output = useMemo(() => fixArabicPunctuationSafe(input), [input]);
+
+    return (
+        <div className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">النص قبل التصحيح</label>
+                    <ToolTextarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder="أدخل النص لتصحيح علامات الترقيم العربية دون إتلاف الروابط والأرقام..."
+                        className="min-h-[170px]"
+                    />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">النص بعد تصحيح الترقيم</label>
+                        <ToolButton
+                            size="sm"
+                            variant="primary"
+                            onClick={() => safeCopy(output, 'النص المصحح')}
+                            disabled={!output}
+                        >
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
+                        </ToolButton>
+                    </div>
+                    <div className="min-h-[170px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary whitespace-pre-wrap break-words leading-relaxed">
+                        {output || '—'}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 5. Word / Char / Reading-Time Counter (text-readtime)
+// ============================================================================
+
+function ReadTimeEstimator() {
+    const [text, setText] = useState(
+        'تُعد بوابة Ri88 منصة عربية مجانية بالكامل تقدم أدوات ذكية وسريعة تعمل مباشرة داخل المتصفح. يمكنك تحليل النصوص العربية بدقة عالية ومعرفة عدد الكلمات والحروف ووقت القراءة والتحدث المقدر فوراً!'
+    );
+    const [readingWpm, setReadingWpm] = useState(180);
+    const [speakingWpm, setSpeakingWpm] = useState(130);
+
+    const stats = useMemo(
+        () => analyzeArabicTextStats(text, { readingWpm, speakingWpm, topWordsLimit: 8 }),
+        [readingWpm, speakingWpm, text]
+    );
+
+    const formatArTime = (t: { minutes: number; seconds: number }) => {
+        if (t.minutes === 0 && t.seconds === 0) return '0 ثانية';
+        if (t.minutes === 0) return `${t.seconds} ثانية`;
+        if (t.seconds === 0) return `${t.minutes} دقيقة`;
+        return `${t.minutes} د ${t.seconds} ث`;
+    };
+
+    return (
+        <div className="space-y-5">
+            <ToolTextarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="اكتب أو الصق النص العربي أو الإنجليزي هنا لحساب الكلمات ووقت القراءة..."
+                className="min-h-[170px]"
+            />
+
+            {/* WPM Presets */}
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-text-muted">سرعة القراءة (كلمة/دقيقة):</span>
+                    {[150, 180, 200, 250].map((wpm) => (
+                        <button
+                            key={wpm}
+                            type="button"
+                            onClick={() => setReadingWpm(wpm)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border cursor-pointer ${
+                                readingWpm === wpm
+                                    ? 'bg-brand-primary text-white border-brand-primary'
+                                    : 'bg-surface-raised text-text-primary border-border-subtle'
+                            }`}
+                        >
+                            {wpm}
+                        </button>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-text-muted">سرعة التحدث:</span>
+                    {[110, 130, 160].map((wpm) => (
+                        <button
+                            key={wpm}
+                            type="button"
+                            onClick={() => setSpeakingWpm(wpm)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border cursor-pointer ${
+                                speakingWpm === wpm
+                                    ? 'bg-brand-primary text-white border-brand-primary'
+                                    : 'bg-surface-raised text-text-primary border-border-subtle'
+                            }`}
+                        >
+                            {wpm}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Metric Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                    { label: 'وقت القراءة الصامتة', value: formatArTime(stats.readingTime), accent: true },
+                    { label: 'وقت الإلقاء والتحدث', value: formatArTime(stats.speakingTime), accent: true },
+                    { label: 'عدد الكلمات', value: stats.words },
+                    { label: 'الحروف (مع المسافات)', value: stats.charsWithSpaces },
+                    { label: 'الحروف (بدون مسافات)', value: stats.charsWithoutSpaces },
+                    { label: 'الجمل', value: stats.sentences },
+                    { label: 'الفقرات', value: stats.paragraphs },
+                    { label: 'الأسطر', value: stats.lines },
+                ].map((card) => (
+                    <div
+                        key={card.label}
+                        className="bg-surface-base border border-border-subtle rounded-2xl p-4 text-center space-y-1"
+                    >
+                        <div className="text-xs font-bold text-text-muted">{card.label}</div>
+                        <div
+                            className={`text-xl sm:text-2xl font-black ${
+                                card.accent ? 'text-brand-primary' : 'text-text-primary'
+                            }`}
+                        >
+                            {card.value}
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* Top Repeated Words (excluding Arabic stopwords) */}
+            {stats.topWords.length > 0 && (
+                <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 space-y-3">
+                    <div className="text-xs font-bold text-text-muted">
+                        أكثر الكلمات تكراراً (بعد استبعاد حروف الجر والكلمات الشائعة)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {stats.topWords.map((item) => (
+                            <div
+                                key={item.word}
+                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-raised border border-border-subtle text-xs"
+                            >
+                                <span className="font-bold text-text-primary">{item.word}</span>
+                                <div className="flex items-center gap-2 font-mono" dir="ltr">
+                                    <span className="text-text-muted">{item.count}×</span>
+                                    <span className="px-2 py-0.5 rounded-md bg-brand-primary/15 text-brand-primary font-bold">
+                                        {item.percentage}%
+                                    </span>
                                 </div>
                             </div>
                         ))}
                     </div>
-                    <ToolButton
-                        onClick={() => navigator.clipboard.writeText(tweets.join('\n\n'))}
-                        variant="secondary"
-                        className="w-full"
-                    >
-                        نسخ كل السلسلة
-                    </ToolButton>
                 </div>
             )}
-        >
-            <ToolInputRow label="النص الطويل">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={12}
-                    placeholder="ضع مقالتك هنا..."
-                    title="المقالة"
-                />
-            </ToolInputRow>
-            <ToolButton onClick={createThread} className="mt-4 w-full">توليد الثريد</ToolButton>
-        </ToolShell>
+        </div>
     );
 }
 
-// 13. Read Time Estimator
-function ReadTimeEstimator() {
-    const [input, setInput] = useState('');
+// ============================================================================
+// 6. UTM Link Builder (utm) — Native URL + Saudi Presets + Local QR
+// ============================================================================
 
-    const words = input.trim() ? input.trim().split(/\s+/).filter(w => w.length > 0).length : 0;
-    const chars = input.replace(/\s+/g, '').length;
+function UTMBuilder() {
+    const [url, setUrl] = useState('https://www.ri88.org/tools?ref=portal#top');
+    const [source, setSource] = useState('snapchat');
+    const [medium, setMedium] = useState('paid_social');
+    const [campaign, setCampaign] = useState('ramadan_2026');
+    const [term, setTerm] = useState('');
+    const [content, setContent] = useState('');
+    const [qrDataUrl, setQrDataUrl] = useState('');
 
-    // Average 200 WPM reading
-    const readMinutes = Math.floor(words / 200);
-    const readSeconds = Math.round((words % 200) / (200 / 60));
+    const built = useMemo(
+        () => buildUtmUrl({ url, source, medium, campaign, term, content }),
+        [campaign, content, medium, source, term, url]
+    );
 
-    // Speak 130 WPM
-    const speakMinutes = Math.floor(words / 130);
-    const speakSeconds = Math.round((words % 130) / (130 / 60));
+    useEffect(() => {
+        if (!built.url || built.error) {
+            setQrDataUrl('');
+            return;
+        }
+        let cancelled = false;
+        generateQrDataUrl(built.url, { width: 240, margin: 2, dark: '#0F172A', light: '#FFFFFF' })
+            .then((img) => {
+                if (!cancelled) setQrDataUrl(img);
+            })
+            .catch(() => {
+                if (!cancelled) setQrDataUrl('');
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [built.error, built.url]);
 
     return (
-        <ToolShell
-            description="حاسبة الوقت المقدر للقراءة والتحدث بناءً على عدد الكلمات."
-            results={words > 0 && (
-                <div className="flex flex-col h-full justify-center">
-                    <div className="grid grid-cols-2 gap-4 mb-6">
-                        <div className="bg-brand-primary/10 border border-brand-primary/30 p-6 rounded-2xl text-center">
-                            <span className="block text-brand-primary font-bold text-3xl mb-1">{readMinutes}m {readSeconds}s</span>
-                            <span className="text-slate-400 text-xs uppercase tracking-widest font-bold">وقت القراءة</span>
+        <div className="space-y-5">
+            {/* Saudi / GCC Presets */}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-text-muted">قوالب حملات جاهزة:</span>
+                {SAUDI_UTM_PRESETS.map((p) => (
+                    <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                            setSource(p.source);
+                            setMedium(p.medium);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                            source === p.source && medium === p.medium
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-base text-text-primary border-border-subtle hover:border-brand-primary/50'
+                        }`}
+                    >
+                        {p.labelAr}
+                    </button>
+                ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 bg-surface-base border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-text-muted block">رابط الصفحة الأساسي (يحفظ المعاملات والمرساة #)</label>
+                        <ToolInput value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.ri88.org" dir="ltr" />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-xs font-bold text-text-muted block">المصدر (utm_source)</label>
+                            <ToolInput value={source} onChange={(e) => setSource(e.target.value)} placeholder="snapchat" dir="ltr" />
                         </div>
-                        <div className="bg-brand-secondary/10 border border-brand-secondary/30 p-6 rounded-2xl text-center">
-                            <span className="block text-brand-secondary font-bold text-3xl mb-1">{speakMinutes}m {speakSeconds}s</span>
-                            <span className="text-slate-400 text-xs uppercase tracking-widest font-bold">وقت التحدث</span>
+                        <div className="space-y-1">
+                            <label className="text-xs font-bold text-text-muted block">الوسيط (utm_medium)</label>
+                            <ToolInput value={medium} onChange={(e) => setMedium(e.target.value)} placeholder="paid_social" dir="ltr" />
+                        </div>
+                        <div className="space-y-1">
+                            <label className="text-xs font-bold text-text-muted block">اسم الحملة (utm_campaign)</label>
+                            <ToolInput value={campaign} onChange={(e) => setCampaign(e.target.value)} placeholder="launch_2026" dir="ltr" />
                         </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-4 text-center">
-                        <div className="bg-black/40 p-4 rounded-xl border border-white/5">
-                            <span className="block text-2xl font-mono text-white mb-1">{words}</span>
-                            <span className="text-xs text-slate-500">كلمات</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-xs font-bold text-text-muted block">الكلمة المفتاحية (utm_term — اختياري)</label>
+                            <ToolInput value={term} onChange={(e) => setTerm(e.target.value)} placeholder="saudi_tools" dir="ltr" />
                         </div>
-                        <div className="bg-black/40 p-4 rounded-xl border border-white/5">
-                            <span className="block text-2xl font-mono text-white mb-1">{chars}</span>
-                            <span className="text-xs text-slate-500">أحرف</span>
+                        <div className="space-y-1">
+                            <label className="text-xs font-bold text-text-muted block">نسخة الإعلان (utm_content — اختياري)</label>
+                            <ToolInput value={content} onChange={(e) => setContent(e.target.value)} placeholder="banner_a" dir="ltr" />
                         </div>
                     </div>
+
+                    {built.error ? (
+                        <p className="text-xs font-bold text-red-500">{built.error}</p>
+                    ) : built.url ? (
+                        <div className="space-y-3 pt-3 border-t border-border-subtle">
+                            <div className="p-3.5 rounded-xl bg-surface-raised border border-border-subtle font-mono text-xs text-brand-primary break-all" dir="ltr">
+                                {built.url}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <ToolButton variant="primary" size="md" onClick={() => safeCopy(built.url, 'رابط UTM')}>
+                                    <Copy className="w-4 h-4" />
+                                    نسخ الرابط
+                                </ToolButton>
+                                <ToolButton
+                                    variant="secondary"
+                                    size="md"
+                                    onClick={() => window.open(built.url, '_blank', 'noopener,noreferrer')}
+                                >
+                                    <ExternalLink className="w-4 h-4" />
+                                    اختبار الرابط
+                                </ToolButton>
+                            </div>
+                        </div>
+                    ) : null}
                 </div>
-            )}
-        >
-            <ToolInputRow label="النص المراد قياسه">
-                <ToolTextarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    rows={12}
-                    placeholder="ابدأ الكتابة أو الصق النص هنا..."
-                    title="النص"
-                />
-            </ToolInputRow>
-        </ToolShell>
+
+                {/* Local QR Card */}
+                <div className="lg:col-span-4 bg-surface-base border border-border-subtle rounded-2xl p-5 flex flex-col items-center gap-3">
+                    <span className="text-xs font-bold text-text-muted">رمز QR لرابط الحملة (محلي 100%)</span>
+                    {qrDataUrl ? (
+                        <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={qrDataUrl}
+                                alt="UTM QR Code"
+                                className="w-44 h-44 rounded-xl border border-border-subtle bg-white p-1.5"
+                            />
+                            <a
+                                href={qrDataUrl}
+                                download={`utm-${source || 'link'}.png`}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-raised border border-border-subtle text-xs font-bold text-text-primary hover:border-brand-primary"
+                            >
+                                <Download className="w-3.5 h-3.5" />
+                                تحميل QR (PNG)
+                            </a>
+                        </>
+                    ) : (
+                        <p className="text-xs text-text-muted py-10">أدخل رابطاً صالحاً لعرض رمز QR</p>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 }
 
-export default function TextTools({ toolId }: ToolProps) {
+// ============================================================================
+// 7. Fancy Arabic & Latin Text Decorator (social-fancy)
+// ============================================================================
+
+function FancyText() {
+    const [text, setText] = useState('بوابة Ri88 العربية');
+    const [kashidaLen, setKashidaLen] = useState(2);
+
+    return (
+        <div className="space-y-5">
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 space-y-4">
+                <ToolInput
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="اكتب اسمك أو نصك بالعربية أو الإنجليزية للزخرفة..."
+                />
+                <div className="flex items-center gap-4">
+                    <span className="text-xs font-bold text-text-muted shrink-0">طول الكشيدة العربية:</span>
+                    <input
+                        type="range"
+                        min={1}
+                        max={3}
+                        value={kashidaLen}
+                        onChange={(e) => setKashidaLen(Number(e.target.value))}
+                        className="flex-1 max-w-xs accent-brand-primary cursor-pointer"
+                    />
+                    <span className="text-xs font-mono font-bold text-brand-primary">{kashidaLen}</span>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {FANCY_TEXT_STYLES.map((style) => {
+                    const out = text.trim() ? style.apply(text, kashidaLen) : '';
+                    return (
+                        <div
+                            key={style.id}
+                            className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex items-center justify-between gap-3"
+                        >
+                            <div className="min-w-0 flex-1 space-y-1">
+                                <div className="text-[11px] font-bold text-text-muted">{style.name}</div>
+                                <div className="text-base font-bold text-text-primary break-words" dir="auto">
+                                    {out || '—'}
+                                </div>
+                            </div>
+                            <ToolButton size="sm" variant="secondary" onClick={() => safeCopy(out, style.name)} disabled={!out}>
+                                <Copy className="w-3.5 h-3.5" />
+                                نسخ
+                            </ToolButton>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 8. Non-Destructive Case Converter (case)
+// ============================================================================
+
+const CASE_MODES: ReadonlyArray<{ id: ExtendedCaseMode; label: string }> = [
+    { id: 'upper', label: 'UPPERCASE' },
+    { id: 'lower', label: 'lowercase' },
+    { id: 'title', label: 'Title Case' },
+    { id: 'sentence', label: 'Sentence case' },
+    { id: 'camel', label: 'camelCase' },
+    { id: 'snake', label: 'snake_case' },
+    { id: 'kebab', label: 'kebab-case' },
+];
+
+function CaseConverter() {
+    const [input, setInput] = useState('Ri88 Arabic Tools Portal 2026');
+    const [mode, setMode] = useState<ExtendedCaseMode>('title');
+
+    const output = useMemo(() => convertTextCase(input, mode), [input, mode]);
+
+    return (
+        <div className="space-y-5">
+            <div className="flex flex-wrap gap-2" dir="ltr">
+                {CASE_MODES.map((m) => (
+                    <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMode(m.id)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold border cursor-pointer ${
+                            mode === m.id
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-base text-text-primary border-border-subtle hover:border-brand-primary/50'
+                        }`}
+                    >
+                        {m.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-text-muted block">النص الأصلي</label>
+                    <ToolTextarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        className="min-h-[150px]"
+                        dir="auto"
+                    />
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-muted">النتيجة ({mode})</label>
+                        <ToolButton size="sm" variant="primary" onClick={() => safeCopy(output, 'النص المحوّل')} disabled={!output}>
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ
+                        </ToolButton>
+                    </div>
+                    <div
+                        className="min-h-[150px] p-4 rounded-xl bg-surface-base border border-border-subtle text-text-primary font-mono text-sm whitespace-pre-wrap break-words"
+                        dir="auto"
+                    >
+                        {output || '—'}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 9. Smart Hashtag Generator (hashtag)
+// ============================================================================
+
+function HashtagGen() {
+    const [input, setInput] = useState('تطوير المواقع والتصميم الرقمي والأدوات العربية المجانية في السعودية');
+    const [stripDia, setStripDia] = useState(true);
+
+    const tags = useMemo(
+        () => generateSmartHashtags(input, { stripDiacritics: stripDia }),
+        [input, stripDia]
+    );
+
+    return (
+        <div className="space-y-5">
+            <ToolTextarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="اكتب موضوع منشورك أو مقالك لاستخراج هاشتاقات ذكية بدون كلمات شائعة..."
+                className="min-h-[120px]"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <ToolCheckbox label="إزالة التشكيل من الهاشتاقات" checked={stripDia} onChange={setStripDia} />
+                <ToolButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => safeCopy(tags.join(' '), 'جميع الهاشتاقات')}
+                    disabled={tags.length === 0}
+                >
+                    <Copy className="w-3.5 h-3.5" />
+                    نسخ الكل ({tags.length})
+                </ToolButton>
+            </div>
+
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-wrap gap-2 min-h-[90px]">
+                {tags.length === 0 ? (
+                    <span className="text-xs text-text-muted">ستظهر الهاشتاقات المستخرجة هنا...</span>
+                ) : (
+                    tags.map((tag) => (
+                        <button
+                            key={tag}
+                            type="button"
+                            onClick={() => safeCopy(tag, tag)}
+                            className="px-3 py-1.5 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/25 text-xs font-bold hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+                        >
+                            {tag}
+                        </button>
+                    ))
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 10. Link Extractor (text-link)
+// ============================================================================
+
+function LinkExtractor() {
+    const [input, setInput] = useState(
+        'تفقد البوابة https://www.ri88.org/tools، وكذلك https://admin.ri88.org و https://www.ri88.org/tools.'
+    );
+    const [deduplicate, setDeduplicate] = useState(true);
+    const [domainFilter, setDomainFilter] = useState('');
+
+    const links = useMemo(
+        () => extractCleanLinks(input, { deduplicate, domainFilter }),
+        [deduplicate, domainFilter, input]
+    );
+
+    const exportFile = (ext: 'txt' | 'csv') => {
+        if (links.length === 0) return;
+        const content = ext === 'csv' ? `url\n${links.map((l) => `"${l.replace(/"/g, '""')}"`).join('\n')}` : links.join('\n');
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `extracted-links.${ext}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    return (
+        <div className="space-y-5">
+            <ToolTextarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="الصق النص الذي يحتوي على روابط لاستخراجها وتنظيفها تلقائياً..."
+                className="min-h-[140px]"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <ToolCheckbox label="حذف الروابط المكررة تلقائياً" checked={deduplicate} onChange={setDeduplicate} />
+                <ToolInput
+                    value={domainFilter}
+                    onChange={(e) => setDomainFilter(e.target.value)}
+                    placeholder="تصفية حسب النطاق (مثال: ri88.org)"
+                    dir="ltr"
+                />
+            </div>
+
+            <div className="bg-surface-base border border-border-subtle rounded-2xl overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-surface-raised border-b border-border-subtle">
+                    <span className="text-xs font-bold text-text-primary">الروابط المستخرجة ({links.length})</span>
+                    <div className="flex gap-2">
+                        <ToolButton size="sm" variant="primary" onClick={() => safeCopy(links.join('\n'), 'الروابط')} disabled={links.length === 0}>
+                            <Copy className="w-3.5 h-3.5" />
+                            نسخ الكل
+                        </ToolButton>
+                        <ToolButton size="sm" variant="secondary" onClick={() => exportFile('txt')} disabled={links.length === 0}>
+                            TXT
+                        </ToolButton>
+                        <ToolButton size="sm" variant="outline" onClick={() => exportFile('csv')} disabled={links.length === 0}>
+                            CSV
+                        </ToolButton>
+                    </div>
+                </div>
+
+                {links.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-text-muted">لم يتم العثور على روابط مطابقة</div>
+                ) : (
+                    <div className="divide-y divide-border-subtle">
+                        {links.map((link, idx) => (
+                            <div key={`${link}-${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                                <span className="font-mono text-xs text-brand-primary break-all" dir="ltr">
+                                    {link}
+                                </span>
+                                <ToolButton size="sm" variant="ghost" onClick={() => safeCopy(link, 'الرابط')}>
+                                    <Copy className="w-3.5 h-3.5" />
+                                </ToolButton>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 11. Arabic Lorem Ipsum Generator (text-lorem)
+// ============================================================================
+
+function LoremIpsum() {
+    const [count, setCount] = useState(3);
+    const [unit, setUnit] = useState<'paragraphs' | 'sentences' | 'words'>('paragraphs');
+
+    const output = useMemo(() => generateArabicLorem(count, unit), [count, unit]);
+
+    return (
+        <div className="space-y-5">
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="w-36">
+                        <ToolSelect
+                            value={unit}
+                            onChange={(e) => setUnit(e.target.value as 'paragraphs' | 'sentences' | 'words')}
+                            aria-label="نوع النص الافتراضي"
+                        >
+                            <option value="paragraphs">فقرات</option>
+                            <option value="sentences">جمل</option>
+                            <option value="words">كلمات</option>
+                        </ToolSelect>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-text-muted">العدد:</span>
+                        <div className="w-24">
+                            <ToolInput
+                                type="number"
+                                min={1}
+                                max={unit === 'words' ? 200 : 20}
+                                value={count}
+                                onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+                                dir="ltr"
+                            />
+                        </div>
+                    </div>
+                </div>
+                <ToolButton variant="primary" size="md" onClick={() => safeCopy(output, 'النص الافتراضي')}>
+                    <Copy className="w-4 h-4" />
+                    نسخ النص
+                </ToolButton>
+            </div>
+
+            <div className="p-5 rounded-2xl bg-surface-base border border-border-subtle text-text-primary leading-8 whitespace-pre-wrap">
+                {output}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// 12. Paragraph-Aware Thread Maker (text-thread)
+// ============================================================================
+
+function ThreadMaker() {
+    const [input, setInput] = useState(
+        'أطلقنا تحديثاً شاملاً لبوابة Ri88 للأدوات العربية المجانية بالكامل.\n\nتعمل جميع الأدوات داخل متصفحك مباشرة دون الحاجة لتسجيل الدخول أو رفع ملفاتك لأي خادم خارجي، مع دعم كامل للغة العربية والوضعين الفاتح والداكن.'
+    );
+    const [maxChars, setMaxChars] = useState<280 | 500>(280);
+    const [numbering, setNumbering] = useState<ThreadNumberingMode>('slash');
+
+    const tweets = useMemo(
+        () => splitIntoThread(input, { maxChars, numbering }),
+        [input, maxChars, numbering]
+    );
+
+    return (
+        <div className="space-y-5">
+            <ToolTextarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="اكتب مقالك أو سلسلتك هنا (افصل الفقرات بسطر فارغ للحفاظ على تقسيم منظم)..."
+                className="min-h-[160px]"
+            />
+
+            <div className="bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setMaxChars(280)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                            maxChars === 280
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-raised text-text-primary border-border-subtle'
+                        }`}
+                    >
+                        إكس X (280 حرفاً)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setMaxChars(500)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                            maxChars === 500
+                                ? 'bg-brand-primary text-white border-brand-primary'
+                                : 'bg-surface-raised text-text-primary border-border-subtle'
+                        }`}
+                    >
+                        ثريدز Threads (500 حرف)
+                    </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <div className="w-36">
+                        <ToolSelect
+                            value={numbering}
+                            onChange={(e) => setNumbering(e.target.value as ThreadNumberingMode)}
+                            aria-label="تنسيق الترقيم"
+                        >
+                            <option value="slash">ترقيم 1/5</option>
+                            <option value="parens">ترقيم (1/5)</option>
+                            <option value="none">بدون ترقيم</option>
+                        </ToolSelect>
+                    </div>
+                    <ToolButton
+                        size="sm"
+                        variant="primary"
+                        onClick={() => safeCopy(tweets.join('\n\n---\n\n'), 'السلسلة كاملة')}
+                        disabled={tweets.length === 0}
+                    >
+                        <Copy className="w-3.5 h-3.5" />
+                        نسخ الكل ({tweets.length})
+                    </ToolButton>
+                </div>
+            </div>
+
+            <div className="space-y-3">
+                {tweets.map((tweet, idx) => (
+                    <div
+                        key={idx}
+                        className="bg-surface-base border border-border-subtle rounded-2xl p-4 space-y-2.5"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-brand-primary">
+                                تغريدة #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className={`text-xs font-mono font-bold ${
+                                        tweet.length > maxChars ? 'text-red-500' : 'text-text-muted'
+                                    }`}
+                                    dir="ltr"
+                                >
+                                    {tweet.length} / {maxChars}
+                                </span>
+                                <ToolButton size="sm" variant="secondary" onClick={() => safeCopy(tweet, `التغريدة ${idx + 1}`)}>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    نسخ
+                                </ToolButton>
+                            </div>
+                        </div>
+                        <p className="text-sm text-text-primary whitespace-pre-wrap leading-relaxed">
+                            {tweet}
+                        </p>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// Main TextTools Switch Barrel (Exact 12 Surviving Slugs)
+// ============================================================================
+
+export default function TextTools({ toolId }: { toolId: string }) {
     switch (toolId) {
-        case 'adobe-fix': return <AdobeFixer />;
-        case 'cleaner': return <TextCleaner />;
-        case 'case': return <CaseConverter />;
-        case 'hashtag': return <HashtagGen />;
-        case 'utm': return <UTMBuilder />;
-        case 'text-lorem': return <LoremIpsum />;
-        case 'text-markdown': return <MarkdownViewer />;
-        case 'text-link': return <LinkExtractor />;
-        case 'text-dia': return <RemoveTashkeel />;
-        case 'text-tashkeel': return <RemoveTashkeel />; // Keep alias just in case
-        case 'text-punc': return <ArabicPunctuation />;
-        case 'text-num': return <NumConverter />;
-        case 'text-thread': return <ThreadMaker />;
-        case 'text-readtime': return <ReadTimeEstimator />;
-        default: return <div className="text-center py-12 text-gray-400">أداة غير مُنفَّذة: {toolId}</div>
+        case 'adobe-fix':
+            return <AdobeFixer />;
+        case 'cleaner':
+            return <TextCleaner />;
+        case 'case':
+            return <CaseConverter />;
+        case 'hashtag':
+            return <HashtagGen />;
+        case 'utm':
+            return <UTMBuilder />;
+        case 'text-lorem':
+            return <LoremIpsum />;
+        case 'social-fancy':
+            return <FancyText />;
+        case 'text-link':
+            return <LinkExtractor />;
+        case 'text-dia':
+            return <RemoveTashkeel />;
+        case 'text-punc':
+            return <ArabicPunctuation />;
+        case 'text-thread':
+            return <ThreadMaker />;
+        case 'text-readtime':
+            return <ReadTimeEstimator />;
+        default:
+            return null;
     }
 }

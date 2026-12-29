@@ -9,6 +9,7 @@ export default defineConfig({
         environment: 'jsdom',
         globals: true,
         setupFiles: ['./src/lib/test-setup.ts'],
+        exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**'],
         alias: {
             '@': path.resolve(__dirname, './src'),
         },

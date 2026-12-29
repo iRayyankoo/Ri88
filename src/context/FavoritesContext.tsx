@@ -1,8 +1,9 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
+
+export const FAVORITES_STORAGE_KEY = 'ri88_favorites';
 
 interface FavoritesContextType {
     favorites: string[];
@@ -13,100 +14,82 @@ interface FavoritesContextType {
 
 const FavoritesContext = createContext<FavoritesContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_KEY = 'ri88_favorites';
+export function parseFavorites(raw: string | null): string[] {
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const item of parsed) {
+            if (typeof item === 'string') {
+                const trimmed = item.trim();
+                if (trimmed && !seen.has(trimmed)) {
+                    seen.add(trimmed);
+                    result.push(trimmed);
+                }
+            }
+        }
+        return result;
+    } catch {
+        return [];
+    }
+}
+
+function readLocalFavorites(): string[] {
+    if (typeof window === 'undefined') return [];
+    try {
+        return parseFavorites(window.localStorage.getItem(FAVORITES_STORAGE_KEY));
+    } catch {
+        return [];
+    }
+}
+
+function writeLocalFavorites(items: string[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+        // Ignore storage quota or private mode errors
+    }
+}
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
-    const { status } = useSession();
-    const isLoggedIn = status === 'authenticated';
     const [favorites, setFavorites] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
-    // 1. Initial Load: from localStorage first
     useEffect(() => {
-        try {
-            const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                if (Array.isArray(parsed)) {
-                    setFavorites(parsed);
-                }
-            }
-        } catch (e) {
-            console.error('Error reading favorites from localStorage', e);
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
+        setFavorites(readLocalFavorites());
+        setIsLoading(false);
 
-    // 2. When logged in: Fetch cloud favorites and sync local ones
-    useEffect(() => {
-        if (!isLoggedIn) return;
-
-        let isMounted = true;
-        const syncCloud = async () => {
-            try {
-                // Get local favorites to merge
-                const localStored = localStorage.getItem(LOCAL_STORAGE_KEY);
-                const localIds: string[] = localStored ? JSON.parse(localStored) : [];
-
-                if (localIds.length > 0) {
-                    // Sync local to cloud
-                    const syncRes = await fetch('/api/favorites', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ toolIds: localIds })
-                    });
-                    if (syncRes.ok) {
-                        const data = await syncRes.json();
-                        if (isMounted && data.favorites) {
-                            setFavorites(data.favorites);
-                            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data.favorites));
-                            return;
-                        }
-                    }
-                }
-
-                // If no local to sync, just fetch cloud favorites
-                const res = await fetch('/api/favorites');
-                if (res.ok) {
-                    const data = await res.json();
-                    if (isMounted && data.favorites) {
-                        setFavorites(data.favorites);
-                        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data.favorites));
-                    }
-                }
-            } catch (err) {
-                console.error('Failed to sync cloud favorites', err);
+        const handleStorage = (event: StorageEvent) => {
+            if (event.key === FAVORITES_STORAGE_KEY) {
+                setFavorites(parseFavorites(event.newValue));
             }
         };
 
-        syncCloud();
-        return () => { isMounted = false; };
-    }, [isLoggedIn]);
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, []);
 
-    // Check if tool is favorited
     const isFavorite = useCallback((toolId: string) => {
         return favorites.includes(toolId);
     }, [favorites]);
 
-    // Toggle favorite
     const toggleFavorite = useCallback(async (toolId: string, toolTitle?: string): Promise<boolean> => {
-        const currentlyFav = favorites.includes(toolId);
-        const willBeFav = !currentlyFav;
+        const normalizedId = toolId.trim();
+        if (!normalizedId) return false;
 
-        // Optimistic update
-        const updatedFavorites = willBeFav
-            ? [...favorites, toolId]
-            : favorites.filter(id => id !== toolId);
+        const current = readLocalFavorites();
+        const exists = current.includes(normalizedId);
+        const willBeFav = !exists;
+        const next = exists
+            ? current.filter((id) => id !== normalizedId)
+            : [...current, normalizedId];
 
-        setFavorites(updatedFavorites);
-        try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedFavorites));
-        } catch (e) {
-            console.error('Error writing to localStorage', e);
-        }
+        writeLocalFavorites(next);
+        setFavorites(next);
 
-        // Show friendly feedback
         const name = toolTitle ? `"${toolTitle}"` : 'الأداة';
         if (willBeFav) {
             toast.success(`تمت إضافة ${name} إلى المفضلة ⭐`);
@@ -114,26 +97,8 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
             toast.info(`تمت إزالة ${name} من المفضلة`);
         }
 
-        // If logged in, sync with cloud API
-        if (isLoggedIn) {
-            try {
-                const res = await fetch('/api/favorites', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ toolId, action: willBeFav ? 'add' : 'remove' })
-                });
-
-                if (!res.ok) {
-                    // Revert on failure
-                    console.error('Cloud favorite sync failed');
-                }
-            } catch (err) {
-                console.error('Failed to send favorite to server', err);
-            }
-        }
-
         return willBeFav;
-    }, [favorites, isLoggedIn]);
+    }, []);
 
     return (
         <FavoritesContext.Provider value={{ favorites, isFavorite, toggleFavorite, isLoading }}>

@@ -1,604 +1,1185 @@
 "use client";
-import React, { useState, useEffect } from 'react';
-import { Flame, Scale, Droplets, Moon, Wind, PieChart, CheckCircle2, Globe, Clock, Baby } from 'lucide-react';
-import { ToolInputRow } from './ToolShell';
-import { ToolInput, ToolButton, ToolSelect } from './ToolUi';
-import GlassCard from '../ui/GlassCard';
-import {
-    calculateBMI, calculateBMR, calculateWaterNeed, calculateSleepCycles
-} from '@/lib/tools/health';
 
-// 11. Widget Card
-interface HealthWidgetProps {
-    title: string;
-    icon: React.ElementType;
-    color: string;
-    children: React.ReactNode;
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ToolShell, ToolInputRow } from './ToolShell';
+import { ToolButton, ToolCheckbox, ToolInput, ToolSelect } from './ToolUi';
+import {
+    calculateBMI,
+    calculateBMR,
+    calculateBodyFatNavy,
+    calculateHealthyWeightRange,
+    calculateIdealWeight,
+    calculateMacros,
+    calculatePregnancyDueDate,
+    calculateSleepCycles,
+    calculateWakeTimesFromNow,
+    calculateWaterNeed,
+    formatArabicTime12h,
+    type MacroGoal,
+} from '@/lib/tools/health';
+import { Plus, RotateCcw, Trash2, Wind } from 'lucide-react';
+
+interface ToolProps {
+    toolId: string;
 }
 
-const WidgetCard = ({ title, icon: Icon, color, children }: HealthWidgetProps) => (
-    <GlassCard className="h-full flex flex-col p-0 overflow-hidden relative group hover:border-brand-primary/20 transition-all duration-300">
-        <style jsx>{`
-            .widget-${color.replace('#', '')} .icon-wrapper { color: ${color}; }
-            .widget-${color.replace('#', '')} .glow-bg { background-color: ${color}; }
-        `}</style>
-        <div className={`p-5 border-b border-white/5 flex items-center gap-3 bg-white/5 relative z-10 widget-${color.replace('#', '')}`}>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-black/20 text-white icon-wrapper">
-                <Icon size={20} />
-            </div>
-            <h3 className="text-lg font-bold text-white">{title}</h3>
-        </div>
-        <div className="p-5 flex-1 flex flex-col gap-4 relative z-10">
-            {children}
-        </div>
-        {/* Glow effect based on color */}
-        <div className={`absolute -top-20 -right-20 w-40 h-40 rounded-full blur-[60px] opacity-10 pointer-events-none transition-opacity group-hover:opacity-20 glow-bg widget-${color.replace('#', '')}`} />
-    </GlassCard>
-);
-
-// 1. BMI
+// ------------------------------------------------------------------
+// 1. BMI Calculator (health-bmi)
+// ------------------------------------------------------------------
 function BMICalculator() {
-    const [weight, setWeight] = useState('');
-    const [height, setHeight] = useState('');
-    const [result, setResult] = useState<{ bmi: string, cat: string, color: string } | null>(null);
+    const [weight, setWeight] = useState('72');
+    const [height, setHeight] = useState('175');
 
-    const calculate = () => {
+    const res = useMemo(() => {
+        const w = parseFloat(weight);
+        const h = parseFloat(height);
         try {
-            setResult(calculateBMI(parseFloat(weight), parseFloat(height)));
-        } catch {
-            return;
+            const bmi = calculateBMI(w, h);
+            const range = calculateHealthyWeightRange(h);
+            return { valid: true as const, ...bmi, range, numericBmi: parseFloat(bmi.bmi) };
+        } catch (err) {
+            return {
+                valid: false as const,
+                error: err instanceof Error ? err.message : 'يرجى إدخال الوزن والطول بقيم موجبة',
+            };
         }
-    };
+    }, [weight, height]);
+
+    const markerPct = res.valid ? Math.min(100, Math.max(0, ((res.numericBmi - 12) / 28) * 100)) : 0;
 
     return (
-        <WidgetCard title="حاسبة الكتلة (BMI)" icon={Scale} color="#3498db">
-            <ToolInput aria-label="الوزن بالكيلوجرام" title="الوزن بالكيلوجرام" type="number" value={weight} onChange={e => setWeight(e.target.value)} placeholder="الوزن (كجم)" />
-            <ToolInput aria-label="الطول بالسنتيمتر" title="الطول بالسنتيمتر" type="number" value={height} onChange={e => setHeight(e.target.value)} placeholder="الطول (سم)" />
-            <ToolButton onClick={calculate} className="w-full">احسب</ToolButton>
-            {result && (
-                <div className="mt-2 bg-black/40 rounded-xl p-4 text-center border border-white/5">
-                    <style jsx>{`
-                        .bmi-val, .bmi-cat { color: ${result.color}; }
-                    `}</style>
-                    <div className="text-[2.5em] font-black bmi-result drop-shadow-lg bmi-val">
-                        {result.bmi}
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
+                            <div className="text-xs font-bold text-text-muted">مؤشر كتلة الجسم (BMI)</div>
+                            <div className="text-4xl font-black font-mono text-brand-primary">{res.bmi}</div>
+                            <div
+                                className="inline-block px-3.5 py-1 rounded-full text-xs font-black text-white"
+                                style={{ backgroundColor: res.color }}
+                            >
+                                {res.cat}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="relative h-3 rounded-full overflow-hidden flex">
+                                <div className="bg-sky-500 flex-1" title="نحافة (<18.5)" />
+                                <div className="bg-emerald-500 flex-1" title="طبيعي (18.5-24.9)" />
+                                <div className="bg-amber-500 flex-1" title="وزن زائد (25-29.9)" />
+                                <div className="bg-red-500 flex-1" title="سمنة (30+)" />
+                                <div
+                                    style={{ left: `${markerPct}%` }}
+                                    className="absolute top-0 bottom-0 w-1 bg-slate-900 ring-2 ring-white"
+                                />
+                            </div>
+                            <div className="flex justify-between text-[10px] font-bold text-text-muted">
+                                <span>نحافة</span>
+                                <span>طبيعي</span>
+                                <span>زائد</span>
+                                <span>سمنة</span>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle text-center text-xs">
+                            <span className="text-text-muted">الوزن الصحي المثالي لطولك: </span>
+                            <span className="font-mono font-black text-emerald-600">
+                                {res.range.minKg} – {res.range.maxKg} كجم
+                            </span>
+                        </div>
                     </div>
-                    <div className="text-sm font-bold mt-1 bmi-cat">
-                        {result.cat}
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
                     </div>
-                </div>
-            )}
-        </WidgetCard>
+                )
+            }
+        >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <ToolInputRow label="الوزن (كجم)">
+                    <ToolInput
+                        type="number"
+                        min={1}
+                        step="0.1"
+                        value={weight}
+                        onChange={(e) => setWeight(e.target.value)}
+                        dir="ltr"
+                    />
+                </ToolInputRow>
+                <ToolInputRow label="الطول (سم)">
+                    <ToolInput
+                        type="number"
+                        min={50}
+                        step="0.5"
+                        value={height}
+                        onChange={(e) => setHeight(e.target.value)}
+                        dir="ltr"
+                    />
+                </ToolInputRow>
+            </div>
+        </ToolShell>
     );
 }
 
-// 2. BMR
+// ------------------------------------------------------------------
+// 2. BMR & TDEE Calories Calculator (health-bmr)
+// ------------------------------------------------------------------
 function BMRCalculator() {
-    const [gender, setGender] = useState('m');
-    const [age, setAge] = useState('25');
-    const [weight, setWeight] = useState('');
-    const [height, setHeight] = useState('');
-    const [activity, setActivity] = useState('1.2');
-    const [result, setResult] = useState<{ bmr: number, tdee: number } | null>(null);
+    const [gender, setGender] = useState<'m' | 'f'>('m');
+    const [age, setAge] = useState('28');
+    const [weight, setWeight] = useState('75');
+    const [height, setHeight] = useState('175');
+    const [activity, setActivity] = useState('1.55');
 
-    const calculate = () => {
+    const res = useMemo(() => {
         try {
-            setResult(calculateBMR({
-                gender: gender as 'm' | 'f',
+            const out = calculateBMR({
+                gender,
                 age: parseFloat(age),
                 weight: parseFloat(weight),
                 height: parseFloat(height),
-                activity: parseFloat(activity)
-            }));
-        } catch {
-            return;
+                activity: parseFloat(activity),
+            });
+            return { valid: true as const, ...out };
+        } catch (err) {
+            return {
+                valid: false as const,
+                error: err instanceof Error ? err.message : 'يرجى إدخال قيم صحيحة',
+            };
         }
-    };
+    }, [gender, age, weight, height, activity]);
 
     return (
-        <WidgetCard title="السعرات (BMR)" icon={Flame} color="#e74c3c">
-            <div className="grid grid-cols-2 gap-3 mb-4">
-                <ToolInputRow label="العمر">
-                    <ToolInput aria-label="العمر" title="العمر السنين" type="number" value={age} onChange={e => setAge(e.target.value)} placeholder="العمر" />
-                </ToolInputRow>
-                <ToolInputRow label="الطول (سم)">
-                    <ToolInput aria-label="الطول بالسنتيمتر" title="الطول بالسنتيمتر" type="number" value={height} onChange={e => setHeight(e.target.value)} placeholder="الطول" />
-                </ToolInputRow>
-            </div>
-
-            <ToolInputRow label="الوزن (كجم)" className="mb-4">
-                <ToolInput aria-label="الوزن بالكيلوجرام" title="الوزن بالكيلوجرام" type="number" value={weight} onChange={e => setWeight(e.target.value)} placeholder="الوزن" />
-            </ToolInputRow>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-                <ToolInputRow label="الجنس">
-                    <ToolSelect value={gender} onChange={e => setGender(e.target.value)} id="bmr-gender" title="الجنس">
-                        <option value="m">ذكر (Male)</option>
-                        <option value="f">أنثى (Female)</option>
-                    </ToolSelect>
-                </ToolInputRow>
-                <ToolInputRow label="النشاط البدني">
-                    <ToolSelect value={activity} onChange={e => setActivity(e.target.value)} id="bmr-activity" title="مستوى النشاط">
-                        <option value="1.2">خامل (Sedentary)</option>
-                        <option value="1.375">خفيف (Lightly)</option>
-                        <option value="1.55">متوسط (Moderate)</option>
-                        <option value="1.725">نشط (Active)</option>
-                    </ToolSelect>
-                </ToolInputRow>
-            </div>
-            <ToolButton onClick={calculate} className="w-full">احسب</ToolButton>
-            {result && (
-                <div className="mt-2 bg-black/40 rounded-xl p-4 text-center border border-white/5">
-                    <div className="grid grid-cols-2 gap-4 text-sm">
-                        <div className="text-slate-300">
-                            <span className="block mb-1 text-xs opacity-70">الأساسي</span>
-                            <strong className="block text-xl text-white">{result.bmr}</strong>
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-3 text-center">
+                            <div className="p-4 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-xs font-bold text-text-muted">معدل الأيض الأساسي (BMR)</div>
+                                <div className="text-2xl font-black font-mono text-text-primary mt-1">
+                                    {res.bmr.toLocaleString()}
+                                </div>
+                                <div className="text-[11px] text-text-muted">سعرة / يوم</div>
+                            </div>
+                            <div className="p-4 rounded-xl bg-surface-base border border-brand-primary/35">
+                                <div className="text-xs font-bold text-text-muted">المحافظة على الوزن (TDEE)</div>
+                                <div className="text-2xl font-black font-mono text-brand-primary mt-1">
+                                    {res.tdee.toLocaleString()}
+                                </div>
+                                <div className="text-[11px] text-text-muted">سعرة / يوم</div>
+                            </div>
                         </div>
-                        <div className="text-[#2ecc71]">
-                            <span className="block mb-1 text-xs opacity-70">اليومي</span>
-                            <strong className="block text-xl">{result.tdee} 🔥</strong>
+
+                        <div className="grid grid-cols-2 gap-3 text-center text-xs">
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">تنشيف / خسارة وزن (-500)</div>
+                                <div className="text-lg font-black font-mono text-emerald-600 mt-0.5">
+                                    {Math.max(1200, res.tdee - 500).toLocaleString()} سعرة
+                                </div>
+                            </div>
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">تضخيم / زيادة وزن (+300)</div>
+                                <div className="text-lg font-black font-mono text-amber-600 mt-0.5">
+                                    {(res.tdee + 300).toLocaleString()} سعرة
+                                </div>
+                            </div>
                         </div>
                     </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                    <button
+                        type="button"
+                        onClick={() => setGender('m')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'm' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        ذكر
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setGender('f')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'f' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        أنثى
+                    </button>
                 </div>
-            )}
-        </WidgetCard>
+
+                <div className="grid grid-cols-3 gap-3">
+                    <ToolInputRow label="العمر">
+                        <ToolInput type="number" min={10} value={age} onChange={(e) => setAge(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                    <ToolInputRow label="الوزن (كجم)">
+                        <ToolInput type="number" min={20} value={weight} onChange={(e) => setWeight(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                    <ToolInputRow label="الطول (سم)">
+                        <ToolInput type="number" min={100} value={height} onChange={(e) => setHeight(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                </div>
+
+                <ToolInputRow label="مستوى النشاط البدني">
+                    <ToolSelect value={activity} onChange={(e) => setActivity(e.target.value)} title="مستوى النشاط">
+                        <option value="1.2">خامل (عمل مكتبي بدون رياضة)</option>
+                        <option value="1.375">نشاط خفيف (1–3 أيام/أسبوع)</option>
+                        <option value="1.55">نشاط متوسط (3–5 أيام/أسبوع)</option>
+                        <option value="1.725">نشاط عالٍ (6–7 أيام/أسبوع)</option>
+                        <option value="1.9">نشاط فائق (تمارين شاقة يومياً)</option>
+                    </ToolSelect>
+                </ToolInputRow>
+            </div>
+        </ToolShell>
     );
 }
 
-// 3. Water
+// ------------------------------------------------------------------
+// 3. Water Intake Calculator (health-water)
+// ------------------------------------------------------------------
 function WaterCalculator() {
-    const [weight, setWeight] = useState('');
-    const [result, setResult] = useState<{ l: string, cups: number } | null>(null);
+    const [weight, setWeight] = useState('70');
+    const [activityMinutes, setActivityMinutes] = useState('30');
+    const [hotClimate, setHotClimate] = useState(true);
 
-    const calculate = () => {
+    const res = useMemo(() => {
         try {
-            setResult(calculateWaterNeed(parseFloat(weight)));
-        } catch {
-            return;
+            return {
+                valid: true as const,
+                ...calculateWaterNeed(parseFloat(weight), {
+                    activityMinutes: parseFloat(activityMinutes) || 0,
+                    hotClimate,
+                }),
+            };
+        } catch (err) {
+            return { valid: false as const, error: err instanceof Error ? err.message : 'وزن غير صالح' };
         }
-    };
+    }, [weight, activityMinutes, hotClimate]);
 
     return (
-        <WidgetCard title="احتياج الماء" icon={Droplets} color="#3498db">
-            <ToolInput aria-label="الوزن بالكيلوجرام" title="الوزن كجم" type="number" value={weight} onChange={e => setWeight(e.target.value)} placeholder="الوزن (كجم)" />
-            <ToolButton onClick={calculate} className="w-full">احسب</ToolButton>
-            {result && (
-                <div className="mt-2 bg-black/40 rounded-xl p-4 text-center border border-white/5">
-                    <div className="text-[2.5em] font-black text-[#3498db] leading-none drop-shadow-lg">{result.l}L</div>
-                    <div className="text-sm text-slate-400 mt-2">{result.cups} أكواب تقريباً 💧</div>
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
+                        <div className="text-xs font-bold text-text-muted">احتياجك اليومي الموصى به من الماء</div>
+                        <div className="text-4xl font-black font-mono text-brand-primary">{res.l} لتر</div>
+                        <div className="text-sm font-bold text-text-primary">
+                            ما يعادل تقريباً {res.cups} كوباً (250 مل للكوب)
+                        </div>
+                        <div className="text-xs text-text-muted font-mono">{res.ml.toLocaleString()} مل / يوم</div>
+                    </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <ToolInputRow label="الوزن الحالي (كجم)">
+                        <ToolInput
+                            type="number"
+                            min={10}
+                            value={weight}
+                            onChange={(e) => setWeight(e.target.value)}
+                            dir="ltr"
+                        />
+                    </ToolInputRow>
+                    <ToolInputRow label="دقائق التمرين اليومي (اختياري)">
+                        <ToolInput
+                            type="number"
+                            min={0}
+                            value={activityMinutes}
+                            onChange={(e) => setActivityMinutes(e.target.value)}
+                            dir="ltr"
+                        />
+                    </ToolInputRow>
                 </div>
-            )}
-        </WidgetCard>
+
+                <ToolCheckbox
+                    label="طقس حار / صيف السعودية (+500 مل إضافية للترطيب)"
+                    checked={hotClimate}
+                    onChange={setHotClimate}
+                />
+            </div>
+        </ToolShell>
     );
 }
 
-// 4. Sleep
+// ------------------------------------------------------------------
+// 4. Sleep Cycles Calculator (health-sleep)
+// ------------------------------------------------------------------
 function SleepCalculator() {
-    const [wakeTime, setWakeTime] = useState('06:00');
-    const [times, setTimes] = useState<string[]>([]);
-
-    const calculate = () => {
-        try {
-            setTimes(calculateSleepCycles(wakeTime));
-        } catch {
-            return;
-        }
-    };
-
-    return (
-        <WidgetCard title="حاسبة النوم" icon={Moon} color="#8e44ad">
-            <ToolInputRow label="وقت الاستيقاظ">
-                <ToolInput type="time" value={wakeTime} onChange={e => setWakeTime(e.target.value)} aria-label="وقت الاستيقاظ" title="وقت الاستيقاظ" />
-            </ToolInputRow>
-            <ToolButton onClick={calculate} className="w-full">أفضل وقت للنوم</ToolButton>
-            {times.length > 0 && (
-                <div className="mt-2 bg-black/40 rounded-xl p-4 text-center border border-white/5">
-                    <div className="flex gap-2 justify-center flex-wrap">
-                        {times.map((t, i) => (
-                            <span key={i} className={`px-3 py-1.5 rounded-lg border text-sm font-bold ${i === 1 ? 'bg-[#8e44ad]/30 border-[#8e44ad] text-white shadow-[0_0_10px_rgba(142,68,173,0.3)]' : 'bg-white/5 border-white/10 text-slate-300'}`}>{t}</span>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </WidgetCard>
-    );
-}
-
-// 5. Breathing
-function BreathingExercise() {
-    const [active, setActive] = useState(false);
-    const [text, setText] = useState('جاهز؟');
-    const [phase, setPhase] = useState<'inhale' | 'hold' | 'exhale' | 'idle'>('idle');
+    const [mode, setMode] = useState<'wake' | 'now'>('wake');
+    const [wakeTime, setWakeTime] = useState('06:30');
+    const [nowTime, setNowTime] = useState<Date | null>(null);
 
     useEffect(() => {
-        if (!active) return;
-        let mounted = true;
-        const cycle = async () => {
-            if (!mounted) return; setPhase('inhale'); setText('شهيق...'); await new Promise(r => setTimeout(r, 4000));
-            if (!mounted) return; setPhase('hold'); setText('حبس...'); await new Promise(r => setTimeout(r, 4000));
-            if (!mounted) return; setPhase('exhale'); setText('زفير...'); await new Promise(r => setTimeout(r, 4000));
-            if (!mounted) return; setPhase('hold'); setText('حبس...'); await new Promise(r => setTimeout(r, 4000));
-            if (mounted && active) cycle();
-        };
-        cycle();
-        return () => { mounted = false; };
-    }, [active]);
-
-    return (
-        <WidgetCard title="تمرين التنفس" icon={Wind} color="#00d2d3">
-            <div className="flex justify-center py-8">
-                <div className={`breathing-circle ${phase} w-[100px] h-[100px] rounded-full border-[3px] flex items-center justify-center transition-all duration-[4000ms] ease-in-out ${phase === 'inhale' || phase === 'hold' ? 'scale-150 shadow-[0_0_30px_rgba(0,210,211,0.4)]' : 'scale-100 shadow-none'}`}>
-                    <style jsx>{`
-                        .breathing-circle { border-color: ${phase === 'inhale' ? '#00d2d3' : phase === 'hold' ? '#00cec9' : 'rgba(255,255,255,0.1)'}; }
-                    `}</style>
-                    <span className="text-xl font-bold text-white transition-all">{active ? text : 'ابدأ'}</span>
-                </div>
-            </div>
-            <ToolButton onClick={() => setActive(!active)} variant={active ? 'ghost' : 'primary'} className="w-full">
-                {active ? 'إيقاف' : 'بدء التمرين 4-4-4-4'}
-            </ToolButton>
-        </WidgetCard>
-    );
-}
-
-// 6. Macros Splitter
-function MacrosSplitter() {
-    const [calories, setCalories] = useState('2000');
-    const [goal, setGoal] = useState('balance'); // cut, balance, bulk
-
-    const cals = parseFloat(calories) || 0;
-
-    // Protein (4 cals/g), Carbs (4 cals/g), Fat (9 cals/g)
-    let pRatio = 0.3;
-    let cRatio = 0.4;
-    let fRatio = 0.3;
-
-    if (goal === 'cut') {
-        pRatio = 0.4; cRatio = 0.3; fRatio = 0.3;
-    } else if (goal === 'bulk') {
-        pRatio = 0.25; cRatio = 0.5; fRatio = 0.25;
-    }
-
-    const proteinGrams = Math.round((cals * pRatio) / 4);
-    const carbsGrams = Math.round((cals * cRatio) / 4);
-    const fatGrams = Math.round((cals * fRatio) / 9);
-
-    return (
-        <WidgetCard title="مقسم الماكروز (Macros)" icon={PieChart} color="#f39c12">
-            <ToolInput aria-label="السعرات الحرارية اليومية" title="السعرات" type="number" value={calories} onChange={e => setCalories(e.target.value)} placeholder="السعرات (مثال: 2000)" />
-            <ToolSelect id="goal-select" aria-label="Goal" title="الهدف" value={goal} onChange={e => setGoal(e.target.value)}>
-                <option value="cut">تنشيف (نسبة بروتين أعلى)</option>
-                <option value="balance">محافظة (توازن)</option>
-                <option value="bulk">تضخيم (نسبة كارب أعلى)</option>
-            </ToolSelect>
-            {cals > 0 && (
-                <div className="mt-2 bg-black/40 rounded-xl p-4 border border-white/5 space-y-3">
-                    <div>
-                        <div className="flex justify-between text-xs mb-1"><span className="text-red-400 font-bold">بروتين ({Math.round(pRatio * 100)}%)</span><span className="text-white">{proteinGrams}g</span></div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-red-400" style={{ width: `${pRatio * 100}%` }}></div></div>
-                    </div>
-                    <div>
-                        <div className="flex justify-between text-xs mb-1"><span className="text-blue-400 font-bold">كاربوهيدرات ({Math.round(cRatio * 100)}%)</span><span className="text-white">{carbsGrams}g</span></div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-blue-400" style={{ width: `${cRatio * 100}%` }}></div></div>
-                    </div>
-                    <div>
-                        <div className="flex justify-between text-xs mb-1"><span className="text-yellow-400 font-bold">دهون ({Math.round(fRatio * 100)}%)</span><span className="text-white">{fatGrams}g</span></div>
-                        <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-yellow-400" style={{ width: `${fRatio * 100}%` }}></div></div>
-                    </div>
-                </div>
-            )}
-        </WidgetCard>
-    );
-}
-
-// 7. Mini Habit Grid
-function MiniHabitGrid() {
-    const [habitName, setHabitName] = useState('شرب الماء');
-    const [days, setDays] = useState([false, false, false, false, false, false, false]);
-
-    const toggleDay = (i: number) => {
-        const newDays = [...days];
-        newDays[i] = !newDays[i];
-        setDays(newDays);
-    }
-
-    const completed = days.filter(d => d).length;
-
-    return (
-        <WidgetCard title="متتبع العادات المصغر" icon={CheckCircle2} color="#27ae60">
-            <ToolInput aria-label="اسم العادة" title="العادة" value={habitName} onChange={e => setHabitName(e.target.value)} placeholder="اكتب عادتك هنا..." className="font-bold text-center" />
-            <div className="flex justify-between mt-4 mb-2 px-2">
-                {['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'].map((day, i) => (
-                    <div key={i} className="flex flex-col items-center gap-2">
-                        <span className="text-[10px] text-slate-500">{day}</span>
-                        <button
-                            onClick={() => toggleDay(i)}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${days[i] ? 'bg-[#27ae60] text-white shadow-[0_0_15px_rgba(39,174,96,0.4)]' : 'bg-black/40 border border-white/10 text-transparent hover:border-white/30'}`}
-                        >
-                            ✓
-                        </button>
-                    </div>
-                ))}
-            </div>
-            <div className="mt-4 text-center">
-                <span className="text-xs text-slate-400">مكتمل هذا الأسبوع: </span>
-                <strong className={`text-lg ${completed > 0 ? 'text-[#27ae60]' : 'text-slate-500'}`}>{completed}/7</strong>
-            </div>
-        </WidgetCard>
-    );
-}
-
-// --- Timezone Scheduler
-function TimezoneScheduler() {
-    const [baseTime, setBaseTime] = useState('12:00');
-
-    const cities = [
-        { name: 'الرياض', offset: 3 },
-        { name: 'لندن', offset: 0 },
-        { name: 'نيويورك', offset: -5 },
-        { name: 'طوكيو', offset: 9 }
-    ];
-
-    const formatTime = (timeStr: string, diff: number) => {
-        if (!timeStr) return '--:--';
-        const [hStr, mStr] = timeStr.split(':');
-        let h = parseInt(hStr) + diff - 3; // roughly assuming base is Riyadh (+3)
-        if (h >= 24) h -= 24;
-        if (h < 0) h += 24;
-        const period = h >= 12 ? 'PM' : 'AM';
-        const h12 = h % 12 || 12;
-        return `${h12.toString().padStart(2, '0')}:${mStr} ${period}`;
-    };
-
-    return (
-        <WidgetCard title="أوقات الاجتماعات" icon={Globe} color="#9b59b6">
-            <ToolInputRow label="وقت الاجتماع (بتوقيت الرياض)">
-                <ToolInput type="time" value={baseTime} onChange={e => setBaseTime(e.target.value)} className="w-full text-center font-bold text-xl" />
-            </ToolInputRow>
-            <div className="flex flex-col gap-2 mt-4">
-                {cities.map(c => (
-                    <div key={c.name} className="flex justify-between items-center bg-black/20 p-3 rounded-lg border border-white/5">
-                        <span className="font-bold text-slate-300">{c.name}</span>
-                        <span className="font-mono text-brand-primary">{formatTime(baseTime, c.offset)}</span>
-                    </div>
-                ))}
-            </div>
-        </WidgetCard>
-    );
-}
-
-// --- Fasting Tracker
-function FastingTracker() {
-    const [start, setStart] = useState('');
-    const [type, setType] = useState('16'); // 16:8 or 14:10
-    const [end, setEnd] = useState('');
-
-    React.useEffect(() => {
-        if (!start) return;
-        const [h, m] = start.split(':');
-        let endH = parseInt(h) + parseInt(type);
-        let nextDay = false;
-        if (endH >= 24) {
-            endH -= 24;
-            nextDay = true;
-        }
-        const period = endH >= 12 ? 'PM' : 'AM';
-        const h12 = endH % 12 || 12;
-        setEnd(`${h12.toString().padStart(2, '0')}:${m} ${period} ${nextDay ? '(اليوم التالي)' : ''}`);
-
-    }, [start, type]);
-
-    return (
-        <WidgetCard title="متتبع الصيام" icon={Clock} color="#f1c40f">
-            <div className="grid grid-cols-2 gap-3 mb-4">
-                <ToolSelect id="fast-type" value={type} onChange={e => setType(e.target.value)} aria-label="Fasting Plan" title="نوع الصيام">
-                    <option value="16">16:8 (شائع)</option>
-                    <option value="14">14:10 (خفيف)</option>
-                    <option value="18">18:6 (متقدم)</option>
-                    <option value="20">20:4 (محارب)</option>
-                </ToolSelect>
-                <ToolInput type="time" value={start} onChange={e => setStart(e.target.value)} placeholder="وقت البدء" aria-label="Start Time" title="وقت البدء" />
-            </div>
-            {end ? (
-                <div className="mt-4 flex flex-col items-center">
-                    <div className="relative w-32 h-32 rounded-full border-8 border-white/10 flex flex-col items-center justify-center mb-4">
-                        <div className="absolute inset-0 rounded-full border-8 border-[#f1c40f] border-t-transparent border-r-transparent transform -rotate-45 opacity-50"></div>
-                        <span className="text-xs text-slate-400 mb-1">وقت الإفطار</span>
-                        <span className="text-lg font-bold text-white tracking-widest">{end.split(' ')[0]}</span>
-                        <span className="text-xs text-brand-secondary">{end.split(' ').slice(1).join(' ')}</span>
-                    </div>
-                </div>
-            ) : (
-                <div className="text-center text-slate-500 my-auto text-sm">أدخل وقت لبدء الصيام</div>
-            )}
-        </WidgetCard>
-    );
-}
-
-// --- Pregnancy Due Date
-function PregnancyCalculator() {
-    const [lmp, setLmp] = useState('');
-    const [result, setResult] = useState<{ date: string, trimester: number, weeks: number } | null>(null);
-
-    const calculate = () => {
-        if (!lmp) return;
-        const d = new Date(lmp);
-        d.setDate(d.getDate() + 280);
-        const now = new Date();
-        const start = new Date(lmp);
-        const diffDays = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-        const weeks = Math.max(0, Math.floor(diffDays / 7));
-        let trimester = 1;
-        if (weeks > 13) trimester = 2;
-        if (weeks > 26) trimester = 3;
-        setResult({
-            date: d.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }),
-            trimester,
-            weeks: Math.min(40, weeks)
-        });
-    };
-
-    return (
-        <WidgetCard title="حاسبة الولادة" icon={Baby} color="#e84393">
-            <ToolInputRow label="تاريخ آخر دورة (LMP)"><ToolInput type="date" value={lmp} onChange={e => setLmp(e.target.value)} /></ToolInputRow>
-            <ToolButton onClick={calculate} className="w-full mt-4">احسب الموعد</ToolButton>
-            {result && <div className="mt-4 text-center font-bold text-white">{result.date}</div>}
-        </WidgetCard>
-    );
-}
-
-// --- Habit Heatmap (Phase 7)
-function HabitHeatmap() {
-    const [days, setDays] = useState<{ id: number, active: boolean }[]>([]);
-
-    useEffect(() => {
-        setTimeout(() => {
-            const generated = Array.from({ length: 28 }, (_, i) => ({ id: i, active: Math.random() > 0.5 }));
-            setDays(generated);
-        }, 0);
+        setNowTime(new Date());
     }, []);
 
+    const wakeResults = useMemo(() => {
+        try {
+            const times = calculateSleepCycles(wakeTime);
+            return [
+                { cycles: 6, hours: 9, time: times[0], tag: 'مثالي' },
+                { cycles: 5, hours: 7.5, time: times[1], tag: 'موصى به' },
+                { cycles: 4, hours: 6, time: times[2], tag: 'كافٍ' },
+            ];
+        } catch {
+            return [];
+        }
+    }, [wakeTime]);
+
+    const nowResults = useMemo(() => (nowTime ? calculateWakeTimesFromNow(nowTime) : []), [nowTime]);
+
     return (
-        <WidgetCard title="خريطة تتبع العادات" icon={PieChart} color="#2ecc71">
-            <div className="grid grid-cols-7 gap-1.5 p-2 bg-black/20 rounded-2xl border border-white/5">
-                {days.map(d => (
-                    <div
-                        key={d.id}
-                        className={`aspect-square rounded-[4px] transition-all cursor-pointer ${d.active ? 'bg-green-500 shadow-[0_0_8px_rgba(46,204,113,0.3)]' : 'bg-white/5 hover:bg-white/10'}`}
-                        title={`يوم ${d.id + 1}`}
+        <ToolShell
+            results={
+                mode === 'wake' ? (
+                    <div className="space-y-3">
+                        <div className="text-xs font-bold text-text-muted">
+                            أفضل أوقات النوم للاستيقاظ بنشاط (تشمل 15 دقيقة للغفو):
+                        </div>
+                        {wakeResults.map((r) => (
+                            <div
+                                key={r.cycles}
+                                className="p-3.5 rounded-xl bg-surface-base border border-border-subtle flex items-center justify-between"
+                            >
+                                <div>
+                                    <div className="text-xs font-bold text-text-primary">
+                                        {r.cycles} دورات نوم ({r.hours} ساعة)
+                                    </div>
+                                    <div className="text-[11px] text-brand-primary font-bold">{r.tag}</div>
+                                </div>
+                                <div className="text-xl font-black font-mono text-brand-primary">{r.time}</div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        <div className="text-xs font-bold text-text-muted">
+                            إذا نمت الآن، أفضل أوقات الاستيقاظ بين دورات النوم (90 دقيقة/دورة):
+                        </div>
+                        {nowResults.map((r) => (
+                            <div
+                                key={r.cycles}
+                                className="p-3.5 rounded-xl bg-surface-base border border-border-subtle flex items-center justify-between"
+                            >
+                                <div className="text-xs font-bold text-text-primary">
+                                    {r.cycles} دورات ({r.hours} ساعة نوم)
+                                </div>
+                                <div className="text-xl font-black font-mono text-brand-primary">{r.time}</div>
+                            </div>
+                        ))}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                    <button
+                        type="button"
+                        onClick={() => setMode('wake')}
+                        className={`py-2.5 px-3 rounded-lg text-xs font-bold cursor-pointer ${
+                            mode === 'wake' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        متى أنام للاستيقاظ في وقت محدد؟
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setNowTime(new Date());
+                            setMode('now');
+                        }}
+                        className={`py-2.5 px-3 rounded-lg text-xs font-bold cursor-pointer ${
+                            mode === 'now' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        سأنام الآن ← أوقات الاستيقاظ
+                    </button>
+                </div>
+
+                {mode === 'wake' ? (
+                    <ToolInputRow label="وقت الاستيقاظ المطلوب">
+                        <ToolInput
+                            type="time"
+                            value={wakeTime}
+                            onChange={(e) => setWakeTime(e.target.value)}
+                            dir="ltr"
+                        />
+                    </ToolInputRow>
+                ) : (
+                    <ToolButton
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setNowTime(new Date())}
+                        className="w-full"
+                    >
+                        تحديث الوقت الحالي الآن
+                    </ToolButton>
+                )}
+            </div>
+        </ToolShell>
+    );
+}
+
+// ------------------------------------------------------------------
+// 5. Macros Splitter (health-macros)
+// ------------------------------------------------------------------
+function MacrosSplitter() {
+    const [calories, setCalories] = useState('2200');
+    const [goal, setGoal] = useState<MacroGoal>('balance');
+
+    const res = useMemo(() => {
+        try {
+            return { valid: true as const, ...calculateMacros({ calories: parseFloat(calories), goal }) };
+        } catch (err) {
+            return { valid: false as const, error: err instanceof Error ? err.message : 'قيمة غير صالحة' };
+        }
+    }, [calories, goal]);
+
+    return (
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="space-y-3">
+                        {[
+                            { label: 'البروتين (Protein)', g: res.proteinGrams, pct: res.proteinPct, bar: 'bg-brand-primary' },
+                            { label: 'الكربوهيدرات (Carbs)', g: res.carbsGrams, pct: res.carbsPct, bar: 'bg-emerald-600' },
+                            { label: 'الدهون الصحية (Fats)', g: res.fatGrams, pct: res.fatPct, bar: 'bg-amber-500' },
+                        ].map((m) => (
+                            <div
+                                key={m.label}
+                                className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-2"
+                            >
+                                <div className="flex items-center justify-between text-xs">
+                                    <span className="font-bold text-text-primary">{m.label}</span>
+                                    <span className="font-mono font-black text-brand-primary">
+                                        {m.g} جم ({m.pct}%)
+                                    </span>
+                                </div>
+                                <div className="h-2 rounded-full bg-surface-glass overflow-hidden">
+                                    <div style={{ width: `${m.pct}%` }} className={`h-full ${m.bar}`} />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <ToolInputRow label="إجمالي السعرات الحرارية اليومية">
+                    <ToolInput
+                        type="number"
+                        min={500}
+                        value={calories}
+                        onChange={(e) => setCalories(e.target.value)}
+                        dir="ltr"
                     />
-                ))}
+                </ToolInputRow>
+
+                <ToolInputRow label="الهدف الغذائي">
+                    <ToolSelect value={goal} onChange={(e) => setGoal(e.target.value as MacroGoal)} title="الهدف">
+                        <option value="balance">محافظة متوازنة (30% بروتين / 40% كارب / 30% دهون)</option>
+                        <option value="cut">تنشيف وخسارة دهون (40% بروتين / 30% كارب / 30% دهون)</option>
+                        <option value="bulk">تضخيم وبناء عضل (30% بروتين / 50% كارب / 20% دهون)</option>
+                        <option value="keto">نظام كيتو (25% بروتين / 5% كارب / 70% دهون)</option>
+                    </ToolSelect>
+                </ToolInputRow>
             </div>
-            <p className="text-[10px] text-center text-slate-500 mt-2">تصوير لمدى استمراريتك في العادات خلال الـ 28 يوماً الماضية.</p>
-        </WidgetCard>
+        </ToolShell>
     );
 }
 
-// --- Calorie Deficit (Phase 8)
-function DeficitCalculator() {
-    const [maintenance, setMaintenance] = useState('2500');
-    const [deficit, setDeficit] = useState('500');
-    const res = parseInt(maintenance) - parseInt(deficit);
+// ------------------------------------------------------------------
+// 6. Multi-Habit Weekly Tracker (life-habits — localStorage persisted)
+// ------------------------------------------------------------------
+interface HabitItem {
+    id: string;
+    name: string;
+    days: boolean[];
+}
+
+const HABITS_STORAGE_KEY = 'ri88_habits_v1';
+const WEEK_DAYS_SHORT = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+const DEFAULT_HABITS: HabitItem[] = [
+    { id: 'h1', name: 'المشي 30 دقيقة يومياً', days: [true, true, false, false, false, false, false] },
+    { id: 'h2', name: 'شرب 8 أكواب ماء', days: [true, false, false, false, false, false, false] },
+];
+
+function parseStoredHabits(raw: string): HabitItem[] | null {
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return null;
+        if (parsed.length === 0) return [];
+        const validItems: HabitItem[] = [];
+        for (const item of parsed) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+            const rec = item as Record<string, unknown>;
+            const id = typeof rec.id === 'string' && rec.id.trim().length > 0 ? rec.id : null;
+            const name = typeof rec.name === 'string' && rec.name.trim().length > 0 ? rec.name.trim() : null;
+            const daysValid =
+                Array.isArray(rec.days) &&
+                rec.days.length === 7 &&
+                rec.days.every((d: unknown) => typeof d === 'boolean');
+            if (id && name && daysValid) {
+                validItems.push({ id, name, days: rec.days as boolean[] });
+            }
+        }
+        return validItems.length > 0 ? validItems : null;
+    } catch {
+        return null;
+    }
+}
+
+function MiniHabitGrid() {
+    const [habits, setHabits] = useState<HabitItem[]>(DEFAULT_HABITS);
+    const [hydrated, setHydrated] = useState(false);
+    const [newHabitName, setNewHabitName] = useState('');
+
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem(HABITS_STORAGE_KEY);
+            if (raw) {
+                const validated = parseStoredHabits(raw);
+                if (validated !== null) {
+                    setHabits(validated);
+                }
+            }
+        } catch {
+            // Fallback to defaults
+        }
+        setHydrated(true);
+    }, []);
+
+    useEffect(() => {
+        if (!hydrated) return;
+        try {
+            localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(habits));
+        } catch {
+            // Ignore quota errors
+        }
+    }, [habits, hydrated]);
+
+    const addHabit = () => {
+        const trimmed = newHabitName.trim();
+        if (!trimmed) return;
+        setHabits((prev) => [
+            ...prev,
+            { id: String(Date.now()), name: trimmed, days: [false, false, false, false, false, false, false] },
+        ]);
+        setNewHabitName('');
+    };
+
+    const toggleDay = (habitId: string, dayIdx: number) => {
+        setHabits((prev) =>
+            prev.map((h) =>
+                h.id === habitId
+                    ? { ...h, days: h.days.map((d, i) => (i === dayIdx ? !d : d)) }
+                    : h
+            )
+        );
+    };
+
+    const resetWeek = () => {
+        setHabits((prev) => prev.map((h) => ({ ...h, days: [false, false, false, false, false, false, false] })));
+    };
+
+    const totalSlots = habits.length * 7;
+    const completedSlots = habits.reduce((sum, h) => sum + h.days.filter(Boolean).length, 0);
+    const overallPct = totalSlots > 0 ? Math.round((completedSlots / totalSlots) * 100) : 0;
+
     return (
-        <WidgetCard title="عجز السعرات" icon={Flame} color="#e67e22">
-            <ToolInputRow label="سعرات المحافظة"><ToolInput type="number" value={maintenance} onChange={e => setMaintenance(e.target.value)} /></ToolInputRow>
-            <ToolInputRow label="العجز المطلوب"><ToolInput type="number" value={deficit} onChange={e => setDeficit(e.target.value)} /></ToolInputRow>
-            <div className="mt-4 p-6 bg-black/40 rounded-2xl border border-white/5 text-center">
-                <span className="text-xs text-slate-400 block mb-1">هدفك اليومي هو</span>
-                <strong className="text-3xl font-black text-white">{res} سعرة</strong>
+        <ToolShell layout="single">
+            <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-surface-base border border-border-subtle">
+                    <div>
+                        <div className="text-xs font-bold text-text-muted">نسبة الالتزام الأسبوعي</div>
+                        <div className="text-2xl font-black font-mono text-brand-primary">{overallPct}%</div>
+                    </div>
+                    <ToolButton type="button" size="sm" variant="secondary" onClick={resetWeek}>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>تصفير الأسبوع</span>
+                    </ToolButton>
+                </div>
+
+                <div className="flex gap-2">
+                    <div className="flex-1">
+                        <ToolInput
+                            value={newHabitName}
+                            onChange={(e) => setNewHabitName(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && addHabit()}
+                            placeholder="أضف عادة جديدة (مثال: قراءة 20 صفحة)..."
+                        />
+                    </div>
+                    <ToolButton type="button" onClick={addHabit}>
+                        <Plus className="w-4 h-4" />
+                        <span>إضافة</span>
+                    </ToolButton>
+                </div>
+
+                <div className="space-y-3">
+                    {habits.map((h) => {
+                        const done = h.days.filter(Boolean).length;
+                        return (
+                            <div
+                                key={h.id}
+                                className="p-4 rounded-xl bg-surface-base border border-border-subtle space-y-3"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-sm text-text-primary">
+                                        {h.name}{' '}
+                                        <span className="text-xs font-mono text-brand-primary">({done}/7)</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setHabits((prev) => prev.filter((item) => item.id !== h.id))}
+                                        title="حذف العادة"
+                                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 cursor-pointer"
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-7 gap-1.5">
+                                    {WEEK_DAYS_SHORT.map((dayLabel, idx) => {
+                                        const active = h.days[idx];
+                                        return (
+                                            <button
+                                                key={dayLabel}
+                                                type="button"
+                                                onClick={() => toggleDay(h.id, idx)}
+                                                className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                                    active
+                                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                                        : 'bg-surface-raised text-text-muted border-border-subtle hover:border-brand-primary/40'
+                                                }`}
+                                            >
+                                                {dayLabel}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
             </div>
-        </WidgetCard>
+        </ToolShell>
     );
 }
 
-// --- Body Fat % Navy (Phase 8)
-function BodyFatNavy() {
-    const [gender, setGender] = useState('m');
-    const [waist, setWaist] = useState('90');
-    const [neck, setNeck] = useState('40');
-    const [height, setHeight] = useState('180');
-    const [res, setRes] = useState<number | null>(null);
+// ------------------------------------------------------------------
+// 7. Guided Breathing Exercise (health-breath — Box 4-4-4-4 & Relax 4-7-8)
+// ------------------------------------------------------------------
+const BREATH_PATTERNS = {
+    box: {
+        name: 'تنفس الصندوق (4-4-4-4)',
+        steps: [
+            { label: 'شهيق عميق', seconds: 4, scale: 1.25 },
+            { label: 'احبس النفس', seconds: 4, scale: 1.25 },
+            { label: 'زفير هادئ', seconds: 4, scale: 0.9 },
+            { label: 'استرخِ', seconds: 4, scale: 0.9 },
+        ],
+    },
+    relax478: {
+        name: 'تهدئة سريعة (4-7-8)',
+        steps: [
+            { label: 'شهيق من الأنف', seconds: 4, scale: 1.25 },
+            { label: 'احبس النفس', seconds: 7, scale: 1.25 },
+            { label: 'زفير بطيء من الفم', seconds: 8, scale: 0.88 },
+        ],
+    },
+};
 
-    const calculate = () => {
-        const h = parseFloat(height);
-        const w = parseFloat(waist);
-        const n = parseFloat(neck);
-        if (gender === 'm') {
-            const bf = 495 / (1.0324 - 0.19077 * Math.log10(w - n) + 0.15456 * Math.log10(h)) - 450;
-            setRes(parseFloat(bf.toFixed(1)));
+function BreathingExercise() {
+    const [patternKey, setPatternKey] = useState<'box' | 'relax478'>('box');
+    const [active, setActive] = useState(false);
+    const [stepIdx, setStepIdx] = useState(0);
+    const [secondsLeft, setSecondsLeft] = useState(4);
+    const [cyclesDone, setCyclesDone] = useState(0);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const pattern = BREATH_PATTERNS[patternKey];
+    const currentStep = pattern.steps[stepIdx] ?? pattern.steps[0];
+
+    useEffect(() => {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        if (!active) return;
+
+        timerRef.current = setTimeout(() => {
+            if (secondsLeft > 1) {
+                setSecondsLeft((s) => s - 1);
+            } else {
+                const nextIdx = (stepIdx + 1) % pattern.steps.length;
+                if (nextIdx === 0) setCyclesDone((c) => c + 1);
+                setStepIdx(nextIdx);
+                setSecondsLeft(pattern.steps[nextIdx].seconds);
+            }
+        }, 1000);
+
+        return () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+        };
+    }, [active, secondsLeft, stepIdx, pattern]);
+
+    const switchPattern = (key: 'box' | 'relax478') => {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        setActive(false);
+        setPatternKey(key);
+        setStepIdx(0);
+        setSecondsLeft(BREATH_PATTERNS[key].steps[0].seconds);
+    };
+
+    const toggleActive = () => {
+        if (active) {
+            setActive(false);
         } else {
-            setRes(25); // Simplified for female for now or add hip input
+            setStepIdx(0);
+            setSecondsLeft(pattern.steps[0].seconds);
+            setActive(true);
         }
     };
 
     return (
-        <WidgetCard title="نسبة الدهون (Navy)" icon={Scale} color="#3498db">
-            <ToolInputRow label="الجنس">
-                <ToolSelect value={gender} onChange={e => setGender(e.target.value)} id="bf-gender" title="الجنس">
-                    <option value="m">ذكر</option>
-                    <option value="f">أنثى</option>
-                </ToolSelect>
-            </ToolInputRow>
-            <div className="grid grid-cols-2 gap-2 mt-2">
-                <ToolInputRow label="الخصر (سم)"><ToolInput type="number" value={waist} onChange={e => setWaist(e.target.value)} /></ToolInputRow>
-                <ToolInputRow label="الرقبة (سم)"><ToolInput type="number" value={neck} onChange={e => setNeck(e.target.value)} /></ToolInputRow>
+        <ToolShell
+            results={
+                <div className="flex flex-col items-center justify-center py-6 space-y-5">
+                    <div
+                        style={{ transform: `scale(${active ? currentStep.scale : 1})` }}
+                        className="w-40 h-40 rounded-full bg-brand-primary/15 border-4 border-brand-primary flex flex-col items-center justify-center transition-transform duration-1000 shadow-lg"
+                    >
+                        <div className="text-base font-black text-text-primary">
+                            {active ? currentStep.label : 'جاهز للبدء'}
+                        </div>
+                        <div className="text-3xl font-black font-mono text-brand-primary mt-1">
+                            {active ? secondsLeft : '—'}
+                        </div>
+                    </div>
+                    <div className="text-xs font-bold text-text-muted">
+                        الدورات المكتملة: <span className="font-mono text-brand-primary">{cyclesDone}</span>
+                    </div>
+                </div>
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                    <button
+                        type="button"
+                        onClick={() => switchPattern('box')}
+                        className={`py-2.5 px-2 rounded-lg text-xs font-bold cursor-pointer ${
+                            patternKey === 'box' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        تنفس الصندوق (4-4-4-4)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => switchPattern('relax478')}
+                        className={`py-2.5 px-2 rounded-lg text-xs font-bold cursor-pointer ${
+                            patternKey === 'relax478' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        تهدئة سريعة (4-7-8)
+                    </button>
+                </div>
+
+                <ToolButton type="button" onClick={toggleActive} className="w-full" size="lg">
+                    <Wind className="w-4 h-4" />
+                    <span>{active ? 'إيقاف التمرين' : 'ابدأ تمرين التنفس'}</span>
+                </ToolButton>
             </div>
-            <ToolInputRow label="الطول (سم)" className="mt-2"><ToolInput type="number" value={height} onChange={e => setHeight(e.target.value)} /></ToolInputRow>
-            <ToolButton onClick={calculate} className="w-full mt-4">احسب النسبة</ToolButton>
-            {res && <div className="mt-4 text-center text-4xl font-black text-white">{res}%</div>}
-        </WidgetCard>
+        </ToolShell>
     );
 }
 
-// --- Ideal Weight Miller (Phase 8)
-function IdealWeightMiller() {
-    const [gender, setGender] = useState('m');
-    const [height, setHeight] = useState('170');
+// ------------------------------------------------------------------
+// 8. Intermittent Fasting Tracker (life-fasting)
+// ------------------------------------------------------------------
+function FastingTracker() {
+    const [startTime, setStartTime] = useState('20:00');
+    const [protocolHours, setProtocolHours] = useState('16');
 
-    // Miller Formula: 
-    // Men: 56.2 kg + 1.41 kg per inch over 5 feet
-    // Women: 53.1 kg + 1.36 kg per inch over 5 feet
-    const hInch = parseFloat(height) / 2.54;
-    const over5 = Math.max(0, hInch - 60);
-    const res = gender === 'm' ? 56.2 + (1.41 * over5) : 53.1 + (1.36 * over5);
+    const res = useMemo(() => {
+        const match = /^(\d{1,2}):(\d{2})$/.exec(startTime);
+        if (!match) return null;
+        const h = Number(match[1]);
+        const m = Number(match[2]);
+        const fastHrs = Number(protocolHours) || 16;
+        const eatHrs = 24 - fastHrs;
+
+        const endTotalMins = h * 60 + m + fastHrs * 60;
+        const endH = Math.floor(endTotalMins / 60) % 24;
+        const endM = endTotalMins % 60;
+        const nextDay = endTotalMins >= 24 * 60;
+
+        return {
+            startAr: formatArabicTime12h(h, m),
+            endAr: formatArabicTime12h(endH, endM),
+            nextDay,
+            fastHrs,
+            eatHrs,
+        };
+    }, [startTime, protocolHours]);
 
     return (
-        <WidgetCard title="الوزن المثالي" icon={Scale} color="#1abc9c">
-            <ToolInputRow label="الجنس">
-                <ToolSelect value={gender} onChange={e => setGender(e.target.value)} id="ideal-gender" title="الجنس">
-                    <option value="m">ذكر</option>
-                    <option value="f">أنثى</option>
-                </ToolSelect>
-            </ToolInputRow>
-            <ToolInputRow label="الطول (سم)" className="mt-2"><ToolInput type="number" value={height} onChange={e => setHeight(e.target.value)} /></ToolInputRow>
-            <div className="mt-6 p-6 bg-black/40 rounded-2xl border border-white/5 text-center">
-                <span className="text-xs text-slate-400 block mb-1">الوزن المثالي المقترح</span>
-                <strong className="text-3xl font-black text-white">{res.toFixed(1)} كجم</strong>
+        <ToolShell
+            results={
+                res ? (
+                    <div className="space-y-4 text-center">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 space-y-1.5">
+                            <div className="text-xs font-bold text-text-muted">موعد كسر الصيام المتقطع</div>
+                            <div className="text-3xl font-black font-mono text-brand-primary">{res.endAr}</div>
+                            {res.nextDay && (
+                                <div className="text-xs font-bold text-amber-600">في اليوم التالي</div>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="p-3 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">فترة الصيام</div>
+                                <div className="font-black text-text-primary text-base mt-0.5">{res.fastHrs} ساعة</div>
+                            </div>
+                            <div className="p-3 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">نافذة الأكل</div>
+                                <div className="font-black text-emerald-600 text-base mt-0.5">{res.eatHrs} ساعات</div>
+                            </div>
+                        </div>
+                    </div>
+                ) : null
+            }
+        >
+            <div className="space-y-4">
+                <ToolInputRow label="وقت بداية الصيام (آخر وجبة)">
+                    <ToolInput
+                        type="time"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        dir="ltr"
+                    />
+                </ToolInputRow>
+
+                <ToolInputRow label="نظام الصيام المتقطع">
+                    <ToolSelect
+                        value={protocolHours}
+                        onChange={(e) => setProtocolHours(e.target.value)}
+                        title="نظام الصيام"
+                    >
+                        <option value="14">14:10 (مبتدئ — 14 ساعة صيام)</option>
+                        <option value="16">16:8 (الأكثر شيوعاً — 16 ساعة صيام)</option>
+                        <option value="18">18:6 (متقدم — 18 ساعة صيام)</option>
+                        <option value="20">20:4 (نظام المحارب — 20 ساعة صيام)</option>
+                    </ToolSelect>
+                </ToolInputRow>
             </div>
-        </WidgetCard>
+        </ToolShell>
     );
 }
 
-// MAIN LAYOUT
-export default function HealthTools({ toolId }: { toolId?: string }) {
-    if (toolId === 'health-breath') return <div className="max-w-md mx-auto"><BreathingExercise /></div>;
-    if (toolId === 'life-habits-heat') return <div className="max-w-md mx-auto"><HabitHeatmap /></div>;
-    const isSingle = ['health-bmi', 'health-bmr', 'health-water', 'health-sleep', 'health-macros', 'life-habits', 'life-timezone', 'life-fasting', 'life-pregnancy', 'health-deficit', 'health-bodyfat', 'health-ideal'].includes(toolId || '');
+// ------------------------------------------------------------------
+// 9. Pregnancy Due Date Calculator (life-pregnancy — renders weeks + trimester + Hijri!)
+// ------------------------------------------------------------------
+function PregnancyCalculator() {
+    const [lmp, setLmp] = useState('2026-01-15');
+    const [today, setToday] = useState<Date | null>(null);
 
-    if (isSingle) {
-        return (
-            <div className="max-w-md mx-auto">
-                {toolId === 'health-bmi' && <BMICalculator />}
-                {toolId === 'health-bmr' && <BMRCalculator />}
-                {toolId === 'health-water' && <WaterCalculator />}
-                {toolId === 'health-sleep' && <SleepCalculator />}
-                {toolId === 'health-macros' && <MacrosSplitter />}
-                {toolId === 'life-habits' && <MiniHabitGrid />}
-                {toolId === 'life-timezone' && <TimezoneScheduler />}
-                {toolId === 'life-fasting' && <FastingTracker />}
-                {toolId === 'life-pregnancy' && <PregnancyCalculator />}
-                {toolId === 'health-deficit' && <DeficitCalculator />}
-                {toolId === 'health-bodyfat' && <BodyFatNavy />}
-                {toolId === 'health-ideal' && <IdealWeightMiller />}
-            </div>
+    useEffect(() => {
+        const now = new Date();
+        setToday(now);
+        const defaultLmp = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate(), 12, 0, 0);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        setLmp(
+            `${defaultLmp.getFullYear()}-${pad(defaultLmp.getMonth() + 1)}-${pad(defaultLmp.getDate())}`
         );
-    }
+    }, []);
+
+    const res = useMemo(() => {
+        try {
+            return {
+                valid: true as const,
+                ...calculatePregnancyDueDate(lmp, today ?? new Date(2026, 5, 15, 12, 0, 0)),
+            };
+        } catch (err) {
+            return { valid: false as const, error: err instanceof Error ? err.message : 'تاريخ غير صالح' };
+        }
+    }, [lmp, today]);
 
     return (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 w-full">
-            <BMICalculator />
-            <BMRCalculator />
-            <WaterCalculator />
-            <SleepCalculator />
-            <BreathingExercise />
-            <MacrosSplitter />
-            <MiniHabitGrid />
-            <TimezoneScheduler />
-            <FastingTracker />
-            <PregnancyCalculator />
-            <DeficitCalculator />
-            <BodyFatNavy />
-            <IdealWeightMiller />
-        </div>
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
+                            <div className="text-xs font-bold text-text-muted">تاريخ الولادة المتوقع</div>
+                            <div className="text-2xl font-black text-brand-primary">
+                                {res.dueWeekdayAr}، {res.dueDateGregorian}
+                            </div>
+                            <div className="text-sm font-bold text-text-primary">{res.dueDateHijri}</div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 text-center text-xs">
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">عمر الحمل الحالي</div>
+                                <div className="text-base font-black text-text-primary mt-0.5">
+                                    {res.weeks} أسبوع و {res.extraDays} أيام
+                                </div>
+                            </div>
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle">
+                                <div className="text-text-muted">الأيام المتبقية</div>
+                                <div className="text-base font-black font-mono text-emerald-600 mt-0.5">
+                                    {res.daysRemaining} يوماً
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-2">
+                            <div className="flex justify-between text-xs font-bold">
+                                <span className="text-text-primary">{res.trimesterAr}</span>
+                                <span className="font-mono text-brand-primary">{res.progressPct}%</span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-surface-glass overflow-hidden border border-border-subtle">
+                                <div
+                                    style={{ width: `${res.progressPct}%` }}
+                                    className="h-full bg-brand-primary rounded-full"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <ToolInputRow label="تاريخ أول يوم في آخر دورة شهرية (LMP)">
+                <ToolInput type="date" value={lmp} onChange={(e) => setLmp(e.target.value)} />
+            </ToolInputRow>
+        </ToolShell>
     );
+}
+
+// ------------------------------------------------------------------
+// 10. US Navy Body Fat Calculator (health-bodyfat — real female hip formula!)
+// ------------------------------------------------------------------
+function BodyFatNavy() {
+    const [gender, setGender] = useState<'m' | 'f'>('m');
+    const [height, setHeight] = useState('178');
+    const [neck, setNeck] = useState('39');
+    const [waist, setWaist] = useState('88');
+    const [hip, setHip] = useState('98');
+
+    const res = useMemo(() => {
+        try {
+            const out = calculateBodyFatNavy({
+                gender,
+                heightCm: parseFloat(height),
+                neckCm: parseFloat(neck),
+                waistCm: parseFloat(waist),
+                hipCm: gender === 'f' ? parseFloat(hip) : undefined,
+            });
+            return { valid: true as const, ...out };
+        } catch (err) {
+            return {
+                valid: false as const,
+                error: err instanceof Error ? err.message : 'يرجى التأكد من صحة القياسات',
+            };
+        }
+    }, [gender, height, neck, waist, hip]);
+
+    return (
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
+                        <div className="text-xs font-bold text-text-muted">نسبة الدهون التقديرية (معادلة US Navy)</div>
+                        <div className="text-4xl font-black font-mono text-brand-primary">{res.bodyFat}%</div>
+                        <div className="inline-block px-3.5 py-1 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/25 text-xs font-bold">
+                            التصنيف (ACE): {res.categoryAr}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/25 text-red-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                    <button
+                        type="button"
+                        onClick={() => setGender('m')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'm' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        ذكر
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setGender('f')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'f' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        أنثى
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <ToolInputRow label="الطول (سم)">
+                        <ToolInput type="number" min={100} value={height} onChange={(e) => setHeight(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                    <ToolInputRow label="محيط الرقبة (سم)">
+                        <ToolInput type="number" min={20} value={neck} onChange={(e) => setNeck(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                    <ToolInputRow label="محيط الخصر (سم)">
+                        <ToolInput type="number" min={40} value={waist} onChange={(e) => setWaist(e.target.value)} dir="ltr" />
+                    </ToolInputRow>
+                    {gender === 'f' && (
+                        <ToolInputRow label="محيط الورك (سم)">
+                            <ToolInput type="number" min={50} value={hip} onChange={(e) => setHip(e.target.value)} dir="ltr" />
+                        </ToolInputRow>
+                    )}
+                </div>
+            </div>
+        </ToolShell>
+    );
+}
+
+// ------------------------------------------------------------------
+// 11. Ideal Body Weight (health-ideal — Miller, Devine, Robinson + WHO BMI)
+// ------------------------------------------------------------------
+function IdealWeightCalculator() {
+    const [gender, setGender] = useState<'m' | 'f'>('m');
+    const [height, setHeight] = useState('175');
+
+    const res = useMemo(() => {
+        try {
+            return {
+                valid: true as const,
+                ...calculateIdealWeight({ gender, heightCm: parseFloat(height) }),
+            };
+        } catch (err) {
+            return { valid: false as const, error: err instanceof Error ? err.message : 'طول غير صالح' };
+        }
+    }, [gender, height]);
+
+    return (
+        <ToolShell
+            results={
+                res.valid ? (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1">
+                            <div className="text-xs font-bold text-text-muted">الوزن المثالي (معادلة Miller)</div>
+                            <div className="text-4xl font-black font-mono text-brand-primary">
+                                {res.millerKg} <span className="text-base font-cairo">كجم</span>
+                            </div>
+                        </div>
+
+                        <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">معادلة Devine</span>
+                                <span className="font-mono font-bold text-text-primary">{res.devineKg} كجم</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">معادلة Robinson</span>
+                                <span className="font-mono font-bold text-text-primary">{res.robinsonKg} كجم</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">نطاق الوزن الصحي (BMI 18.5–24.9)</span>
+                                <span className="font-mono font-bold text-emerald-600">
+                                    {res.healthyBmiRange.minKg} – {res.healthyBmiRange.maxKg} كجم
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                        {res.error}
+                    </div>
+                )
+            }
+        >
+            <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                    <button
+                        type="button"
+                        onClick={() => setGender('m')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'm' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        ذكر
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setGender('f')}
+                        className={`py-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                            gender === 'f' ? 'bg-brand-primary text-white' : 'text-text-muted'
+                        }`}
+                    >
+                        أنثى
+                    </button>
+                </div>
+
+                <ToolInputRow label="الطول (سم)">
+                    <ToolInput
+                        type="number"
+                        min={100}
+                        value={height}
+                        onChange={(e) => setHeight(e.target.value)}
+                        dir="ltr"
+                    />
+                </ToolInputRow>
+            </div>
+        </ToolShell>
+    );
+}
+
+// ------------------------------------------------------------------
+// Router Switch (All 11 Surviving Health Slugs Explicitly Routed)
+// ------------------------------------------------------------------
+export default function HealthTools({ toolId }: ToolProps) {
+    switch (toolId) {
+        case 'health-bmi':
+            return <BMICalculator />;
+        case 'health-bmr':
+            return <BMRCalculator />;
+        case 'health-water':
+            return <WaterCalculator />;
+        case 'health-sleep':
+            return <SleepCalculator />;
+        case 'health-macros':
+            return <MacrosSplitter />;
+        case 'life-habits':
+            return <MiniHabitGrid />;
+        case 'health-breath':
+            return <BreathingExercise />;
+        case 'life-fasting':
+            return <FastingTracker />;
+        case 'life-pregnancy':
+            return <PregnancyCalculator />;
+        case 'health-bodyfat':
+            return <BodyFatNavy />;
+        case 'health-ideal':
+            return <IdealWeightCalculator />;
+        default:
+            return null;
+    }
 }

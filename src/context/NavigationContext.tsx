@@ -64,13 +64,13 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
         setShowToolPopup(true);
     };
 
-    // Auto-launch tool from URL query parameter (e.g. /?tool=unit)
+    // Redirect legacy /?tool=<slug> links cleanly to /tools/<slug> (never open popup on /tools/*)
     useEffect(() => {
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && window.location.pathname === '/') {
             const params = new URLSearchParams(window.location.search);
             const toolParam = params.get('tool');
-            if (toolParam) {
-                launchTool(toolParam);
+            if (toolParam && /^[a-z0-9-]+$/i.test(toolParam)) {
+                window.location.replace(`/tools/${encodeURIComponent(toolParam.toLowerCase())}`);
             }
         }
     }, []);

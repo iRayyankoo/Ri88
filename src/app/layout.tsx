@@ -6,22 +6,45 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0c10" },
+  ],
 };
 
 export const metadata: Metadata = {
-  title: "Ri88 | بوابة المبدع العربي الرقمية",
-  description: "أدوات ذكية، محولات أكواد، ومعالجة ملفات متقدمة - مصممة للمبدع العربي الحديث.",
-  keywords: ["أدوات", "تطوير", "إنتاجية", "محول أكواد", "ذكاء اصطناعي", "ريان", "Ri88"],
+  metadataBase: new URL("https://www.ri88.org"),
+  title: "Ri88 | بوابة الأدوات العربية المجانية",
+  description: "131 أداة عربية مجانية وفورية تعمل محلياً في متصفحك: أدوات سعودية، زاتكا، PDF، صور، نصوص، ومطورين بدون تسجيل.",
+  keywords: ["أدوات", "تطوير", "إنتاجية", "أدوات سعودية", "زاتكا", "PDF", "ريان", "Ri88"],
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Ri88",
+  },
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/ri88-app/assets/icon.svg", type: "image/svg+xml" },
+      { url: "/ri88-app/assets/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [
+      { url: "/ri88-app/assets/icon-180.png", sizes: "180x180", type: "image/png" },
+    ],
   },
   openGraph: {
-    title: "Ri88 | بوابة المبدع العربي الرقمية",
-    description: "أدوات ذكية ومعالجة ملفات متقدمة.",
-    url: "https://ri88.org",
+    title: "Ri88 | بوابة الأدوات العربية المجانية",
+    description: "131 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل أو رفع ملفات.",
+    url: "https://www.ri88.org",
     siteName: "Ri88",
     locale: "ar_SA",
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Ri88 | بوابة الأدوات العربية المجانية",
+    description: "131 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل.",
   },
 };
 
@@ -31,7 +54,9 @@ import { NavigationProvider } from "@/context/NavigationContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { FavoritesProvider } from "@/context/FavoritesContext";
+import { RecentToolsProvider } from "@/context/RecentToolsContext";
 import Ri88ControlBanner from "@/components/Ri88ControlBanner";
+import PwaRegister from "@/components/Portal/PwaRegister";
 
 export default function RootLayout({
   children,
@@ -55,32 +80,14 @@ export default function RootLayout({
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@300;400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />
-        <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
-        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700,0..1&display=swap" rel="stylesheet" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
         <script
           id="ri88-cache-killer"
           dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.getRegistrations().then(function(regs) {
-                      for (var i = 0; i < regs.length; i++) {
-                        if (new URL(regs[i].scope).pathname !== '/ri88-app/') regs[i].unregister();
-                      }
-                    });
-                  }
-                  if ('caches' in window) {
-                    caches.keys().then(function(names) {
-                      for (var i = 0; i < names.length; i++) {
-                        if (!names[i].startsWith('ri88-public-app-')) caches.delete(names[i]);
-                      }
-                    });
-                  }
-                } catch(e) {}
-              })();
-            `,
+            __html: `(function(){try{if('serviceWorker' in navigator&&typeof navigator.serviceWorker.getRegistrations==='function'){Promise.resolve(navigator.serviceWorker.getRegistrations()).then(function(regs){if(!regs)return;for(var i=0;i<regs.length;i++){try{var reg=regs[i];if(!reg)continue;var scopePath=new URL(reg.scope).pathname;if(scopePath==='/ri88-app/'||scopePath.indexOf('/ri88-app/')===0)continue;var w=reg.active||reg.waiting||reg.installing;var scriptPath=w&&w.scriptURL?new URL(w.scriptURL).pathname:'';if(scriptPath==='/service-worker.js'){Promise.resolve(reg.unregister()).catch(function(){});}}catch(e){}}}).catch(function(){});}if('caches' in window&&window.caches&&typeof caches.keys==='function'){Promise.resolve(caches.keys()).then(function(names){if(!names)return;for(var i=0;i<names.length;i++){try{if(names[i].indexOf('ri88-public-app-')!==0&&names[i].indexOf('ri88-tools-pwa-')!==0){Promise.resolve(caches.delete(names[i])).catch(function(){});}}catch(e){}}}).catch(function(){});}}catch(e){}})();`,
           }}
         />
       </head>
@@ -88,13 +95,16 @@ export default function RootLayout({
         <SessionWrapper>
           <ThemeProvider>
             <FavoritesProvider>
-              <WorkspaceProvider>
-                <NavigationProvider>
-                  <Ri88ControlBanner />
-                  {children}
-                  <CinematicToaster />
-                </NavigationProvider>
-              </WorkspaceProvider>
+              <RecentToolsProvider>
+                <WorkspaceProvider>
+                  <NavigationProvider>
+                    <Ri88ControlBanner />
+                    {children}
+                    <PwaRegister />
+                    <CinematicToaster />
+                  </NavigationProvider>
+                </WorkspaceProvider>
+              </RecentToolsProvider>
             </FavoritesProvider>
           </ThemeProvider>
         </SessionWrapper>

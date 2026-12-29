@@ -2,7 +2,6 @@
 import React, { useRef, useState } from 'react';
 import { ToolAnimationWrapper } from "@/components/ui/ToolAnimationWrapper";
 import { Save, Sparkles, Copy, Check, Terminal } from 'lucide-react';
-import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from 'framer-motion';
 import { ToolButton } from './ToolUi';
 import { toast } from 'sonner';
@@ -28,7 +27,6 @@ export function ToolShell({
     isSaving,
     layout
 }: ToolShellProps) {
-    const { data: session } = useSession();
     const resultRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);
 
@@ -80,7 +78,7 @@ export function ToolShell({
                     {/* RESULT CANVAS (Only shown if split layout OR results exist) */}
                     {(!isSingle || results) && (
                         <div className={isSingle ? "w-full" : "col-span-1 lg:col-span-5"}>
-                            <div className={isSingle ? "" : "sticky top-4"}>
+                            <div className={isSingle ? "" : "sticky top-20"}>
                                 <div className="rounded-2xl bg-surface-raised backdrop-blur-2xl border border-brand-primary/20 shadow-lg flex flex-col relative overflow-hidden group/result-canvas isolate text-right transition-all">
                                     {/* Top Accent Line */}
                                     <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-primary/40 to-transparent" />
@@ -101,12 +99,12 @@ export function ToolShell({
                                                     onClick={handleCopyResult}
                                                     type="button"
                                                     title="نسخ النتيجة"
-                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold font-cairo text-text-muted hover:text-brand-primary hover:bg-brand-primary/10 transition-colors border border-transparent hover:border-brand-primary/20"
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold font-cairo text-text-muted hover:text-brand-primary hover:bg-brand-primary/10 transition-colors border border-transparent hover:border-brand-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary [&:focus:not(:focus-visible)]:outline-none"
                                                 >
                                                     {copied ? (
                                                         <>
-                                                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                                            <span className="text-emerald-400">تم النسخ</span>
+                                                            <Check className="w-3.5 h-3.5 text-brand-primary" />
+                                                            <span className="text-brand-primary">تم النسخ</span>
                                                         </>
                                                     ) : (
                                                         <>
@@ -118,7 +116,7 @@ export function ToolShell({
                                             )}
 
                                             {/* Save Button */}
-                                            {results && session && onSave && (
+                                            {results && onSave && (
                                                 <ToolButton
                                                     variant="ghost"
                                                     size="sm"
@@ -161,8 +159,8 @@ export function ToolShell({
                                                     <div className="w-10 h-10 rounded-xl bg-surface-glass border border-border-subtle flex items-center justify-center mb-3 text-text-muted">
                                                         <Terminal className="w-5 h-5 text-brand-primary/60" />
                                                     </div>
-                                                    <div className="text-xs font-mono text-text-muted tracking-tight">
-                                                        // بانتظار إدخال البيانات لحساب النتيجة
+                                                    <div className="text-xs font-cairo text-text-muted">
+                                                        بانتظار إدخال البيانات لعرض النتيجة
                                                     </div>
                                                 </motion.div>
                                             )}
@@ -199,10 +197,14 @@ export function ToolOutput({ content }: { content: React.ReactNode }) {
 
     const handleCopy = async () => {
         if (typeof content === 'string' || typeof content === 'number') {
-            await navigator.clipboard.writeText(String(content));
-            setCopied(true);
-            toast.success('تم نسخ المحتوى');
-            setTimeout(() => setCopied(false), 2000);
+            try {
+                await navigator.clipboard.writeText(String(content));
+                setCopied(true);
+                toast.success('تم نسخ المحتوى');
+                setTimeout(() => setCopied(false), 2000);
+            } catch {
+                toast.error('تعذر النسخ إلى الحافظة');
+            }
         }
     };
 
@@ -213,9 +215,9 @@ export function ToolOutput({ content }: { content: React.ReactNode }) {
                     onClick={handleCopy}
                     type="button"
                     title="نسخ"
-                    className="absolute top-3 left-3 p-1.5 rounded-lg bg-surface-base/80 text-text-muted hover:text-brand-primary opacity-0 group-hover/output:opacity-100 transition-opacity border border-border-subtle"
+                    className="absolute top-3 left-3 p-1.5 rounded-lg bg-surface-base/80 text-text-muted hover:text-brand-primary opacity-100 sm:opacity-0 sm:group-hover/output:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 transition-opacity border border-border-subtle"
                 >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-brand-primary" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
             )}
             {content}

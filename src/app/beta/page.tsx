@@ -216,7 +216,7 @@ export default function BetaHome() {
                 isOpen={!!activeTool}
                 onClose={() => setActiveTool(null)}
                 title={activeTool?.titleAr || activeTool?.title || ''}
-                maxWidth={activeTool?.cat === 'ai-tools' ? '820px' : '600px'}
+                maxWidth={activeTool?.cat === 'pdf' ? '820px' : '600px'}
             >
                 {activeTool && <ToolRouter tool={activeTool} />}
             </Modal>

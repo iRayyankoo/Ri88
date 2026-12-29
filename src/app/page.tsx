@@ -1,15 +1,29 @@
-"use client";
-import AppShell from '@/components/Navigation/AppShell';
-import { useNavigation } from '@/context/NavigationContext';
-import VisitorLanding from '@/components/Pages/VisitorLanding';
-import UserDashboard from '@/components/Pages/UserDashboard';
+import type { Metadata } from 'next';
+import PortalShell from '@/components/Portal/PortalShell';
+import HomePortalClient from '@/components/Portal/HomePortalClient';
 
-export default function Home() {
-  const { userRole } = useNavigation();
+export const metadata: Metadata = {
+  title: 'Ri88 | بوابة الأدوات العربية المجانية — 131 أداة فورية في متصفحك',
+  description:
+    '131 أداة عربية مجانية 100% تعمل محلياً في متصفحك بدون تسجيل: أدوات سعودية وزاتكا، PDF، صور وتصميم، نصوص عربية وSEO، وأدوات مطورين.',
+  alternates: {
+    canonical: 'https://www.ri88.org/',
+  },
+  openGraph: {
+    title: 'Ri88 | بوابة الأدوات العربية المجانية',
+    description:
+      '131 أداة عربية مجانية 100% تعمل محلياً في متصفحك بدون تسجيل أو رفع ملفات.',
+    url: 'https://www.ri88.org/',
+    siteName: 'Ri88',
+    locale: 'ar_SA',
+    type: 'website',
+  },
+};
 
+export default function HomePage() {
   return (
-    <AppShell>
-      {userRole === 'visitor' ? <VisitorLanding /> : <UserDashboard />}
-    </AppShell>
+    <PortalShell activeNav="home">
+      <HomePortalClient />
+    </PortalShell>
   );
 }

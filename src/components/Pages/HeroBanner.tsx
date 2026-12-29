@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-    Sparkles, ArrowRight, FileText,
+    QrCode, ArrowRight, FileText,
     Zap, Terminal, Layers, Activity
 } from 'lucide-react';
 import { tools } from '@/data/tools';
@@ -10,9 +10,9 @@ import { useNavigation } from '@/context/NavigationContext';
 
 const getIcon = (id: string) => {
     const map: Record<string, React.ElementType> = {
-        'ai-text': Sparkles,
+        'saudi-zatca-qr': QrCode,
         'pdf-merge': FileText,
-        'img-bg': Layers,
+        'img-compress': Layers,
         'health-bmi': Activity,
         'dev-json': Terminal,
     };
@@ -24,11 +24,11 @@ export const HeroBanner = () => {
 
     // Curated list of featured tools to rotate through
     const featuredIds = [
-        'ai-text',      // AI Assistant
-        'pdf-merge',    // PDF Tools
-        'img-bg',       // Image Tools
-        'health-bmi',   // Health
-        'dev-json'      // Developer
+        'saudi-zatca-qr', // Saudi & ZATCA
+        'pdf-merge',      // PDF Tools
+        'img-compress',   // Image Tools
+        'health-bmi',     // Health
+        'dev-json'        // Developer
     ];
 
     const featuredTools = featuredIds.map(id => tools.find(t => t.id === id)).filter(Boolean) as typeof tools;
@@ -43,13 +43,14 @@ export const HeroBanner = () => {
         return () => clearInterval(timer);
     }, [featuredTools.length]);
 
-    const currentTool = featuredTools[currentIndex];
+    const currentTool = featuredTools[currentIndex] || tools[0];
 
     // Map tool IDs to styling categories (matching SectionBanner logic)
     const getCategoryStyle = (id: string) => {
         if (id.includes('pdf')) return 'pdf';
         if (id.includes('img') || id.includes('image')) return 'image';
-        if (id.includes('text') || id.includes('ai')) return 'text';
+        if (id.includes('saudi')) return 'finance';
+        if (id.includes('text')) return 'text';
         if (id.includes('dev') || id.includes('json')) return 'developer';
         if (id.includes('health')) return 'finance'; // Styling Health like Finance (Emerald)
         return 'others';

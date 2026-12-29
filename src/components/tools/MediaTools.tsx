@@ -1,759 +1,1054 @@
 "use client";
-import React, { useState, useRef } from 'react';
-import NextImage from 'next/image';
-import { Mic, Square, Video as VideoIcon, StopCircle } from 'lucide-react';
-import { ToolShell, ToolInputRow } from './ToolShell';
-import { FileUploadZone } from '../Inputs/FileUploadZone';
-import { FinalResultView } from '../Outputs/FinalResultView';
-import { ToolInput, ToolButton, ToolSelect, ToolCheckbox, toolButtonVariants, toolButtonSizes } from './ToolUi';
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-import { calculateDimensions, formatFileSize, getFilterString } from '@/lib/tools/media';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ToolButton, ToolCheckbox, ToolInput } from './ToolUi';
+import { ImageDropzone } from './images/ImageDropzone';
+import { BatchImageStudio } from './images/BatchImageStudio';
+import { SocialImageCropper } from './images/SocialImageCropper';
+import {
+    formatFileSize,
+    getFilterString,
+    pickSupportedAudioMime,
+    pickSupportedVideoMime,
+} from '@/lib/tools/media';
+import { Download, Mic, Monitor, ShieldCheck, Square } from 'lucide-react';
+import { toast } from 'sonner';
 
-function cn(...inputs: ClassValue[]) {
-    return twMerge(clsx(inputs));
+function formatTimer(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-interface ToolProps {
-    toolId: string;
-}
+// ============================================================================
+// 1. Image Filters (img-filter)
+// ============================================================================
 
-// Helper
-const readFile = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => resolve(e.target?.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-    });
-};
+const FILTER_OPTIONS = [
+    { id: 'none', label: 'أصلي' },
+    { id: 'grayscale', label: 'أبيض وأسود' },
+    { id: 'sepia', label: 'سيبيا (دافئ)' },
+    { id: 'invert', label: 'عكس الألوان' },
+    { id: 'brightness', label: 'سطوع' },
+    { id: 'contrast', label: 'تباين' },
+    { id: 'blur', label: 'ضبابية' },
+    { id: 'saturate', label: 'تشبع الألوان' },
+] as const;
 
-// 1. Image Compressor
-function ImageCompressor() {
+function ImageFilters() {
     const [file, setFile] = useState<File | null>(null);
-    const [quality, setQuality] = useState(0.7);
-    const [res, setRes] = useState<string | null>(null);
-    const [size, setSize] = useState<string>('');
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [filter, setFilter] = useState<string>('grayscale');
+    const [intensity, setIntensity] = useState<number>(100);
 
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            canvas.getContext('2d')?.drawImage(img, 0, 0);
-            const newData = canvas.toDataURL('image/jpeg', quality);
-            setRes(newData);
-            const head = 'data:image/jpeg;base64,';
-            const sizeBytes = Math.round((newData.length - head.length) * 3 / 4);
-            setSize(formatFileSize(sizeBytes));
+    useEffect(() => {
+        return () => {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
         };
-        img.src = dataUrl;
-    };
+    }, [previewUrl]);
 
-    return (
-        <ToolShell
-            description="ضغط الصور لتقليل حجمها مع الحفاظ على الجودة."
-            results={res && (
-                <div className="h-full flex flex-col justify-center">
-                    <FinalResultView
-                        resultData={res}
-                        type="image"
-                        title="تم ضغط الصورة بنجاح"
-                        onDownload={() => {
-                            const link = document.createElement('a');
-                            link.href = res;
-                            link.download = `compressed_${file?.name.split('.')[0]}.jpg`;
-                            link.click();
-                        }}
-                    />
-                    <div className="mt-4 text-center">
-                        <span className="text-brand-secondary font-mono text-sm">{size}</span>
-                        <p className="text-xs text-white/30 mt-1">New Size</p>
-                    </div>
-                </div>
-            )}
-        >
-            <ToolInputRow label={`الجودة (${Math.round(quality * 100)}%)`}>
-                <input
-                    type="range"
-                    min="0.1"
-                    max="1.0"
-                    step="0.1"
-                    value={quality}
-                    onChange={e => setQuality(parseFloat(e.target.value))}
-                    className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-primary"
-                    aria-label="Image Quality"
-                />
-            </ToolInputRow>
-
-            <div className="mb-8">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-
-            <ToolButton onClick={process} className="w-full text-lg" disabled={!file}>ضغط الصورة</ToolButton>
-        </ToolShell>
+    const handleFiles = useCallback(
+        (files: File[]) => {
+            const f = files[0];
+            if (!f) return;
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            setFile(f);
+            setPreviewUrl(URL.createObjectURL(f));
+        },
+        [previewUrl]
     );
-}
 
-// Helper for button classes on links
-const btnClassResult = "flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none " + toolButtonVariants.primary + " " + toolButtonSizes.md;
+    const cssFilter = getFilterString(filter, intensity);
 
-// 2. Image Resizer
-function ImageResizer() {
-    const [file, setFile] = useState<File | null>(null);
-    const [w, setW] = useState<string>('');
-    const [h, setH] = useState<string>('');
-    const [res, setRes] = useState<string | null>(null);
-
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const { width, height } = calculateDimensions(img.width, img.height, parseInt(w), parseInt(h));
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            canvas.getContext('2d')?.drawImage(img, 0, 0, width, height);
-            setRes(canvas.toDataURL(file.type));
-        };
-        img.src = dataUrl;
-    };
-
-    return (
-        <ToolShell
-            description="تغيير أبعاد الصورة (بكسل)."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={res} alt="Resized result" className="max-w-full max-h-[400px] rounded-2xl shadow-2xl border border-white/10" />
-                    <div className="mt-6 w-full">
-                        <a href={res} download={`resized_${file?.name}`} className={btnClassResult}>
-                            <span className="font-bold">تحميل الصورة</span>
-                        </a>
-                    </div>
-                </div>
-            )}
-        >
-            <div className="mb-6">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-2">
-                <ToolInputRow label="العرض (px)">
-                    <ToolInput type="number" value={w} onChange={e => setW(e.target.value)} className="font-bold text-center" aria-label="Width in pixels" placeholder="Auto" />
-                </ToolInputRow>
-                <ToolInputRow label="الارتفاع (px)">
-                    <ToolInput type="number" value={h} onChange={e => setH(e.target.value)} className="font-bold text-center" aria-label="Height in pixels" placeholder="Auto" />
-                </ToolInputRow>
-            </div>
-            <div className="text-xs text-brand-secondary/70 mb-8 font-medium">* اترك حقلاً فارغاً للحفاظ على الأبعاد.</div>
-
-            <ToolButton onClick={process} className="w-full text-lg" disabled={!file}>تغيير الحجم</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 3. WebP Converter
-function WebPConverter() {
-    const [file, setFile] = useState<File | null>(null);
-    const [res, setRes] = useState<string | null>(null);
-
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
+    const handleDownload = () => {
+        if (!file || !previewUrl) return;
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            canvas.getContext('2d')?.drawImage(img, 0, 0);
-            setRes(canvas.toDataURL('image/webp', 0.8));
-        };
-        img.src = dataUrl;
-    };
-
-    return (
-        <ToolShell
-            description="تحويل الصور إلى صيغة WebP الحديثة."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={res} alt="WebP result" className="max-w-full max-h-[400px] rounded-2xl shadow-2xl border border-white/10" />
-                    <div className="mt-6 w-full">
-                        <a href={res} download={`${file?.name.split('.')[0]}.webp`} className={btnClassResult}>
-                            <span className="font-bold">تحميل WebP</span>
-                        </a>
-                    </div>
-                </div>
-            )}
-        >
-            <div className="mb-8">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-            <ToolButton onClick={process} className="w-full text-lg" disabled={!file}>تحويل إلى WebP</ToolButton>
-        </ToolShell>
-    );
-}
-
-// 4. Photo Filters
-function PhotoFilters() {
-    const [file, setFile] = useState<File | null>(null);
-    const [filter, setFilter] = useState('grayscale');
-    const [res, setRes] = useState<string | null>(null);
-
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
-            ctx.filter = getFilterString(filter);
+            ctx.filter = cssFilter;
             ctx.drawImage(img, 0, 0);
-            setRes(canvas.toDataURL('image/jpeg'));
+
+            const targetMime =
+                file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+            const ext = targetMime === 'image/png' ? 'png' : targetMime === 'image/webp' ? 'webp' : 'jpg';
+            canvas.toBlob(
+                (blob) => {
+                    if (!blob) return;
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `filtered-${filter}.${ext}`;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    toast.success('تم حفظ الصورة بالفلتر');
+                },
+                targetMime,
+                targetMime === 'image/png' ? undefined : 0.92
+            );
         };
-        img.src = dataUrl;
+        img.src = previewUrl;
     };
 
     return (
-        <ToolShell
-            description="تطبيق فلاتر احترافية على الصور."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={res} alt="Filtered result" className="max-w-full max-h-[400px] rounded-2xl shadow-2xl border border-white/10" />
-                    <div className="mt-6 w-full">
-                        <a href={res} download={`filtered_${file?.name}`} className={btnClassResult}>
-                            <span className="font-bold">تحميل الصورة</span>
-                        </a>
+        <div className="space-y-6">
+            {!previewUrl ? (
+                <ImageDropzone onFiles={handleFiles} title="ارفع صورة لتطبيق الفلاتر الفنية عليها فوراً" />
+            ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-7 bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-col items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={previewUrl}
+                            alt="Filter preview"
+                            style={{ filter: cssFilter }}
+                            className="max-h-[420px] max-w-full rounded-xl object-contain transition-all"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFile(null);
+                                setPreviewUrl(null);
+                            }}
+                            className="text-xs font-bold text-brand-primary hover:underline cursor-pointer"
+                        >
+                            اختيار صورة أخرى
+                        </button>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-surface-base border border-border-subtle rounded-2xl p-5 space-y-5">
+                        <div className="grid grid-cols-2 gap-2">
+                            {FILTER_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setFilter(opt.id)}
+                                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                                        filter === opt.id
+                                            ? 'bg-brand-primary text-white border-brand-primary'
+                                            : 'bg-surface-raised text-text-primary border-border-subtle hover:border-brand-primary/40'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {filter !== 'none' && (
+                            <div className="space-y-1.5">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-text-muted">شدة التأثير</span>
+                                    <span className="font-mono text-brand-primary" dir="ltr">
+                                        {intensity}%
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={0}
+                                    max={200}
+                                    value={intensity}
+                                    onChange={(e) => setIntensity(Number(e.target.value))}
+                                    className="w-full accent-brand-primary cursor-pointer"
+                                />
+                            </div>
+                        )}
+
+                        <ToolButton onClick={handleDownload} variant="primary" className="w-full">
+                            <Download className="w-4 h-4" />
+                            تحميل الصورة المعدّلة
+                        </ToolButton>
                     </div>
                 </div>
             )}
-        >
-            <div className="mb-6">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-8">
-                {['grayscale', 'sepia', 'invert', 'brightness', 'contrast', 'blur'].map(f => (
-                    <ToolButton
-                        key={f}
-                        onClick={() => setFilter(f)}
-                        variant={filter === f ? 'primary' : 'ghost'}
-                        className={`text-sm font-bold ${filter !== f ? 'border border-white/10 bg-white/5' : ''}`}
-                    >
-                        {f}
-                    </ToolButton>
-                ))}
-            </div>
-
-            <ToolButton onClick={process} className="w-full text-lg" disabled={!file}>تطبيق الفلتر</ToolButton>
-        </ToolShell>
+        </div>
     );
 }
 
-// 5. Audio Recorder
-function AudioRecorder() {
-    const [recording, setRecording] = useState(false);
-    const [audioUrl, setAudioUrl] = useState<string | null>(null);
-    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-    const chunksRef = useRef<Blob[]>([]);
+// ============================================================================
+// 2. Voice Recorder (media-rec) — Mic Track Cleanup + MIME Negotiation
+// ============================================================================
 
-    const toggle = async () => {
-        if (!recording) {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorderRef.current = new MediaRecorder(stream);
-                chunksRef.current = [];
-                mediaRecorderRef.current.ondataavailable = (e) => chunksRef.current.push(e.data);
-                mediaRecorderRef.current.onstop = () => {
-                    const blob = new Blob(chunksRef.current, { 'type': 'audio/ogg; codecs=opus' });
-                    setAudioUrl(URL.createObjectURL(blob));
-                };
-                mediaRecorderRef.current.start();
-                setRecording(true);
-            } catch { alert('Microphone access denied.'); }
+function VoiceRecorder() {
+    const [recording, setRecording] = useState(false);
+    const [elapsed, setElapsed] = useState(0);
+    const [audioUrl, setAudioUrl] = useState<string | null>(null);
+    const [audioExt, setAudioExt] = useState<'webm' | 'm4a' | 'ogg'>('webm');
+
+    const recorderRef = useRef<MediaRecorder | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+    const timerRef = useRef<number | null>(null);
+    const audioUrlRef = useRef<string | null>(null);
+
+    const stopStreamTracks = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => t.stop());
+            streamRef.current = null;
+        }
+    }, []);
+
+    const clearTimer = useCallback(() => {
+        if (timerRef.current !== null) {
+            window.clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            clearTimer();
+            if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+                try {
+                    recorderRef.current.stop();
+                } catch {
+                    // ignore
+                }
+            }
+            stopStreamTracks();
+            if (audioUrlRef.current) {
+                URL.revokeObjectURL(audioUrlRef.current);
+                audioUrlRef.current = null;
+            }
+        };
+    }, [clearTimer, stopStreamTracks]);
+
+    const startRecording = async () => {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+            toast.error('متصفحك لا يدعم تسجيل الصوت أو أن الصفحة ليست على اتصال آمن HTTPS');
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            streamRef.current = stream;
+
+            const negotiated = pickSupportedAudioMime();
+            setAudioExt(negotiated.extension);
+
+            const recorder = negotiated.mimeType
+                ? new MediaRecorder(stream, { mimeType: negotiated.mimeType })
+                : new MediaRecorder(stream);
+
+            recorderRef.current = recorder;
+            chunksRef.current = [];
+
+            recorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+            };
+
+            recorder.onstop = () => {
+                clearTimer();
+                stopStreamTracks();
+                const blobType = negotiated.mimeType || 'audio/webm';
+                const blob = new Blob(chunksRef.current, { type: blobType });
+                if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+                const nextUrl = URL.createObjectURL(blob);
+                audioUrlRef.current = nextUrl;
+                setAudioUrl(nextUrl);
+                setRecording(false);
+            };
+
+            recorder.start();
+            setElapsed(0);
+            setRecording(true);
+            clearTimer();
+            timerRef.current = window.setInterval(() => {
+                setElapsed((prev) => prev + 1);
+            }, 1000);
+        } catch {
+            stopStreamTracks();
+            toast.error('تعذر الوصول إلى الميكروفون — يرجى السماح بصلاحية الصوت في المتصفح');
+        }
+    };
+
+    const stopRecording = () => {
+        if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+            recorderRef.current.stop();
         } else {
-            mediaRecorderRef.current?.stop();
+            clearTimer();
+            stopStreamTracks();
             setRecording(false);
         }
     };
 
     return (
-        <ToolShell
-            description="تسجيل الصوت مباشرة من المتصفح."
-            results={audioUrl && (
-                <div className="h-full flex flex-col justify-center items-center p-8 bg-white/5 rounded-3xl border border-white/5">
-                    <div className="w-full bg-black/20 p-4 rounded-xl border border-white/5 mb-6">
-                        <audio controls src={audioUrl} className="w-full" />
-                    </div>
-                    <a href={audioUrl} download="recording.ogg" className={btnClassResult}>
-                        <span className="font-bold">تحميل التسجيل</span>
+        <div className="max-w-lg mx-auto bg-surface-base border border-border-subtle rounded-2xl p-6 sm:p-8 flex flex-col items-center gap-6 text-center">
+            <button
+                type="button"
+                onClick={recording ? stopRecording : startRecording}
+                aria-label={recording ? 'إيقاف التسجيل الصوتي' : 'بدء التسجيل الصوتي'}
+                className={`w-24 h-24 rounded-full flex items-center justify-center transition-all shadow-lg cursor-pointer ${
+                    recording
+                        ? 'bg-red-500 text-white animate-pulse'
+                        : 'bg-brand-primary text-white hover:bg-brand-primary/90'
+                }`}
+            >
+                {recording ? <Square className="w-9 h-9 fill-current" /> : <Mic className="w-10 h-10" />}
+            </button>
+
+            <div className="space-y-1">
+                <div className="text-2xl font-mono font-black text-text-primary" dir="ltr">
+                    {formatTimer(elapsed)}
+                </div>
+                <div className="text-sm font-bold text-text-muted">
+                    {recording ? 'جاري التسجيل... اضغط للإيقاف' : 'اضغط على زر الميكروفون لبدء التسجيل محلياً'}
+                </div>
+            </div>
+
+            {audioUrl && (
+                <div className="w-full space-y-4 pt-4 border-t border-border-subtle">
+                    <audio controls src={audioUrl} className="w-full" />
+                    <a
+                        href={audioUrl}
+                        download={`ri88-recording.${audioExt}`}
+                        className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-brand-primary text-white font-bold text-sm hover:bg-brand-primary/90 transition-colors"
+                    >
+                        <Download className="w-4 h-4" />
+                        تحميل الملف الصوتي (.{audioExt})
                     </a>
                 </div>
             )}
-        >
-            <div className="text-center py-12 flex flex-col items-center justify-center min-h-[300px]">
-                <button
-                    onClick={toggle}
-                    className={`w-32 h-32 rounded-full flex items-center justify-center border-4 transition-all duration-300 ${recording
-                        ? 'bg-red-500 border-red-900 shadow-[0_0_50px_rgba(239,68,68,0.5)] animate-pulse'
-                        : 'bg-white/5 border-white/10 hover:bg-brand-primary hover:border-brand-primary hover:shadow-[0_0_30px_rgba(139,92,246,0.4)]'
-                        }`}
-                >
-                    {recording ? <Square size={40} fill="white" className="text-white" /> : <Mic size={40} className="text-white" />}
-                </button>
-                <div className="mt-8">
-                    <p className={`text-lg font-bold ${recording ? 'text-red-400' : 'text-slate-400'}`}>
-                        {recording ? 'جاري التسجيل... (اضغط للإيقاف)' : 'اضغط الميكروفون لبدء التسجيل'}
-                    </p>
-                </div>
-            </div>
-        </ToolShell>
+        </div>
     );
 }
 
-// 13. Screen Recorder
+// ============================================================================
+// 3. Screen Recorder (media-screen-rec) — track.onended + MIME Negotiation
+// ============================================================================
+
 function ScreenRecorder() {
     const [recording, setRecording] = useState(false);
+    const [elapsed, setElapsed] = useState(0);
     const [videoUrl, setVideoUrl] = useState<string | null>(null);
-    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-    const chunksRef = useRef<Blob[]>([]);
+    const [videoExt, setVideoExt] = useState<'webm' | 'mp4'>('webm');
 
-    const startRecording = async () => {
+    const recorderRef = useRef<MediaRecorder | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+    const timerRef = useRef<number | null>(null);
+    const videoUrlRef = useRef<string | null>(null);
+
+    const stopStreamTracks = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => t.stop());
+            streamRef.current = null;
+        }
+    }, []);
+
+    const clearTimer = useCallback(() => {
+        if (timerRef.current !== null) {
+            window.clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            clearTimer();
+            if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+                try {
+                    recorderRef.current.stop();
+                } catch {
+                    // ignore
+                }
+            }
+            stopStreamTracks();
+            if (videoUrlRef.current) {
+                URL.revokeObjectURL(videoUrlRef.current);
+                videoUrlRef.current = null;
+            }
+        };
+    }, [clearTimer, stopStreamTracks]);
+
+    const stopRecording = useCallback(() => {
+        if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+            recorderRef.current.stop();
+        } else {
+            clearTimer();
+            stopStreamTracks();
+            setRecording(false);
+        }
+    }, [clearTimer, stopStreamTracks]);
+
+    const startScreenRec = async () => {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+            toast.error('متصفحك لا يدعم تسجيل الشاشة');
+            return;
+        }
+
         try {
             const stream = await navigator.mediaDevices.getDisplayMedia({
-                video: { frameRate: { ideal: 30 } },
-                audio: true
+                video: true,
+                audio: true,
             });
+            streamRef.current = stream;
 
-            mediaRecorderRef.current = new MediaRecorder(stream, { mimeType: 'video/webm' });
+            const negotiated = pickSupportedVideoMime();
+            setVideoExt(negotiated.extension);
+
+            const recorder = negotiated.mimeType
+                ? new MediaRecorder(stream, { mimeType: negotiated.mimeType })
+                : new MediaRecorder(stream);
+
+            recorderRef.current = recorder;
             chunksRef.current = [];
 
-            mediaRecorderRef.current.ondataavailable = (e) => {
-                if (e.data.size > 0) chunksRef.current.push(e.data);
+            const handleExternalStop = () => {
+                stopRecording();
+            };
+            stream.getVideoTracks()[0]?.addEventListener('ended', handleExternalStop, { once: true });
+
+            recorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
             };
 
-            mediaRecorderRef.current.onstop = () => {
-                const blob = new Blob(chunksRef.current, { type: 'video/webm' });
-                setVideoUrl(URL.createObjectURL(blob));
-                stream.getTracks().forEach(track => track.stop());
+            recorder.onstop = () => {
+                clearTimer();
+                stopStreamTracks();
+                const blobType = negotiated.mimeType || 'video/webm';
+                const blob = new Blob(chunksRef.current, { type: blobType });
+                if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+                const nextUrl = URL.createObjectURL(blob);
+                videoUrlRef.current = nextUrl;
+                setVideoUrl(nextUrl);
+                setRecording(false);
             };
 
-            mediaRecorderRef.current.start();
+            recorder.start();
+            setElapsed(0);
             setRecording(true);
-        } catch (err) {
-            console.error("Error starting screen record:", err);
-            alert("فشل في بدء تسجيل الشاشة. تأكد من إعطاء الصلاحيات.");
+            clearTimer();
+            timerRef.current = window.setInterval(() => {
+                setElapsed((prev) => prev + 1);
+            }, 1000);
+        } catch {
+            stopStreamTracks();
+            toast.error('تم إلغاء مشاركة الشاشة أو تعذر بدء التسجيل');
         }
     };
 
-    const stopRecording = () => {
-        mediaRecorderRef.current?.stop();
-        setRecording(false);
-    };
-
     return (
-        <ToolShell
-            description="تسجيل شاشة الكمبيوتر مباشرة من المتصفح بدون برامج."
-            results={videoUrl && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    <video src={videoUrl} controls className="w-full rounded-xl shadow-2xl border border-white/10 mb-6" />
-                    <a href={videoUrl} download="screen-recording.webm" className={btnClassResult}>
-                        <span className="font-bold">تحميل التسجيل</span>
+        <div className="max-w-2xl mx-auto bg-surface-base border border-border-subtle rounded-2xl p-6 sm:p-8 flex flex-col items-center gap-6 text-center">
+            <button
+                type="button"
+                onClick={recording ? stopRecording : startScreenRec}
+                aria-label={recording ? 'إيقاف تسجيل الشاشة' : 'بدء تسجيل الشاشة'}
+                className={`w-24 h-24 rounded-full flex items-center justify-center transition-all shadow-lg cursor-pointer ${
+                    recording
+                        ? 'bg-red-500 text-white animate-pulse'
+                        : 'bg-brand-primary text-white hover:bg-brand-primary/90'
+                }`}
+            >
+                {recording ? <Square className="w-9 h-9 fill-current" /> : <Monitor className="w-10 h-10" />}
+            </button>
+
+            <div className="space-y-1">
+                <div className="text-2xl font-mono font-black text-text-primary" dir="ltr">
+                    {formatTimer(elapsed)}
+                </div>
+                <div className="text-sm font-bold text-text-muted">
+                    {recording
+                        ? 'جاري تسجيل الشاشة... يمكنك الإيقاف من هنا أو من شريط المتصفح'
+                        : 'سجّل شاشتك بدون علامات مائية وبخصوصية كاملة داخل المتصفح'}
+                </div>
+            </div>
+
+            {videoUrl && (
+                <div className="w-full space-y-4 pt-4 border-t border-border-subtle">
+                    <video
+                        controls
+                        src={videoUrl}
+                        className="w-full rounded-xl border border-border-subtle max-h-[380px] bg-black"
+                    />
+                    <a
+                        href={videoUrl}
+                        download={`ri88-screen-recording.${videoExt}`}
+                        className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-brand-primary text-white font-bold text-sm hover:bg-brand-primary/90 transition-colors"
+                    >
+                        <Download className="w-4 h-4" />
+                        تحميل الفيديو (.{videoExt})
                     </a>
                 </div>
             )}
-        >
-            <div className="text-center py-12 flex flex-col items-center justify-center min-h-[300px]">
-                <button
-                    onClick={recording ? stopRecording : startRecording}
-                    className={`w-32 h-32 rounded-full flex items-center justify-center border-4 transition-all duration-300 ${recording
-                        ? 'bg-red-500 border-red-900 shadow-[0_0_50px_rgba(239,68,68,0.5)] animate-pulse'
-                        : 'bg-white/5 border-white/10 hover:bg-brand-primary hover:border-brand-primary hover:shadow-[0_0_30px_rgba(139,92,246,0.4)]'
-                        }`}
-                >
-                    {recording ? <StopCircle size={40} fill="white" className="text-white" /> : <VideoIcon size={40} className="text-white" />}
-                </button>
-                <div className="mt-8">
-                    <p className={`text-lg font-bold ${recording ? 'text-red-400' : 'text-slate-400'}`}>
-                        {recording ? 'جاري تسجيل الشاشة... (اضغط للإيقاف)' : 'اضغط لبدء تسجيل الشاشة'}
-                    </p>
-                    <p className="text-sm text-white/30 mt-2">يمكنك اختيار نافذة معينة أو الشاشة كاملة</p>
-                </div>
-            </div>
-        </ToolShell>
+        </div>
     );
 }
 
-// ... Additional tools (Remove BG, HEIC, etc.) kept mostly as-is due to specific browser logic dependency
-// ... Implementing one more key refactoring for SocialPostPrep
+// ============================================================================
+// 4. Image Metadata Stripper (img-meta)
+// ============================================================================
 
-// 10. Social Fit (Refactored Logic)
-function SocialPostPrep() {
-    const [file, setFile] = useState<File | null>(null);
-    const [ratio, setRatio] = useState('1:1');
-    const [bgMode, setBgMode] = useState<'blur' | 'white' | 'black'>('blur');
-    const [res, setRes] = useState<string | null>(null);
+function ImageMetaStripper() {
+    const [result, setResult] = useState<{
+        url: string;
+        name: string;
+        origSize: number;
+        newSize: number;
+        width: number;
+        height: number;
+    } | null>(null);
+    const urlRef = useRef<string | null>(null);
 
-    const process = async () => {
+    useEffect(() => {
+        return () => {
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        };
+    }, []);
+
+    const handleFiles = useCallback((files: File[]) => {
+        const file = files[0];
         if (!file) return;
-        const dataUrl = await readFile(file);
+        const srcUrl = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
-            let targetW = img.width, targetH = img.height;
-            const [rw, rh] = ratio.split(':').map(Number);
-            const r = rw / rh;
-            if (img.width / img.height > r) { targetW = img.width; targetH = img.width / r; }
-            else { targetH = img.height; targetW = img.height * r; }
-
+            URL.revokeObjectURL(srcUrl);
             const canvas = document.createElement('canvas');
-            canvas.width = targetW; canvas.height = targetH;
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
 
-            // Logic partially extracted concept, but canvas implementation here is cleaner to keep
-            if (bgMode === 'blur') {
-                const scale = Math.max(targetW / img.width, targetH / img.height);
-                ctx.filter = 'blur(20px)'; ctx.drawImage(img, (targetW - img.width * scale) / 2, (targetH - img.height * scale) / 2, img.width * scale, img.height * scale);
-                ctx.filter = 'none'; ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(0, 0, targetW, targetH);
-            } else {
-                ctx.fillStyle = bgMode; ctx.fillRect(0, 0, targetW, targetH);
+            const isJpeg = file.type === 'image/jpeg' || file.type === 'image/jpg';
+            const outMime = isJpeg ? 'image/jpeg' : file.type === 'image/webp' ? 'image/webp' : 'image/png';
+            if (isJpeg) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
             }
-            const scale = Math.min(targetW / img.width, targetH / img.height);
-            ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 20;
-            ctx.drawImage(img, (targetW - img.width * scale) / 2, (targetH - img.height * scale) / 2, img.width * scale, img.height * scale);
-            setRes(canvas.toDataURL('image/jpeg', 0.95));
-        };
-        img.src = dataUrl;
-    };
-
-    return (
-        <ToolShell
-            description="تجهيز الصور للنشر في وسائل التواصل الاجتماعي."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={res} alt="Social post result" className="max-w-full max-h-[400px] rounded-2xl shadow-xl border border-white/10" />
-                    <div className="mt-6 w-full">
-                        <a href={res} download="social_post.jpg" className={btnClassResult}>
-                            <span className="font-bold">تحميل الصورة</span>
-                        </a>
-                    </div>
-                </div>
-            )}
-        >
-            <div className="mb-6">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-8">
-                <ToolInputRow label="Ratio" id="social-ratio">
-                    <ToolSelect id="social-ratio" aria-label="Select Ratio" title="نسبة العرض (Aspect Ratio)" value={ratio} onChange={e => setRatio(e.target.value)} className="h-14 font-bold text-brand-secondary bg-white/5">
-                        <option value="1:1">Square (1:1)</option>
-                        <option value="4:5">Portrait (4:5)</option>
-                        <option value="9:16">Story (9:16)</option>
-                        <option value="16:9">Landscape</option>
-                    </ToolSelect>
-                </ToolInputRow>
-                <ToolInputRow label="Background" id="social-bg">
-                    <ToolSelect id="social-bg" aria-label="Select Background" title="الخلفية (Background)" value={bgMode} onChange={e => setBgMode(e.target.value as 'blur' | 'white' | 'black')} className="h-14 font-bold text-brand-secondary bg-white/5">
-                        <option value="blur">Blur</option>
-                        <option value="white">White</option>
-                        <option value="black">Black</option>
-                    </ToolSelect>
-                </ToolInputRow>
-            </div>
-
-            <ToolButton onClick={process} disabled={!file} className="w-full text-lg">Fit Image</ToolButton>
-        </ToolShell>
-    );
-}
-
-// ... Include other tools (RemoveBG, Heic, Meta, Frame, Crop) which are browser-heavy and left as components
-// They are functional and clean enough.
-
-// 6. Remove BG (Links)
-function RemoveBackground() {
-    return (
-        <ToolShell description="أدوات مقترحة لإزالة الخلفية." results={<div className="h-full flex flex-col justify-center"><div className="bg-white/5 rounded-2xl p-6 border border-white/5"><h3 className="text-white font-bold mb-4">أدوات إزالة الخلفية</h3><div className="grid gap-3"><a href="https://www.remove.bg" target="_blank" rel="noopener noreferrer" className={cn(toolButtonVariants.secondary, toolButtonSizes.md, "justify-between bg-[#3b3b42] hover:bg-[#484850] text-white")}><span>remove.bg</span><span className="opacity-50">↗</span></a><a href="https://pfpmaker.com" target="_blank" rel="noopener noreferrer" className={cn(toolButtonVariants.secondary, toolButtonSizes.md, "justify-between bg-gradient-to-r from-blue-600 to-cyan-500 text-white")}><span>PFPMaker</span><span className="opacity-50">↗</span></a><a href="https://www.adobe.com/express/feature/image/remove-background" target="_blank" rel="noopener noreferrer" className={cn(toolButtonVariants.secondary, toolButtonSizes.md, "justify-between bg-gradient-to-r from-purple-600 to-pink-600 text-white")}><span>Adobe Express</span><span className="opacity-50">↗</span></a></div></div></div>}><div className="flex flex-col items-center justify-center h-full text-center py-12 opacity-50"><p>قم باختيار أداة من القائمة الجانبية لفتحها في نافذة جديدة.</p><p className="text-sm mt-2">ملاحظة: هذه أدوات خارجية موثوقة.</p></div></ToolShell>
-    );
-}
-
-// 7. HEIC Converter
-interface WindowWithHeic extends Window {
-    heic2any?: (options: { blob: Blob; toType: string; quality: number }) => Promise<Blob>;
-}
-function HeicConverter() {
-    const [file, setFile] = useState<File | null>(null);
-    const [res, setRes] = useState<string | null>(null);
-    const [converting, setConverting] = useState(false);
-    const convert = async () => {
-        if (!file) return; setConverting(true);
-        try {
-            if (!(window as unknown as WindowWithHeic).heic2any) {
-                const script = document.createElement('script');
-                script.src = "https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js";
-                script.onload = () => runHeic();
-                document.body.appendChild(script);
-            } else runHeic();
-        } catch { alert('Error loading converter'); setConverting(false); }
-    };
-    const runHeic = () => {
-        const heic2any = (window as unknown as WindowWithHeic).heic2any;
-        if (!heic2any || !file) return;
-        heic2any({ blob: file, toType: "image/jpeg", quality: 0.8 }).then((blob: Blob) => {
-            setRes(URL.createObjectURL(blob)); setConverting(false);
-        }).catch((e: unknown) => { alert('Error: ' + (e instanceof Error ? e.message : 'Unknown error')); setConverting(false); });
-    }
-    return <ToolShell description="تحويل صور iPhone (HEIC) إلى JPG." results={res && <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5"><NextImage src={res} alt="Converted HEIC" width={800} height={800} unoptimized className="max-w-full max-h-[400px] rounded-2xl shadow-2xl border border-white/10 w-auto h-auto" /><div className="mt-6 w-full"><a href={res} download={`converted_${file?.name.split('.')[0]}.jpg`} className={btnClassResult}><span className="font-bold">تحميل الصورة (JPG)</span></a></div></div>}><div className="mb-8"><FileUploadZone onFileChange={setFile} accept={{ '.heic': [], '.heif': [] }} title="اسحب صورة HEIC هنا" /></div><ToolButton onClick={convert} disabled={!file || converting} className="w-full text-lg">{converting ? 'جاري التحويل...' : 'Convert to JPG'}</ToolButton></ToolShell>;
-}
-
-// 8. Remove Meta
-function RemoveMetadata() {
-    const [file, setFile] = useState<File | null>(null);
-    const [res, setRes] = useState<string | null>(null);
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
-            const ctx = canvas.getContext('2d'); ctx?.drawImage(img, 0, 0);
-            setRes(canvas.toDataURL('image/jpeg', 0.95));
-        };
-        img.src = dataUrl;
-    };
-    return <ToolShell description="حذف بيانات الميتا (الموقع، الجهاز) من الصورة." results={res && <div className="h-full flex flex-col justify-center items-center p-8 bg-green-500/5 rounded-3xl border border-green-500/20"><div className="bg-green-500/20 w-20 h-20 rounded-full flex items-center justify-center mb-6"><span className="text-3xl">🛡️</span></div><h3 className="text-xl font-bold text-green-400 mb-2">تم تنظيف الصورة</h3><p className="text-white/50 mb-8 text-center text-sm">تمت إزالة بيانات الموقع ونوع الكاميرا وتاريخ الالتقاط.</p><a href={res} download={`clean_${file?.name.split('.')[0]}.jpg`} className={cn(toolButtonVariants.primary, toolButtonSizes.md, "shadow-[0_0_20px_rgba(34,197,94,0.3)] bg-green-600 border-green-500 hover:bg-green-500 w-full justify-center text-lg no-underline")}><span className="font-bold text-white">تحميل الصورة الآمنة</span></a></div>}><div className="mb-8"><FileUploadZone onFileChange={setFile} accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }} /></div><ToolButton onClick={process} disabled={!file} className="w-full text-lg">Clean Image</ToolButton></ToolShell>;
-}
-
-// 9. Add Frame
-function AddFrame() {
-    const [file, setFile] = useState<File | null>(null);
-    const [padding, setPadding] = useState(20);
-    const [color, setColor] = useState('#ffffff');
-    const [shadow, setShadow] = useState(true);
-    const [res, setRes] = useState<string | null>(null);
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const p = padding; const canvas = document.createElement('canvas');
-            canvas.width = img.width + (p * 2); canvas.height = img.height + (p * 2);
-            const ctx = canvas.getContext('2d'); if (!ctx) return;
-            ctx.fillStyle = color; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            if (shadow) { ctx.shadowColor = "rgba(0,0,0,0.3)"; ctx.shadowBlur = 15; ctx.shadowOffsetY = 5; }
-            ctx.drawImage(img, p, p);
-            setRes(canvas.toDataURL('image/png'));
-        };
-        img.src = dataUrl;
-    };
-    return <ToolShell description="إضافة إطار وظل للصورة." results={res && <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5"><NextImage src={res} alt="Framed result" width={800} height={800} unoptimized className="max-w-full max-h-[400px] rounded shadow-sm border border-white/5 checkerboard w-auto h-auto" /><div className="mt-6 w-full"><a href={res} download="framed.png" className={btnClassResult}><span className="font-bold">تحميل</span></a></div></div>}><div className="mb-6"><FileUploadZone onFileChange={setFile} accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }} /></div><div className="grid grid-cols-2 gap-4 mb-4"><ToolInputRow label="Margin"><ToolInput type="number" value={padding} onChange={e => setPadding(parseInt(e.target.value))} className="text-lg font-bold h-14" aria-label="Margin width" /></ToolInputRow><ToolInputRow label="Color"><ToolInput type="color" value={color} onChange={e => setColor(e.target.value)} className="h-14 w-full p-1 cursor-pointer" aria-label="Frame color" /></ToolInputRow></div><div className="mb-8"><ToolCheckbox label="Add Shadow" checked={shadow} onChange={setShadow} /></div><ToolButton onClick={process} disabled={!file} className="w-full text-lg">Generate</ToolButton></ToolShell>;
-}
-
-// 11. Cropper
-function ImageCropper() {
-    const [file, setFile] = useState<File | null>(null);
-    const [res, setRes] = useState<string | null>(null);
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const dim = Math.min(img.width, img.height);
-            canvas.width = dim; canvas.height = dim;
-            const ctx = canvas.getContext('2d');
-            ctx?.drawImage(img, (img.width - dim) / 2, (img.height - dim) / 2, dim, dim, 0, 0, dim, dim);
-            setRes(canvas.toDataURL('image/jpeg'));
-        };
-        img.src = dataUrl;
-    };
-    return <ToolShell description="قص الصور (مربع تلقائي)." results={res && <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5"><NextImage src={res} alt="Cropped result" width={800} height={800} unoptimized className="max-w-full max-h-[400px] rounded-2xl shadow-xl border border-white/10 w-auto h-auto" /><div className="mt-6 w-full"><a href={res} download="cropped.jpg" className={btnClassResult}><span className="font-bold">تحميل الصورة</span></a></div></div>}><div className="mb-8"><FileUploadZone onFileChange={setFile} accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }} /></div><ToolButton onClick={process} disabled={!file} className="w-full text-lg">Crop Square</ToolButton></ToolShell>;
-}
-
-// 12. Meme Generator
-function MemeGenerator() {
-    const [file, setFile] = useState<File | null>(null);
-    const [topText, setTopText] = useState('');
-    const [bottomText, setBottomText] = useState('');
-    const [res, setRes] = useState<string | null>(null);
-
-    const process = async () => {
-        if (!file) return;
-        const dataUrl = await readFile(file);
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-
-            // Draw original image
             ctx.drawImage(img, 0, 0);
 
-            // Text Styles
-            const fontSize = Math.floor(img.width / 10);
-            ctx.font = `bold ${fontSize}px sans-serif`;
-            ctx.fillStyle = 'white';
-            ctx.strokeStyle = 'black';
-            ctx.lineWidth = Math.floor(fontSize / 15);
-            ctx.textAlign = 'center';
-
-            // Draw Top Text
-            if (topText) {
-                ctx.textBaseline = 'top';
-                ctx.fillText(topText.toUpperCase(), img.width / 2, 20);
-                ctx.strokeText(topText.toUpperCase(), img.width / 2, 20);
-            }
-
-            // Draw Bottom Text
-            if (bottomText) {
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(bottomText.toUpperCase(), img.width / 2, img.height - 20);
-                ctx.strokeText(bottomText.toUpperCase(), img.width / 2, img.height - 20);
-            }
-
-            setRes(canvas.toDataURL('image/jpeg', 0.95));
+            canvas.toBlob(
+                (blob) => {
+                    if (!blob) return;
+                    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+                    const nextUrl = URL.createObjectURL(blob);
+                    urlRef.current = nextUrl;
+                    const ext = outMime === 'image/jpeg' ? 'jpg' : outMime === 'image/webp' ? 'webp' : 'png';
+                    const base = file.name.replace(/\.[^.]+$/, '');
+                    setResult({
+                        url: nextUrl,
+                        name: `${base}_clean.${ext}`,
+                        origSize: file.size,
+                        newSize: blob.size,
+                        width: canvas.width,
+                        height: canvas.height,
+                    });
+                    toast.success('تم حذف بيانات EXIF والموقع الجغرافي بنجاح');
+                },
+                outMime,
+                outMime === 'image/png' ? undefined : 0.94
+            );
         };
-        img.src = dataUrl;
-    };
+        img.onerror = () => {
+            URL.revokeObjectURL(srcUrl);
+            toast.error('تعذر قراءة الصورة');
+        };
+        img.src = srcUrl;
+    }, []);
 
     return (
-        <ToolShell
-            description="إضافة نصوص مضحكة للصور (Meme Maker)."
-            results={res && (
-                <div className="h-full flex flex-col justify-center items-center p-6 bg-white/5 rounded-3xl border border-white/5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={res} alt="Meme result" className="max-w-full max-h-[400px] rounded-2xl shadow-xl border border-white/10" />
-                    <div className="mt-6 w-full">
-                        <a href={res} download="meme.jpg" className={btnClassResult}>
-                            <span className="font-bold">تحميل الميم</span>
-                        </a>
+        <div className="space-y-6">
+            <ImageDropzone
+                onFiles={handleFiles}
+                title="ارفع الصورة لتنظيف وحذف البيانات الوصفية (EXIF · GPS · بيانات الكاميرا)"
+            />
+
+            {result && (
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-600 flex items-center justify-center shrink-0">
+                            <ShieldCheck className="w-6 h-6" />
+                        </div>
+                        <div className="space-y-0.5">
+                            <div className="text-sm font-bold text-emerald-600">
+                                تم تنظيف وحذف البيانات الوصفية بنجاح!
+                            </div>
+                            <div className="text-xs text-text-muted" dir="ltr">
+                                {result.width}×{result.height} px · {formatFileSize(result.origSize)} → {formatFileSize(result.newSize)}
+                            </div>
+                        </div>
                     </div>
+                    <a
+                        href={result.url}
+                        download={result.name}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-primary text-white text-sm font-bold hover:bg-brand-primary/90 shrink-0"
+                    >
+                        <Download className="w-4 h-4" />
+                        تحميل الصورة النظيفة
+                    </a>
                 </div>
             )}
-        >
-            <div className="mb-6">
-                <FileUploadZone
-                    onFileChange={setFile}
-                    accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-            </div>
-
-            <div className="grid gap-4 mb-6">
-                <ToolInputRow label="النص العلوي">
-                    <ToolInput value={topText} onChange={e => setTopText(e.target.value)} placeholder="Top Text..." className="font-bold text-center" />
-                </ToolInputRow>
-                <ToolInputRow label="النص السفلي">
-                    <ToolInput value={bottomText} onChange={e => setBottomText(e.target.value)} placeholder="Bottom Text..." className="font-bold text-center" />
-                </ToolInputRow>
-            </div>
-
-            <ToolButton onClick={process} disabled={!file} className="w-full text-lg">صناعة الميم</ToolButton>
-        </ToolShell>
+        </div>
     );
 }
 
-// 14. Color Palette Extractor
-function ColorPaletteExtractor() {
-    const [file, setFile] = useState<File | null>(null);
-    const [palette, setPalette] = useState<string[]>([]);
+// ============================================================================
+// 5. Image Border & Frame (img-border)
+// ============================================================================
 
-    const extractColors = async () => {
+const BORDER_PRESETS = [
+    { label: 'أبيض نقي', bg: '#FFFFFF' },
+    { label: 'أسود فاخر', bg: '#0F172A' },
+    { label: 'تدرج Ri88', bg: 'linear-gradient(135deg, #0D9488, #2563EB)' },
+    { label: 'تدرج دافئ', bg: 'linear-gradient(135deg, #F59E0B, #EC4899)' },
+] as const;
+
+function ImageBorder() {
+    const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
+    const [padding, setPadding] = useState<number>(48);
+    const [radius, setRadius] = useState<number>(16);
+    const [bgColor, setBgColor] = useState<string>('#FFFFFF');
+    const [useGradient, setUseGradient] = useState<string | null>(null);
+    const [shadow, setShadow] = useState<boolean>(true);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const urlRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        };
+    }, []);
+
+    const handleFiles = useCallback((files: File[]) => {
+        const file = files[0];
         if (!file) return;
-        const dataUrl = await readFile(file);
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        const url = URL.createObjectURL(file);
+        urlRef.current = url;
         const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const size = 100;
-            canvas.width = size; canvas.height = size;
+        img.onload = () => setImgEl(img);
+        img.onerror = () => {
+            if (urlRef.current === url) {
+                URL.revokeObjectURL(url);
+                urlRef.current = null;
+            }
+            setImgEl(null);
+            toast.error('تعذر قراءة الصورة — يرجى التأكد من أن الملف صورة صالحة');
+        };
+        img.src = url;
+    }, []);
+
+    const drawFramed = useCallback(
+        (canvas: HTMLCanvasElement) => {
+            if (!imgEl) return;
+            const safePad = Math.min(300, Math.max(0, Math.round(Number.isFinite(padding) ? padding : 0)));
+            const safeRad = Math.min(64, Math.max(0, Math.round(Number.isFinite(radius) ? radius : 0)));
+            const iw = imgEl.naturalWidth || imgEl.width;
+            const ih = imgEl.naturalHeight || imgEl.height;
+
+            canvas.width = iw + safePad * 2;
+            canvas.height = ih + safePad * 2;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
-            ctx.drawImage(img, 0, 0, size, size);
-            const data = ctx.getImageData(0, 0, size, size).data;
-            const colorMap: Record<string, number> = {};
-            for (let i = 0; i < data.length; i += 4 * 10) {
-                const r = Math.round(data[i] / 32) * 32;
-                const g = Math.round(data[i + 1] / 32) * 32;
-                const b = Math.round(data[i + 2] / 32) * 32;
-                const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-                colorMap[hex] = (colorMap[hex] || 0) + 1;
+
+            if (useGradient) {
+                const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                if (useGradient.includes('#0D9488')) {
+                    grad.addColorStop(0, '#0D9488');
+                    grad.addColorStop(1, '#2563EB');
+                } else {
+                    grad.addColorStop(0, '#F59E0B');
+                    grad.addColorStop(1, '#EC4899');
+                }
+                ctx.fillStyle = grad;
+            } else {
+                ctx.fillStyle = bgColor;
             }
-            const sorted = Object.entries(colorMap).sort((a, b) => b[1] - a[1]).slice(0, 8).map(e => e[0]);
-            setPalette(sorted);
-        };
-        img.src = dataUrl;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            if (shadow) {
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                ctx.shadowBlur = Math.max(16, Math.round(safePad * 0.7));
+                ctx.shadowOffsetY = Math.round(safePad * 0.25);
+            }
+
+            if (safeRad > 0) {
+                ctx.beginPath();
+                const x = safePad;
+                const y = safePad;
+                const r = Math.min(safeRad, iw / 2, ih / 2);
+                ctx.moveTo(x + r, y);
+                ctx.lineTo(x + iw - r, y);
+                ctx.quadraticCurveTo(x + iw, y, x + iw, y + r);
+                ctx.lineTo(x + iw, y + ih - r);
+                ctx.quadraticCurveTo(x + iw, y + ih, x + iw - r, y + ih);
+                ctx.lineTo(x + r, y + ih);
+                ctx.quadraticCurveTo(x, y + ih, x, y + ih - r);
+                ctx.lineTo(x, y + r);
+                ctx.quadraticCurveTo(x, y, x + r, y);
+                ctx.closePath();
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+                ctx.shadowColor = 'transparent';
+                ctx.clip();
+            }
+
+            ctx.drawImage(imgEl, safePad, safePad, iw, ih);
+            ctx.restore();
+        },
+        [bgColor, imgEl, padding, radius, shadow, useGradient]
+    );
+
+    useEffect(() => {
+        if (canvasRef.current && imgEl) {
+            drawFramed(canvasRef.current);
+        }
+    }, [drawFramed, imgEl]);
+
+    const downloadFramed = (fmt: 'image/png' | 'image/webp') => {
+        if (!canvasRef.current) return;
+        const ext = fmt === 'image/webp' ? 'webp' : 'png';
+        canvasRef.current.toBlob(
+            (blob) => {
+                if (!blob) return;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `ri88-framed.${ext}`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            },
+            fmt,
+            0.94
+        );
     };
 
     return (
-        <ToolShell description="استخراج لوحة الألوان السائدة من أي صورة.">
-            <div className="mb-6">
-                <FileUploadZone onFileChange={setFile} accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }} />
-            </div>
-            <ToolButton onClick={extractColors} disabled={!file} className="w-full text-lg mb-6">استخراج الألوان</ToolButton>
-            {palette.length > 0 && (
-                <div>
-                    <div className="flex h-16 rounded-2xl overflow-hidden mb-4 border border-white/10">
-                        {palette.map((c, i) => <div key={i} style={{ flex: 1, background: c }} />)}
+        <div className="space-y-6">
+            {!imgEl ? (
+                <ImageDropzone onFiles={handleFiles} title="ارفع صورة لإضافة إطار وظل ناعم وزوايا دائرية" />
+            ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-7 bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-col items-center gap-3">
+                        <canvas
+                            ref={canvasRef}
+                            className="max-h-[420px] max-w-full rounded-xl border border-border-subtle shadow-sm"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setImgEl(null)}
+                            className="text-xs font-bold text-brand-primary hover:underline cursor-pointer"
+                        >
+                            اختيار صورة أخرى
+                        </button>
                     </div>
-                    <div className="grid grid-cols-4 gap-3">
-                        {palette.map((c, i) => (
-                            <button key={i} onClick={() => { navigator.clipboard.writeText(c); }}
-                                className="group flex flex-col items-center gap-1 p-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all">
-                                <div className="w-full aspect-square rounded-lg border border-white/10" style={{ background: c }} />
-                                <span className="text-[10px] font-mono text-slate-400">{c}</span>
-                            </button>
-                        ))}
+
+                    <div className="lg:col-span-5 bg-surface-base border border-border-subtle rounded-2xl p-5 space-y-4">
+                        <div className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-bold">
+                                <span className="text-text-muted">الهامش (px)</span>
+                                <span className="font-mono text-brand-primary" dir="ltr">{padding}px</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={0}
+                                max={200}
+                                value={padding}
+                                onChange={(e) => setPadding(Number(e.target.value))}
+                                className="w-full accent-brand-primary cursor-pointer"
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-bold">
+                                <span className="text-text-muted">تدوير الزوايا (px)</span>
+                                <span className="font-mono text-brand-primary" dir="ltr">{radius}px</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={0}
+                                max={64}
+                                value={radius}
+                                onChange={(e) => setRadius(Number(e.target.value))}
+                                className="w-full accent-brand-primary cursor-pointer"
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <span className="text-xs font-bold text-text-muted block">لون الإطار / الخلفية</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {BORDER_PRESETS.map((p) => (
+                                    <button
+                                        key={p.label}
+                                        type="button"
+                                        onClick={() => {
+                                            if (p.bg.startsWith('linear')) {
+                                                setUseGradient(p.bg);
+                                            } else {
+                                                setUseGradient(null);
+                                                setBgColor(p.bg);
+                                            }
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-surface-raised border border-border-subtle text-text-primary hover:border-brand-primary/50 cursor-pointer"
+                                    >
+                                        {p.label}
+                                    </button>
+                                ))}
+                                <input
+                                    type="color"
+                                    value={bgColor}
+                                    onChange={(e) => {
+                                        setUseGradient(null);
+                                        setBgColor(e.target.value);
+                                    }}
+                                    aria-label="لون إطار مخصص"
+                                    className="w-9 h-8 rounded-lg border border-border-subtle cursor-pointer"
+                                />
+                            </div>
+                        </div>
+
+                        <ToolCheckbox label="إضافة ظل ناعم" checked={shadow} onChange={setShadow} />
+
+                        <div className="grid grid-cols-2 gap-2 pt-2">
+                            <ToolButton onClick={() => downloadFramed('image/png')} variant="primary">
+                                <Download className="w-4 h-4" />
+                                تحميل PNG
+                            </ToolButton>
+                            <ToolButton onClick={() => downloadFramed('image/webp')} variant="secondary">
+                                <Download className="w-4 h-4" />
+                                تحميل WebP
+                            </ToolButton>
+                        </div>
                     </div>
-                    <p className="text-center text-xs text-slate-500 mt-3">اضغط على أي لون لنسخه</p>
                 </div>
             )}
-        </ToolShell>
+        </div>
     );
 }
 
-export default function MediaTools({ toolId }: ToolProps) {
+// ============================================================================
+// 6. Arabic-Friendly Meme Generator (img-meme)
+// ============================================================================
+
+function wrapCanvasLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const lines: string[] = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+        const test = `${current} ${words[i]}`;
+        if (ctx.measureText(test).width <= maxWidth) {
+            current = test;
+        } else {
+            lines.push(current);
+            current = words[i];
+        }
+    }
+    lines.push(current);
+    return lines;
+}
+
+function MemeGenerator() {
+    const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
+    const [topText, setTopText] = useState('لما يشتغل الكود من أول مرة');
+    const [bottomText, setBottomText] = useState('بدون أي خطأ في الإنتاج');
+    const [fontScale, setFontScale] = useState<number>(8);
+    const [textColor, setTextColor] = useState<string>('#FFFFFF');
+    const [uppercaseEn, setUppercaseEn] = useState<boolean>(false);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const urlRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        };
+    }, []);
+
+    const handleFiles = useCallback((files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        const url = URL.createObjectURL(file);
+        urlRef.current = url;
+        const img = new Image();
+        img.onload = () => setImgEl(img);
+        img.onerror = () => {
+            if (urlRef.current === url) {
+                URL.revokeObjectURL(url);
+                urlRef.current = null;
+            }
+            setImgEl(null);
+            toast.error('تعذر قراءة الصورة — يرجى التأكد من أن الملف صورة صالحة');
+        };
+        img.src = url;
+    }, []);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas || !imgEl) return;
+        const w = imgEl.naturalWidth || imgEl.width;
+        const h = imgEl.naturalHeight || imgEl.height;
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.drawImage(imgEl, 0, 0, w, h);
+
+        const fontSize = Math.max(20, Math.round((w * fontScale) / 100));
+        ctx.font = `900 ${fontSize}px "IBM Plex Sans Arabic", "Cairo", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.16));
+        ctx.strokeStyle = '#000000';
+        ctx.fillStyle = textColor;
+
+        const maxWidth = w * 0.92;
+        const lineHeight = fontSize * 1.25;
+
+        const topStr = uppercaseEn ? topText.toUpperCase() : topText;
+        const bottomStr = uppercaseEn ? bottomText.toUpperCase() : bottomText;
+
+        if (topStr.trim()) {
+            const topLines = wrapCanvasLines(ctx, topStr, maxWidth);
+            ctx.textBaseline = 'top';
+            topLines.forEach((line, idx) => {
+                const y = Math.round(h * 0.04 + idx * lineHeight);
+                ctx.strokeText(line, w / 2, y);
+                ctx.fillText(line, w / 2, y);
+            });
+        }
+
+        if (bottomStr.trim()) {
+            const bottomLines = wrapCanvasLines(ctx, bottomStr, maxWidth);
+            ctx.textBaseline = 'bottom';
+            bottomLines.forEach((line, idx) => {
+                const fromBottom = (bottomLines.length - 1 - idx) * lineHeight;
+                const y = Math.round(h * 0.96 - fromBottom);
+                ctx.strokeText(line, w / 2, y);
+                ctx.fillText(line, w / 2, y);
+            });
+        }
+    }, [bottomText, fontScale, imgEl, textColor, topText, uppercaseEn]);
+
+    const downloadMeme = (fmt: 'image/png' | 'image/jpeg' | 'image/webp') => {
+        if (!canvasRef.current) return;
+        const ext = fmt === 'image/jpeg' ? 'jpg' : fmt === 'image/webp' ? 'webp' : 'png';
+        canvasRef.current.toBlob(
+            (blob) => {
+                if (!blob) return;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `ri88-meme.${ext}`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            },
+            fmt,
+            0.92
+        );
+    };
+
+    return (
+        <div className="space-y-6">
+            {!imgEl ? (
+                <ImageDropzone onFiles={handleFiles} title="ارفع صورة لكتابة الميمز بالعربية والإنجليزية" />
+            ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-7 bg-surface-base border border-border-subtle rounded-2xl p-4 flex flex-col items-center gap-3">
+                        <canvas
+                            ref={canvasRef}
+                            className="max-h-[440px] max-w-full rounded-xl border border-border-subtle"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setImgEl(null)}
+                            className="text-xs font-bold text-brand-primary hover:underline cursor-pointer"
+                        >
+                            اختيار صورة أخرى
+                        </button>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-surface-base border border-border-subtle rounded-2xl p-5 space-y-4">
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-text-muted block">النص العلوي</label>
+                            <ToolInput value={topText} onChange={(e) => setTopText(e.target.value)} placeholder="النص العلوي..." />
+                        </div>
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-text-muted block">النص السفلي</label>
+                            <ToolInput value={bottomText} onChange={(e) => setBottomText(e.target.value)} placeholder="النص السفلي..." />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-bold">
+                                <span className="text-text-muted">حجم الخط</span>
+                                <span className="font-mono text-brand-primary" dir="ltr">{fontScale}%</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={4}
+                                max={14}
+                                value={fontScale}
+                                onChange={(e) => setFontScale(Number(e.target.value))}
+                                className="w-full accent-brand-primary cursor-pointer"
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-xs font-bold text-text-muted">لون النص</span>
+                            <input
+                                type="color"
+                                value={textColor}
+                                onChange={(e) => setTextColor(e.target.value)}
+                                className="w-10 h-9 rounded-lg border border-border-subtle cursor-pointer"
+                            />
+                        </div>
+
+                        <ToolCheckbox
+                            label="تحويل الحروف الإنجليزية لكبيرة (UPPERCASE)"
+                            checked={uppercaseEn}
+                            onChange={setUppercaseEn}
+                        />
+
+                        <div className="grid grid-cols-3 gap-2 pt-2">
+                            <ToolButton size="sm" variant="primary" onClick={() => downloadMeme('image/png')}>
+                                <Download className="w-3.5 h-3.5" /> PNG
+                            </ToolButton>
+                            <ToolButton size="sm" variant="secondary" onClick={() => downloadMeme('image/jpeg')}>
+                                <Download className="w-3.5 h-3.5" /> JPG
+                            </ToolButton>
+                            <ToolButton size="sm" variant="outline" onClick={() => downloadMeme('image/webp')}>
+                                <Download className="w-3.5 h-3.5" /> WebP
+                            </ToolButton>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ============================================================================
+// Main MediaTools Switch Barrel (Exact 11 Surviving Slugs)
+// ============================================================================
+
+export default function MediaTools({ toolId }: { toolId: string }) {
     switch (toolId) {
-        case 'img-compress': return <ImageCompressor />;
-        case 'img-resize': return <ImageResizer />;
-        case 'img-webp': return <WebPConverter />;
-        case 'img-filter': return <PhotoFilters />;
-        case 'media-rec': return <AudioRecorder />;
-        case 'img-bg': return <RemoveBackground />;
-        case 'img-heic': return <HeicConverter />;
-        case 'img-meta': return <RemoveMetadata />;
-        case 'img-border': return <AddFrame />;
-        case 'img-social': return <SocialPostPrep />;
-        case 'img-crop': return <ImageCropper />;
-        case 'img-meme': return <MemeGenerator />;
-        case 'media-screen-rec': return <ScreenRecorder />;
-        case 'image-palette':
-        case 'design-palette': return <ColorPaletteExtractor />;
-        default: return null;
+        case 'img-compress':
+            return <BatchImageStudio mode="compress" />;
+        case 'img-webp':
+            return <BatchImageStudio mode="webp" />;
+        case 'img-resize':
+            return <BatchImageStudio mode="resize" />;
+        case 'img-social':
+            return <SocialImageCropper defaultMode="social" />;
+        case 'img-crop':
+            return <SocialImageCropper defaultMode="crop" />;
+        case 'img-filter':
+            return <ImageFilters />;
+        case 'media-rec':
+            return <VoiceRecorder />;
+        case 'media-screen-rec':
+            return <ScreenRecorder />;
+        case 'img-meta':
+            return <ImageMetaStripper />;
+        case 'img-border':
+            return <ImageBorder />;
+        case 'img-meme':
+            return <MemeGenerator />;
+        default:
+            return null;
     }
 }

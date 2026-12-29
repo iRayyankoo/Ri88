@@ -1,1069 +1,1692 @@
+export interface ToolFaq {
+    q: string;
+    a: string;
+}
+
+export type ToolCategoryId =
+    | 'saudi'
+    | 'finance'
+    | 'pdf'
+    | 'image'
+    | 'design'
+    | 'text'
+    | 'content'
+    | 'developer'
+    | 'productivity'
+    | 'time'
+    | 'business'
+    | 'health'
+    | 'education'
+    | 'media'
+    | 'gaming';
+
+export type ToolSuiteId = 'saudi' | 'pdf' | 'images' | 'text-seo' | 'developer';
+
 export interface Tool {
     id: string;
-    cat: string;
+    cat: ToolCategoryId;
     icon: string;
     status: 'existing' | 'added' | 'new' | string;
+    suite?: ToolSuiteId;
+    featured?: boolean;
     title: string;
     titleAr: string;
     desc: string;
     descAr: string;
+    keywords?: string[];
+    guideAr?: string[];
+    faqs?: ToolFaq[];
     hidden?: boolean;
 }
 
+export const TOOL_CATEGORY_IDS: readonly ToolCategoryId[] = [
+    'saudi',
+    'finance',
+    'pdf',
+    'image',
+    'design',
+    'text',
+    'content',
+    'developer',
+    'productivity',
+    'time',
+    'business',
+    'health',
+    'education',
+    'media',
+    'gaming',
+] as const;
+
+const TOOL_CATEGORY_SET = new Set<string>(TOOL_CATEGORY_IDS);
+
+export function isToolCategoryId(value: string): value is ToolCategoryId {
+    return TOOL_CATEGORY_SET.has(value);
+}
+
 export const tools: Tool[] = [
-    // Finance
+    // =========================================================================
+    // Saudi & ZATCA (8 tools)
+    // =========================================================================
     {
-        id: 'loan-calc', cat: 'finance', icon: 'calculator', status: 'existing',
-        title: 'Loan Calculator', titleAr: 'حاسبة القروض',
-        desc: 'Calculate monthly payments & interest amortization.', descAr: 'احسب الدفعات الشهرية وجدول استهلاك الفائدة.'
+        id: 'saudi-zatca-qr',
+        cat: 'saudi',
+        icon: 'qr-code',
+        status: 'new',
+        suite: 'saudi',
+        featured: true,
+        title: 'ZATCA E-Invoice QR (TLV)',
+        titleAr: 'مولد باركود الفاتورة الإلكترونية (ZATCA)',
+        desc: 'Generate and verify ZATCA Phase 1 TLV Base64 QR codes locally.',
+        descAr: 'إنشاء وفحص رمز الاستجابة السريعة (QR) للفاتورة الإلكترونية السعودية بصيغة TLV Base64 محلياً.',
+        keywords: ['zatca', 'زاتكا', 'هيئة الزكاة', 'فاتورة الكترونية', 'tlv', 'qr', 'باركود', 'ضريبة'],
     },
     {
-        id: 'vat-calc', cat: 'finance', icon: 'percent', status: 'existing',
-        title: 'VAT Calculator', titleAr: 'حاسبة الضريبة',
-        desc: 'Add or remove 15% VAT instantly.', descAr: 'أضف أو أزل ضريبة القيمة المضافة 15% فوراً.'
+        id: 'saudi-eos',
+        cat: 'saudi',
+        icon: 'coins',
+        status: 'added',
+        suite: 'saudi',
+        featured: true,
+        title: 'End of Service',
+        titleAr: 'مكافأة نهاية الخدمة',
+        desc: 'Calculate KSA End of Service reward under Saudi Labor Law.',
+        descAr: 'حساب مكافأة نهاية الخدمة بدقة حسب نظام العمل السعودي.',
+        keywords: ['نهاية الخدمة', 'نظام العمل السعودي', 'استقالة', 'مكافأة', 'eos'],
     },
     {
-        id: 'net-salary', cat: 'finance', icon: 'wallet', status: 'existing',
-        title: 'Net Salary', titleAr: 'حاسبة الراتب',
-        desc: 'Estimate KSA net salary after GOSI.', descAr: 'تقدير صافي الراتب بعد خصم التأمينات الاجتماعية.'
+        id: 'prod-inv',
+        cat: 'saudi',
+        icon: 'receipt',
+        status: 'added',
+        suite: 'saudi',
+        featured: true,
+        title: 'Arabic Tax Invoice & Quotation',
+        titleAr: 'صانع الفواتير الضريبية وعروض الأسعار',
+        desc: 'Create Arabic RTL tax invoices with 15% VAT and ZATCA TLV QR code.',
+        descAr: 'إنشاء فواتير ضريبية وعروض أسعار عربية مع ضريبة 15% وباركود زاتكا جاهزة للطباعة.',
+        keywords: ['فاتورة', 'ضريبة', 'عرض سعر', 'زاتكا', 'invoice', 'vat'],
     },
     {
-        id: 'currency', cat: 'finance', icon: 'arrow-right-left', status: 'existing',
-        title: 'Currency Converter', titleAr: 'محول العملات',
-        desc: 'Live exchange rates for SAR/USD/EUR.', descAr: 'أسعار صرف مباشرة للريال والدولار واليورو.'
+        id: 'prod-iban',
+        cat: 'saudi',
+        icon: 'credit-card',
+        status: 'added',
+        suite: 'saudi',
+        title: 'Saudi IBAN Validator',
+        titleAr: 'فاحص الآيبان السعودي',
+        desc: 'Validate Saudi IBAN ISO 7064 checksum and identify SAMA bank.',
+        descAr: 'التحقق الدقيق من رقم الآيبان السعودي (ISO 7064 Mod-97) والتعرف على البنك تلقائياً.',
+        keywords: ['آيبان', 'ايبان', 'بنك', 'الراجحي', 'الأهلي', 'iban', 'sama'],
     },
     {
-        id: 'savings', cat: 'finance', icon: 'landmark', status: 'added',
-        title: 'Savings Goal', titleAr: 'هدف الادخار',
-        desc: 'Plan how long to reach your savings goal.', descAr: 'خطط للمدة اللازمة للوصول لهدفك الادخاري.'
+        id: 'saudi-tafqeet',
+        cat: 'saudi',
+        icon: 'banknote',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Number to Arabic Text (Tafqeet)',
+        titleAr: 'تفقيط الأرقام',
+        desc: 'Convert numbers to Arabic financial text for invoices and checks.',
+        descAr: 'تحويل الأرقام إلى نص عربي مكتوب للفواتير والشيكات والعقود.',
+        keywords: ['تفقيط', 'تحويل الارقام الى كلمات', 'ريال', 'شيكات', 'tafqeet'],
     },
     {
-        id: 'zakat', cat: 'finance', icon: 'hand-coins', status: 'added',
-        title: 'Zakat Calculator', titleAr: 'حاسبة الزكاة',
-        desc: 'Calculate Zakat (2.5%) on your assets.', descAr: 'حساب الزكاة (2.5%) على إجمالي الأصول.'
+        id: 'saudi-vacation',
+        cat: 'saudi',
+        icon: 'sun',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Vacation Salary & Return Date',
+        titleAr: 'حاسبة راتب الإجازة',
+        desc: 'Calculate advance vacation pay and exact return date.',
+        descAr: 'حساب راتب الإجازة المقدم وتاريخ المباشرة والعودة للعمل.',
+        keywords: ['راتب الاجازة', 'اجازة سنوية', 'نظام العمل', 'vacation'],
     },
     {
-        id: 'finance-budget', cat: 'finance', icon: 'pie-chart', status: 'new',
-        title: 'Budget Planner', titleAr: 'مخطط الميزانية',
-        desc: 'Plan budget using 50/30/20 rule.', descAr: 'تخطيط الميزانية بقاعدة 50/30/20.'
+        id: 'saudi-events',
+        cat: 'saudi',
+        icon: 'calendar-heart',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Saudi National Events',
+        titleAr: 'المناسبات السعودية',
+        desc: 'Track Founding Day, National Day, and Saudi national occasions.',
+        descAr: 'العد التنازلي والتقويم لأهم المناسبات الوطنية في السعودية.',
+        keywords: ['يوم التأسيس', 'اليوم الوطني', 'مناسبات السعودية', 'تقويم'],
     },
     {
-        id: 'finance-compound', cat: 'finance', icon: 'trending-up', status: 'new',
-        title: 'Compound Interest', titleAr: 'العائد التراكمي',
-        desc: 'Calculate compound interest on savings.', descAr: 'حساب العائد التراكمي للمدخرات.'
-    },
-    {
-        id: 'fin-crypto', cat: 'finance', icon: 'bitcoin', status: 'new',
-        title: 'Crypto Converter', titleAr: 'محول العملات الرقمية',
-        desc: 'Convert BTC/ETH to SAR/USD.', descAr: 'تحويل العملات الرقمية إلى ريال/دولار.'
-    },
-    {
-        id: 'finance-freelance', cat: 'finance', icon: 'briefcase', status: 'new',
-        title: 'Freelance Rate Calc', titleAr: 'تسعيرة العمل الحر',
-        desc: 'Calculate your hourly freelance rate.', descAr: 'احسب تسعيرتك بالساعة أو اليوم كعمل حر.'
-    },
-    {
-        id: 'finance-subs', cat: 'finance', icon: 'credit-card', status: 'new',
-        title: 'Subscriptions Tracker', titleAr: 'تتبع الاشتراكات',
-        desc: 'Track recurring subscription costs.', descAr: 'تتبع اشتراكاتك المتكررة وتكلفتها.'
-    },
-    {
-        id: 'finance-roi', cat: 'finance', icon: 'trending-up', status: 'new',
-        title: 'ROI Calculator', titleAr: 'العائد على الاستثمار',
-        desc: 'Calculate Return on Investment.', descAr: 'حساب نسبة العائد على الاستثمار.'
-    },
-
-    // Time
-    {
-        id: 'hijri', cat: 'time', icon: 'moon', status: 'existing',
-        title: 'Hijri Converter', titleAr: 'محول التاريخ الهجري',
-        desc: 'Convert between Gregorian and Hijri dates.', descAr: 'التحويل بين التاريخ الميلادي والهجري.'
-    },
-    {
-        id: 'diff', cat: 'time', icon: 'calendar-clock', status: 'existing',
-        title: 'Date Difference', titleAr: 'حاسبة الفرق بين تاريخين',
-        desc: 'Calculate exact duration between two dates.', descAr: 'حساب المدة الدقيقة بين أي تاريخين.'
-    },
-    {
-        id: 'timer', cat: 'time', icon: 'timer', status: 'existing',
-        title: 'Stopwatch / Timer', titleAr: 'ساعة إيقاف / مؤقت',
-        desc: 'Simple countdown and stopwatch.', descAr: 'مؤقت تنازلي وساعة إيقاف بسيطة.'
-    },
-    {
-        id: 'timezone', cat: 'time', icon: 'globe', status: 'added',
-        title: 'Time Zone', titleAr: 'محول التوقيت',
-        desc: 'Check time across major global cities.', descAr: 'معرفة الوقت في أهم مدن العالم.'
-    },
-    {
-        id: 'time-age', cat: 'time', icon: 'user', status: 'new',
-        title: 'Age Calculator', titleAr: 'حاسبة العمر',
-        desc: 'Calculate exact age in years, months, days.', descAr: 'حساب العمر الدقيق بالسنوات والأشهر والأيام.'
-    },
-
-    // Text
-    {
-        id: 'adobe-fix', cat: 'text', icon: 'align-right', status: 'existing',
-        title: 'Arabic for Adobe', titleAr: 'مصحح النص العربي',
-        desc: 'Fix RTL text issues for Photoshop/Premiere.', descAr: 'إصلاح مشاكل النص العربي في برامج أدوبي.'
-    },
-    {
-        id: 'cleaner', cat: 'text', icon: 'eraser', status: 'existing',
-        title: 'Text Cleaner', titleAr: 'تنظيف النصوص',
-        desc: 'Remove extra spaces, emojis, and styling.', descAr: 'إزالة المسافات الزائدة والرموز التعبيرية والتنسيق.'
-    },
-    {
-        id: 'case', cat: 'text', icon: 'case-sensitive', status: 'added',
-        title: 'Case Converter', titleAr: 'محول حالة الأحرف',
-        desc: 'UPPERCASE, lowercase, Title Case.', descAr: 'تحويل الحروف الكبيرة، الصغيرة، والعناوين.'
-    },
-    {
-        id: 'hashtag', cat: 'text', icon: 'hash', status: 'added',
-        title: 'Hashtag Generator', titleAr: 'مولد الهاشتاق',
-        desc: 'Generate popular hashtags for content.', descAr: 'توليد هاشتاقات شائعة للمحتوى.'
-    },
-    {
-        id: 'utm', cat: 'text', icon: 'link-2', status: 'added',
-        title: 'UTM Builder', titleAr: 'باني روابط UTM',
-        desc: 'Track marketing campaigns with UTM tags.', descAr: 'تتبع حملاتك التسويقية باستخدام روابط UTM.'
+        id: 'saudi-rett',
+        cat: 'saudi',
+        icon: 'landmark',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Real Estate Tax (RETT)',
+        titleAr: 'حاسبة التصرفات العقارية وإعفاء المسكن',
+        desc: 'Calculate 5% RETT tax with first-home buyer exemption.',
+        descAr: 'حساب ضريبة التصرفات العقارية 5% مع إعفاء المسكن الأول للمواطن وعمولة السعي.',
+        keywords: ['التصرفات العقارية', 'المسكن الأول', 'ضريبة العقار', 'سعي', 'rett'],
     },
 
-    // Productivity
+    // =========================================================================
+    // Finance (21 tools)
+    // =========================================================================
     {
-        id: 'qr', cat: 'productivity', icon: 'qr-code', status: 'existing',
-        title: 'QR Generator', titleAr: 'صانع الباركود',
-        desc: 'Create custom QR codes for URLs or text.', descAr: 'إنشاء رموز استجابة سريعة للروابط والنصوص.'
+        id: 'vat-calc',
+        cat: 'finance',
+        icon: 'percent',
+        status: 'existing',
+        suite: 'saudi',
+        featured: true,
+        title: 'VAT Calculator (15%)',
+        titleAr: 'حاسبة ضريبة القيمة المضافة 15%',
+        desc: 'Add or extract 15% Saudi VAT instantly.',
+        descAr: 'إضافة أو استخراج ضريبة القيمة المضافة 15% من أي مبلغ فوراً.',
+        keywords: ['ضريبة', 'القيمة المضافة', '15%', 'vat', 'حاسبة الضريبة'],
     },
     {
-        id: 'unit', cat: 'productivity', icon: 'ruler', status: 'existing',
-        title: 'Unit Converter', titleAr: 'محول الوحدات',
-        desc: 'Length, Weight, and Temperature tools.', descAr: 'أدوات تحويل الطول والوزن ودرجة الحرارة.'
+        id: 'zakat',
+        cat: 'finance',
+        icon: 'hand-coins',
+        status: 'added',
+        suite: 'saudi',
+        featured: true,
+        title: 'Zakat Calculator',
+        titleAr: 'حاسبة الزكاة الشاملة',
+        desc: 'Calculate Zakat (2.5%) on cash, gold, and financial assets.',
+        descAr: 'حساب زكاة المال والأصول (2.5%) وفق النصاب الشرعي بدقة.',
+        keywords: ['زكاة', 'نصاب الزكاة', 'زكاة المال', 'zakat'],
     },
     {
-        id: 'password', cat: 'productivity', icon: 'lock', status: 'added',
-        title: 'Password Generator', titleAr: 'مولد كلمات المرور',
-        desc: 'Create strong, secure passwords.', descAr: 'إنشاء كلمات مرور قوية وآمنة.'
+        id: 'fin-gold-zakat',
+        cat: 'finance',
+        icon: 'gem',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Gold Zakat Calculator',
+        titleAr: 'حاسبة زكاة الذهب',
+        desc: 'Calculate Zakat on gold by grams and current market price.',
+        descAr: 'احسب زكاة الذهب بالجرام والريال السعودي بناءً على نصاب 85 جرام.',
+        keywords: ['زكاة الذهب', 'نصاب الذهب', 'عيار 21', 'عيار 24', 'gold zakat'],
     },
     {
-        id: 'speed', cat: 'productivity', icon: 'gauge', status: 'added',
-        title: 'Speed Test', titleAr: 'قياس السرعة',
-        desc: 'Check your internet latency/speed.', descAr: 'فحص سرعة استجابة الإنترنت لديك.'
-    },
-
-    // Content
-    {
-        id: 'social-sizes', cat: 'content', icon: 'smartphone', status: 'added',
-        title: 'Social Media Sizes', titleAr: 'مقاسات السوشيال ميديا',
-        desc: 'Check perfect dimensions for post & stories.', descAr: 'تعرف على المقاسات الصحيحة لمنشورات وقصص منصات التواصل.'
-    },
-    {
-        id: 'caption', cat: 'content', icon: 'pen-tool', status: 'added',
-        title: 'Caption Templates', titleAr: 'قوالب العناوين',
-        desc: 'Generate captions for social posts.', descAr: 'توليد عناوين لمنشورات التواصل الاجتماعي.'
+        id: 'finance-stock-zakat',
+        cat: 'finance',
+        icon: 'trending-up',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Stock Market Zakat',
+        titleAr: 'حاسبة زكاة الأسهم والمحافظ الاستثمارية',
+        desc: 'Calculate Zakat on stocks for trading or long-term investment.',
+        descAr: 'حساب زكاة المحفظة الاستثمارية وأسهم المضاربة أو الاستثمار طويل الأجل بدقة.',
+        keywords: ['زكاة الأسهم', 'تداول', 'المحفظة الاستثمارية', 'stock zakat'],
     },
     {
-        id: 'ideas', cat: 'content', icon: 'lightbulb', status: 'added',
-        title: 'Content Ideas', titleAr: 'أفكار محتوى',
-        desc: 'Get content pillars and weekly plans.', descAr: 'الحصول على أفكار وخطط أسبوعية للمحتوى.'
+        id: 'loan-calc',
+        cat: 'finance',
+        icon: 'calculator',
+        status: 'existing',
+        title: 'Loan Calculator',
+        titleAr: 'حاسبة القروض والتمويل',
+        desc: 'Calculate monthly payments & interest amortization.',
+        descAr: 'احسب الأقساط الشهرية وإجمالي الفوائد لأي قرض أو تمويل.',
+        keywords: ['قرض', 'تمويل', 'قسط شهري', 'فوائد', 'loan'],
     },
     {
-        id: 'proof', cat: 'content', icon: 'search-check', status: 'added',
-        title: 'Proofreading', titleAr: 'تدقيق لغوي',
-        desc: 'Simple text checker for errors.', descAr: 'فحص بسيط للأخطاء اللغوية.'
+        id: 'net-salary',
+        cat: 'finance',
+        icon: 'wallet',
+        status: 'existing',
+        title: 'Net Salary (GOSI)',
+        titleAr: 'حاسبة صافي الراتب (التأمينات)',
+        desc: 'Estimate KSA net salary after GOSI deductions.',
+        descAr: 'تقدير صافي الراتب الشهري في السعودية بعد خصم التأمينات الاجتماعية.',
+        keywords: ['راتب', 'التأمينات الاجتماعية', 'ساند', 'gosi', 'salary'],
     },
     {
-        id: 'text-thread', cat: 'content', icon: 'twitter', status: 'new',
-        title: 'Twitter Thread Maker', titleAr: 'صانع التغريدات (Thread)',
-        desc: 'Split long text into Twitter threads.', descAr: 'تقسيم المقالات الطويلة لسلسلة تغريدات.'
+        id: 'saudi-mortgage',
+        cat: 'finance',
+        icon: 'calculator',
+        status: 'new',
+        title: 'Mortgage Affordability',
+        titleAr: 'حاسبة التمويل العقاري والقدرة الشرائية',
+        desc: 'Estimate maximum monthly installment and financing capacity.',
+        descAr: 'تقدير أقصى قسط شهري ومبلغ التمويل العقاري التقريبي بناءً على الراتب والاستقطاع.',
+        keywords: ['تمويل عقاري', 'قدرة شرائية', 'قرض عقاري', 'mortgage'],
     },
     {
-        id: 'text-readtime', cat: 'content', icon: 'book-open', status: 'new',
-        title: 'Read Time Estimator', titleAr: 'مقدر وقت القراءة',
-        desc: 'Estimate reading and speaking time.', descAr: 'حساب الوقت المقدر للقراءة والتحدث.'
-    },
-
-    {
-        id: 'saudi-holiday', cat: 'saudi', icon: 'calendar', status: 'new',
-        title: 'Hijri Date', titleAr: 'التاريخ الهجري',
-        desc: 'Current Hijri date.', descAr: 'عرض التاريخ الهجري الحالي.'
-    },
-    {
-        id: 'saudi-vacation', cat: 'saudi', icon: 'sun', status: 'new',
-        title: 'Vacation Salary', titleAr: 'راتب الإجازة',
-        desc: 'Calculate advance vacation pay.', descAr: 'حساب الراتب المقدم للإجازة.'
-    },
-
-    // PDF
-    {
-        id: 'pdf-merge', cat: 'pdf', icon: 'files', status: 'added',
-        title: 'Merge PDFs', titleAr: 'دمج ملفات PDF',
-        desc: 'Combine multiple PDF files into one document.', descAr: 'دمج عدة ملفات PDF في ملف واحد.'
+        id: 'savings',
+        cat: 'finance',
+        icon: 'landmark',
+        status: 'added',
+        title: 'Savings Goal',
+        titleAr: 'حاسبة هدف الادخار',
+        desc: 'Plan how long to reach your savings goal.',
+        descAr: 'خطط للمدة اللازمة للوصول إلى هدفك الادخاري الشهري.',
+        keywords: ['ادخار', 'توفير', 'هدف مالي', 'savings'],
     },
     {
-        id: 'pdf-split', cat: 'pdf', icon: 'scissors', status: 'added',
-        title: 'Split PDF', titleAr: 'تقسيم PDF',
-        desc: 'Extract pages or split a file into multiple PDFs.', descAr: 'استخراج صفحات أو تقسيم ملف إلى عدة ملفات.'
+        id: 'finance-budget',
+        cat: 'finance',
+        icon: 'pie-chart',
+        status: 'new',
+        title: 'Budget Planner (50/30/20)',
+        titleAr: 'مخطط الميزانية الشهرية',
+        desc: 'Plan your monthly budget using the 50/30/20 rule.',
+        descAr: 'توزيع الدخل الشهري بذكاء وفق قاعدة 50/30/20.',
+        keywords: ['ميزانية', 'مصروفات', 'تنظيم الراتب', 'budget'],
     },
     {
-        id: 'pdf-compress', cat: 'pdf', icon: 'minimize-2', status: 'added',
-        title: 'Compress PDF', titleAr: 'ضغط PDF',
-        desc: 'Reduce file size while keeping quality.', descAr: 'تقليل حجم الملف مع الحفاظ على الجودة.'
+        id: 'finance-compound',
+        cat: 'finance',
+        icon: 'trending-up',
+        status: 'new',
+        title: 'Compound Interest',
+        titleAr: 'حاسبة العائد التراكمي',
+        desc: 'Calculate compound interest growth on investments.',
+        descAr: 'حساب نمو المدخرات والاستثمارات بالفائدة المركبة على مر السنين.',
+        keywords: ['فائدة مركبة', 'عائد تراكمي', 'استثمار', 'compound'],
     },
     {
-        id: 'pdf-to-img', cat: 'pdf', icon: 'image', status: 'existing',
-        title: 'PDF to Images', titleAr: 'تحويل PDF لصور',
-        desc: 'Convert PDF pages to PNG or JPG images.', descAr: 'تحويل صفحات PDF إلى صور PNG أو JPG.'
+        id: 'finance-freelance',
+        cat: 'finance',
+        icon: 'briefcase',
+        status: 'new',
+        title: 'Freelance Rate Calculator',
+        titleAr: 'حاسبة تسعيرة العمل الحر',
+        desc: 'Calculate your hourly or daily freelance rate.',
+        descAr: 'احسب تسعيرتك العادلة بالساعة أو اليوم كمستقل.',
+        keywords: ['عمل حر', 'مستقل', 'تسعير', 'سعر الساعة', 'freelance'],
     },
     {
-        id: 'img-to-pdf', cat: 'pdf', icon: 'file-text', status: 'existing',
-        title: 'Images to PDF', titleAr: 'صور إلى PDF',
-        desc: 'Convert multiple images into a single PDF.', descAr: 'تحويل مجموعة صور إلى ملف PDF واحد.'
+        id: 'finance-subs',
+        cat: 'finance',
+        icon: 'credit-card',
+        status: 'new',
+        title: 'Subscriptions Tracker',
+        titleAr: 'حاسبة وتتبع الاشتراكات',
+        desc: 'Calculate total monthly and yearly recurring subscriptions.',
+        descAr: 'احسب التكلفة الشهرية والسنوية لجميع اشتراكاتك الرقمية.',
+        keywords: ['اشتراكات', 'مصاريف شهرية', 'subscriptions'],
     },
     {
-        id: 'pdf-page-num', cat: 'pdf', icon: 'list-ordered', status: 'existing',
-        title: 'Add Page Numbers', titleAr: 'أرقام الصفحات',
-        desc: 'Add page numbers to your document.', descAr: 'إضافة أرقام الصفحات إلى ملفك.'
+        id: 'finance-roi',
+        cat: 'finance',
+        icon: 'trending-up',
+        status: 'new',
+        title: 'ROI Calculator',
+        titleAr: 'حاسبة العائد على الاستثمار (ROI)',
+        desc: 'Calculate Return on Investment percentage and net profit.',
+        descAr: 'حساب نسبة العائد على الاستثمار وصافي الربح للمشاريع.',
+        keywords: ['عائد الاستثمار', 'ربح', 'roi'],
     },
     {
-        id: 'pdf-rotate', cat: 'pdf', icon: 'rotate-cw', status: 'existing',
-        title: 'Rotate Pages', titleAr: 'تدوير الصفحات',
-        desc: 'Rotate PDF pages permanently.', descAr: 'تدوير صفحات PDF بشكل دائم.'
+        id: 'fin-discount',
+        cat: 'finance',
+        icon: 'tag',
+        status: 'new',
+        title: 'Discount Calculator',
+        titleAr: 'حاسبة الخصم والتخفيضات',
+        desc: 'Calculate final price and savings after discount.',
+        descAr: 'حساب السعر النهائي ومقدار التوفير بعد نسبة الخصم.',
+        keywords: ['خصم', 'تخفيض', 'عروض', 'discount'],
     },
     {
-        id: 'pdf-watermark', cat: 'pdf', icon: 'stamp', status: 'existing',
-        title: 'Add Watermark', titleAr: 'إضافة علامة مائية',
-        desc: 'Stamp text or image on PDF pages.', descAr: 'إضافة نص أو صورة كعلامة مائية.'
+        id: 'finance-breakeven',
+        cat: 'finance',
+        icon: 'bar-chart',
+        status: 'new',
+        title: 'Break-Even Calculator',
+        titleAr: 'حاسبة نقطة التعادل',
+        desc: 'Calculate business break-even units and revenue.',
+        descAr: 'حساب عدد الوحدات والمبيعات المطلوبة لتغطية التكاليف وتحقيق نقطة التعادل.',
+        keywords: ['نقطة التعادل', 'تكاليف ثابتة', 'مشاريع', 'breakeven'],
     },
     {
-        id: 'pdf-protect', cat: 'pdf', icon: 'lock', status: 'existing',
-        title: 'Protect PDF', titleAr: 'حماية PDF',
-        desc: 'Encrypt PDF with a password.', descAr: 'تشفير ملف PDF بكلمة مرور.'
+        id: 'finance-runway',
+        cat: 'finance',
+        icon: 'plane-takeoff',
+        status: 'new',
+        title: 'Startup Runway',
+        titleAr: 'حاسبة المدرج المالي (Runway)',
+        desc: 'Calculate startup cash runway in months.',
+        descAr: 'حساب عدد الأشهر المتبقية قبل نفاد السيولة النقدية لشركتك الناشئة.',
+        keywords: ['مدرج مالي', 'شركات ناشئة', 'سيولة', 'runway'],
     },
     {
-        id: 'pdf-unlock', cat: 'pdf', icon: 'unlock', status: 'existing',
-        title: 'Unlock PDF', titleAr: 'فك حماية PDF',
-        desc: 'Remove password from PDF (if known).', descAr: 'إزالة كلمة المرور من ملف PDF (إذا كنت تعرفها).'
+        id: 'fin-comm',
+        cat: 'finance',
+        icon: 'badge-percent',
+        status: 'new',
+        title: 'Commission Calculator',
+        titleAr: 'حاسبة العمولات',
+        desc: 'Calculate sales commission amounts and totals.',
+        descAr: 'حساب عمولة المبيعات والنسب المئوية للمندوبين والوسطاء.',
+        keywords: ['عمولة', 'مبيعات', 'وساطة', 'commission'],
     },
     {
-        id: 'pdf-rem', cat: 'pdf', icon: 'file-minus', status: 'added',
-        title: 'Remove Pages', titleAr: 'حذف صفحات',
-        desc: 'Delete specific pages from PDF.', descAr: 'حذف صفحات محددة من الملف.'
+        id: 'fin-salary-hour',
+        cat: 'finance',
+        icon: 'clock',
+        status: 'new',
+        title: 'Salary to Hourly Rate',
+        titleAr: 'تحويل الراتب إلى أجر بالساعة',
+        desc: 'Convert annual or monthly salary to hourly and daily rate.',
+        descAr: 'معرفة قيمة ساعة العمل الفعلية من راتبك الشهري أو السنوي.',
+        keywords: ['راتب', 'أجر الساعة', 'ساعات العمل', 'hourly'],
     },
     {
-        id: 'pdf-ord', cat: 'pdf', icon: 'arrow-up-down', status: 'added',
-        title: 'Reorder Pages', titleAr: 'ترتيب الصفحات',
-        desc: 'Rearrange page order.', descAr: 'إعادة ترتيب صفحات الملف.'
+        id: 'fin-fire',
+        cat: 'finance',
+        icon: 'flame',
+        status: 'new',
+        title: 'FIRE Calculator',
+        titleAr: 'حاسبة الاستقلال المالي (FIRE)',
+        desc: 'Estimate target nest egg and years to financial independence.',
+        descAr: 'حساب المبلغ المستهدف والسنوات اللازمة لتحقيق الاستقلال المالي والتقاعد المبكر.',
+        keywords: ['استقلال مالي', 'تقاعد مبكر', 'fire'],
     },
     {
-        id: 'pdf-crop', cat: 'pdf', icon: 'crop', status: 'added',
-        title: 'Crop Pages', titleAr: 'قص الصفحات',
-        desc: 'Trim margins from PDF pages.', descAr: 'قص الهوامش من الصفحات.'
-    },
-
-    // Image Tools
-    {
-        id: 'img-compress', cat: 'image', icon: 'image-minus', status: 'added',
-        title: 'Image Compressor', titleAr: 'ضغط الصور',
-        desc: 'Compress JPG/PNG/WebP images.', descAr: 'ضغط ملفات الصور مع الحفاظ على الجودة.'
-    },
-    {
-        id: 'img-resize', cat: 'image', icon: 'maximize', status: 'added',
-        title: 'Image Resizer', titleAr: 'تغيير الحجم',
-        desc: 'Resize images by pixels.', descAr: 'تغيير أبعاد الصورة بالبكسل.'
+        id: 'fin-compare-offers',
+        cat: 'finance',
+        icon: 'scale',
+        status: 'new',
+        title: 'Offer Comparison',
+        titleAr: 'مقارنة العروض والصفقات',
+        desc: 'Compare two offers by price, discount, and net value.',
+        descAr: 'قارن بين عرضين من حيث السعر والخصم لتحديد الخيار الأوفر.',
+        keywords: ['مقارنة اسعار', 'عروض', 'صفقات', 'compare'],
     },
     {
-        id: 'img-webp', cat: 'image', icon: 'zap', status: 'added',
-        title: 'Convert to WebP', titleAr: 'تحويل لـ WebP',
-        desc: 'Convert images to modern WebP format.', descAr: 'تحويل الصور لصيغة WebP الحديثة.'
-    },
-    {
-        id: 'img-bg', cat: 'image', icon: 'layers', status: 'added',
-        title: 'Remove Background', titleAr: 'إزالة الخلفية',
-        desc: 'Remove image backgrounds (Link).', descAr: 'إزالة خلفية الصورة (رابط خارجي).'
-    },
-    {
-        id: 'img-heic', cat: 'image', icon: 'camera', status: 'added',
-        title: 'HEIC to JPG', titleAr: 'HEIC إلى JPG',
-        desc: 'Convert iPhone photos to JPG.', descAr: 'تحويل صور الآيفون إلى JPG.'
-    },
-    {
-        id: 'img-social', cat: 'image', icon: 'share-2', status: 'added',
-        title: 'Social Post Prep', titleAr: 'تجهيز صور التواصل',
-        desc: 'Crop/Fit images for social media.', descAr: 'قص وتجهيز الصور لمنصات التواصل.'
-    },
-    {
-        id: 'img-border', cat: 'image', icon: 'square', status: 'added',
-        title: 'Add Frame', titleAr: 'إضافة إطار',
-        desc: 'Add shadow and border to screenshots.', descAr: 'إضافة ظل وإطار للقطات الشاشة.'
-    },
-    {
-        id: 'img-meta', cat: 'image', icon: 'eye-off', status: 'added',
-        title: 'Remove Metadata', titleAr: 'حذف البيانات الوصفية',
-        desc: 'Strip EXIF data from photos.', descAr: 'مسح بيانات EXIF من الصور.'
-    },
-    {
-        id: 'img-crop', cat: 'image', icon: 'crop', status: 'new',
-        title: 'Image Cropper', titleAr: 'قص الصور',
-        desc: 'Crop images to valid dimensions.', descAr: 'قص الصور بأبعاد مخصصة.'
-    },
-    {
-        id: 'img-filter', cat: 'image', icon: 'sliders', status: 'new',
-        title: 'Photo Filters', titleAr: 'فلاتر الصور',
-        desc: 'Apply B&W, Sepia, and more.', descAr: 'تطبيق فلاتر (أبيض وأسود، سيبيا، إلخ).'
-    },
-
-    // Health (New)
-    {
-        id: 'health-bmi', cat: 'health', icon: 'activity', status: 'new',
-        title: 'BMI Calculator', titleAr: 'كتلة الجسم (BMI)',
-        desc: 'Check if weight is healthy.', descAr: 'حساب مؤشر كتلة الجسم.'
-    },
-    {
-        id: 'health-bmr', cat: 'health', icon: 'fire', status: 'new',
-        title: 'Calories (BMR)', titleAr: 'حاسبة السعرات',
-        desc: 'Calculate daily calorie needs.', descAr: 'حساب احتياج الجسم من السعرات.'
-    },
-    {
-        id: 'health-water', cat: 'health', icon: 'droplet', status: 'new',
-        title: 'Water Intake', titleAr: 'احتياج الماء',
-        desc: 'Daily water tracking.', descAr: 'حساب كمية الماء المطلوبة يومياً.'
-    },
-    {
-        id: 'health-sleep', cat: 'health', icon: 'moon', status: 'new',
-        title: 'Sleep Calculator', titleAr: 'حاسبة النوم',
-        desc: 'Best times to wake up refreshed.', descAr: 'أفضل أوقات الاستيقاظ لتكون نشيطاً.'
-    },
-    {
-        id: 'health-macros', cat: 'health', icon: 'pie-chart', status: 'new',
-        title: 'Macros Splitter', titleAr: 'مقسم الماكروز',
-        desc: 'Split daily calories into macros.', descAr: 'تقسيم السعرات إلى بروتين وكارب ودهون.'
-    },
-    {
-        id: 'life-habits', cat: 'health', icon: 'check-circle', status: 'new',
-        title: 'Mini Habit Grid', titleAr: 'متتبع العادات',
-        desc: 'Simple weekly habit tracker.', descAr: 'متتبع عادات أسبوعي مصغر.'
-    },
-
-    // Developer
-    {
-        id: 'dev-json', cat: 'developer', icon: 'braces', status: 'added',
-        title: 'JSON Formatter', titleAr: 'منسق JSON',
-        desc: 'Format, validate, and minify JSON.', descAr: 'تنسيق والتحقق من أكواد JSON.'
-    },
-    {
-        id: 'dev-base64', cat: 'developer', icon: 'binary', status: 'added',
-        title: 'Base64 Encoder', titleAr: 'ترميز Base64',
-        desc: 'Encode and Decode Base64 strings.', descAr: 'ترميز وفك ترميز نصوص Base64.'
-    },
-    {
-        id: 'dev-hash', cat: 'developer', icon: 'fingerprint', status: 'added',
-        title: 'Hash Generator', titleAr: 'مولد الهاش',
-        desc: 'SHA-256, SHA-1, MD5 generator.', descAr: 'توليد رموز التشفير (Hash).'
-    },
-    {
-        id: 'dev-url', cat: 'developer', icon: 'link', status: 'added',
-        title: 'URL Encoder', titleAr: 'ترميز الروابط',
-        desc: 'Encode/Decode URL parameters.', descAr: 'ترميز وتصحيح الروابط.'
-    },
-    {
-        id: 'dev-regex', cat: 'developer', icon: 'regex', status: 'added',
-        title: 'Regex Tester', titleAr: 'فاحص Regex',
-        desc: 'Test regular expressions.', descAr: 'اختبار التعابير المنطقية.'
-    },
-    {
-        id: 'dev-diff', cat: 'developer', icon: 'git-compare', status: 'added',
-        title: 'Text Diff', titleAr: 'مقارنة النصوص',
-        desc: 'Compare two texts for differences.', descAr: 'مقارنة الاختلافات بين نصين.'
-    },
-    {
-        id: 'dev-jwt', cat: 'developer', icon: 'key', status: 'new',
-        title: 'JWT Debugger', titleAr: 'فاحص JWT',
-        desc: 'Decode and debug JWT tokens.', descAr: 'فك تشفير وفحص رموز JWT.'
-    },
-    {
-        id: 'dev-cron', cat: 'developer', icon: 'clock', status: 'new',
-        title: 'Cron Job Gen', titleAr: 'مولد الكرون (Cron)',
-        desc: 'Easily generate Cron schedules.', descAr: 'توليد جداول Cron بسهولة للمهام المجدولة.'
+        id: 'fin-trip-cost',
+        cat: 'finance',
+        icon: 'car',
+        status: 'new',
+        title: 'Fuel & Road Trip Cost',
+        titleAr: 'حاسبة تكلفة البنزين والرحلة',
+        desc: 'Calculate fuel consumption and cost for a road trip.',
+        descAr: 'حساب استهلاك الوقود وتكلفة البنزين للرحلات بالسيارة بين المدن.',
+        keywords: ['بنزين', 'وقود', 'رحلة', 'سفر بالسيارة', 'fuel'],
     },
 
+    // =========================================================================
+    // PDF & Files (12 tools)
+    // =========================================================================
     {
-        id: 'dev-meta', cat: 'developer', icon: 'code', status: 'new',
-        title: 'Meta Tags', titleAr: 'ميتا تاج',
-        desc: 'Generate SEO meta tags.', descAr: 'توليد وسوم الميتا لمحركات البحث.'
+        id: 'pdf-merge',
+        cat: 'pdf',
+        icon: 'files',
+        status: 'added',
+        suite: 'pdf',
+        featured: true,
+        title: 'Merge PDFs',
+        titleAr: 'دمج ملفات PDF',
+        desc: 'Combine multiple PDF files into one document locally in your browser.',
+        descAr: 'دمج عدة ملفات PDF في مستند واحد محلياً داخل متصفحك بخصوصية كاملة.',
+        keywords: ['دمج pdf', 'تجميع pdf', 'merge pdf'],
+    },
+    {
+        id: 'pdf-split',
+        cat: 'pdf',
+        icon: 'scissors',
+        status: 'added',
+        suite: 'pdf',
+        featured: true,
+        title: 'Split PDF',
+        titleAr: 'تقسيم ملف PDF',
+        desc: 'Extract specific pages or split a PDF locally.',
+        descAr: 'استخراج صفحات محددة أو تقسيم ملف PDF إلى ملفات منفصلة محلياً.',
+        keywords: ['تقسيم pdf', 'قص صفحات pdf', 'split pdf'],
+    },
+    {
+        id: 'pdf-compress',
+        cat: 'pdf',
+        icon: 'minimize-2',
+        status: 'added',
+        suite: 'pdf',
+        featured: true,
+        title: 'Compress PDF',
+        titleAr: 'ضغط وتصغير حجم PDF',
+        desc: 'Optimize and reduce PDF file size locally without uploads.',
+        descAr: 'تقليل حجم ملفات PDF محلياً مع الحفاظ على وضوح النصوص والصور.',
+        keywords: ['ضغط pdf', 'تصغير حجم pdf', 'compress pdf'],
+    },
+    {
+        id: 'pdf-to-img',
+        cat: 'pdf',
+        icon: 'image',
+        status: 'existing',
+        suite: 'pdf',
+        title: 'PDF to Images',
+        titleAr: 'تحويل PDF إلى صور',
+        desc: 'Convert PDF pages to high-resolution PNG images locally.',
+        descAr: 'تحويل صفحات ملف PDF إلى صور PNG عالية الدقة مباشرة في المتصفح.',
+        keywords: ['pdf الى صور', 'pdf to png', 'تحويل pdf'],
+    },
+    {
+        id: 'img-to-pdf',
+        cat: 'pdf',
+        icon: 'file-text',
+        status: 'existing',
+        suite: 'pdf',
+        title: 'Images to PDF',
+        titleAr: 'تحويل الصور إلى PDF',
+        desc: 'Convert multiple images into a single PDF document locally.',
+        descAr: 'تجميع عدة صور وتحويلها إلى ملف PDF واحد بضغطة زر محلياً.',
+        keywords: ['صور الى pdf', 'img to pdf', 'jpg to pdf'],
+    },
+    {
+        id: 'pdf-page-num',
+        cat: 'pdf',
+        icon: 'list-ordered',
+        status: 'existing',
+        suite: 'pdf',
+        title: 'Add Page Numbers',
+        titleAr: 'ترقيم صفحات PDF',
+        desc: 'Add page numbers to your PDF document.',
+        descAr: 'إضافة أرقام الصفحات تلقائياً إلى مستند PDF الخاص بك.',
+        keywords: ['ترقيم pdf', 'ارقام الصفحات', 'page numbers'],
+    },
+    {
+        id: 'pdf-rotate',
+        cat: 'pdf',
+        icon: 'rotate-cw',
+        status: 'existing',
+        suite: 'pdf',
+        title: 'Rotate PDF Pages',
+        titleAr: 'تدوير صفحات PDF',
+        desc: 'Rotate PDF pages permanently in your browser.',
+        descAr: 'تدوير صفحات ملف PDF بزاوية 90 أو 180 أو 270 درجة وحفظها فوراً.',
+        keywords: ['تدوير pdf', 'قلب صفحات', 'rotate pdf'],
+    },
+    {
+        id: 'pdf-watermark',
+        cat: 'pdf',
+        icon: 'stamp',
+        status: 'existing',
+        suite: 'pdf',
+        title: 'Add PDF Watermark',
+        titleAr: 'إضافة علامة مائية على PDF',
+        desc: 'Stamp custom text watermark on PDF pages locally.',
+        descAr: 'إضافة نص كعلامة مائية شفافة لحماية صفحات ملفات PDF.',
+        keywords: ['علامة مائية', 'ختم pdf', 'watermark'],
+    },
+    {
+        id: 'pdf-rem',
+        cat: 'pdf',
+        icon: 'file-minus',
+        status: 'added',
+        suite: 'pdf',
+        title: 'Remove PDF Pages',
+        titleAr: 'حذف صفحات من PDF',
+        desc: 'Delete unwanted pages from a PDF document.',
+        descAr: 'إزالة صفحات محددة من ملف PDF وحفظ النسخة المعدلة.',
+        keywords: ['حذف صفحات pdf', 'remove pages'],
+    },
+    {
+        id: 'pdf-ord',
+        cat: 'pdf',
+        icon: 'arrow-up-down',
+        status: 'added',
+        suite: 'pdf',
+        title: 'Reorder PDF Pages',
+        titleAr: 'إعادة ترتيب صفحات PDF',
+        desc: 'Rearrange the order of pages in a PDF file.',
+        descAr: 'تغيير تسلسل وترتيب صفحات ملف PDF بسهولة.',
+        keywords: ['ترتيب صفحات pdf', 'reorder pdf'],
+    },
+    {
+        id: 'pdf-crop',
+        cat: 'pdf',
+        icon: 'crop',
+        status: 'added',
+        suite: 'pdf',
+        title: 'Crop PDF Pages',
+        titleAr: 'قص هوامش PDF',
+        desc: 'Trim white margins from PDF pages.',
+        descAr: 'قص الحواف والهوامش الزائدة من صفحات ملف PDF.',
+        keywords: ['قص pdf', 'هوامش pdf', 'crop pdf'],
+    },
+    {
+        id: 'pdf-extract-text',
+        cat: 'pdf',
+        icon: 'file-text',
+        status: 'added',
+        suite: 'pdf',
+        title: 'Extract Text from PDF',
+        titleAr: 'استخراج النصوص من PDF',
+        desc: 'Extract selectable text from PDF documents locally.',
+        descAr: 'استخراج النصوص العربية والإنجليزية من ملفات PDF بدون رفعها لأي خادم.',
+        keywords: ['استخراج نص pdf', 'نسخ من pdf', 'extract text'],
     },
 
-
-    // Saudi Tools
+    // =========================================================================
+    // Image Tools (9 tools)
+    // =========================================================================
     {
-        id: 'saudi-eos', cat: 'saudi', icon: 'coins', status: 'added',
-        title: 'End of Service', titleAr: 'مكافأة نهاية الخدمة',
-        desc: 'Calculate KSA End of Service reward.', descAr: 'حساب مكافأة نهاية الخدمة حسب القانون السعودي.'
+        id: 'img-compress',
+        cat: 'image',
+        icon: 'image-minus',
+        status: 'added',
+        suite: 'images',
+        featured: true,
+        title: 'Image Compressor',
+        titleAr: 'ضغط وتصغير حجم الصور',
+        desc: 'Compress JPG, PNG, and WebP images locally without quality loss.',
+        descAr: 'ضغط الصور وتقليل حجمها محلياً في متصفحك مع الحفاظ على الدقة.',
+        keywords: ['ضغط الصور', 'تصغير حجم الصورة', 'compress image'],
     },
     {
-        id: 'saudi-leave', cat: 'saudi', icon: 'plane', status: 'added',
-        title: 'Leave Calculator', titleAr: 'حاسبة الإجازات',
-        desc: 'Calculate return date from leave.', descAr: 'حساب تاريخ العودة من الإجازة.'
-    },
-
-    // New Text/Prod
-    {
-        id: 'text-link', cat: 'text', icon: 'link', status: 'added',
-        title: 'Link Extractor', titleAr: 'استخراج الروابط',
-        desc: 'Extract URLs from text.', descAr: 'استخراج الروابط من النصوص.'
-    },
-    {
-        id: 'text-punc', cat: 'text', icon: 'quote', status: 'added',
-        title: 'Arabic Punctuation', titleAr: 'ترقيم عربي',
-        desc: 'Fix Arabic commas and quotes.', descAr: 'تصحيح الفواصل وعلامات التنصيص العربية.'
+        id: 'img-resize',
+        cat: 'image',
+        icon: 'maximize',
+        status: 'added',
+        suite: 'images',
+        title: 'Image Resizer',
+        titleAr: 'تغيير أبعاد الصور',
+        desc: 'Resize images to exact pixel width and height.',
+        descAr: 'تعديل عرض وارتفاع الصور بالبكسل مع الحفاظ على التناسب.',
+        keywords: ['تغيير حجم الصورة', 'ابعاد الصورة', 'resize'],
     },
     {
-        id: 'text-dia', cat: 'text', icon: 'type', status: 'added',
-        title: 'Remove Tashkeel', titleAr: 'إزالة التشكيل',
-        desc: 'Remove diacritics from Arabic text.', descAr: 'حذف الحركات والتشكيل من النص.'
+        id: 'img-webp',
+        cat: 'image',
+        icon: 'zap',
+        status: 'added',
+        suite: 'images',
+        title: 'Convert to WebP',
+        titleAr: 'تحويل الصور إلى WebP',
+        desc: 'Convert images to fast, modern WebP format for the web.',
+        descAr: 'تحويل صور PNG وJPG إلى صيغة WebP الخفيفة لتسريع المواقع.',
+        keywords: ['webp', 'تحويل الصور', 'صيغة webp'],
     },
     {
-        id: 'prod-iban', cat: 'productivity', icon: 'credit-card', status: 'added',
-        title: 'IBAN Validator', titleAr: 'فاحص الآيبان',
-        desc: 'Validate Saudi IBAN format.', descAr: 'التحقق من صحة رقم الآيبان السعودي.'
+        id: 'img-social',
+        cat: 'image',
+        icon: 'share-2',
+        status: 'added',
+        suite: 'images',
+        featured: true,
+        title: 'Social Media Image Prep',
+        titleAr: 'تجهيز مقاسات صور السوشيال ميديا',
+        desc: 'Crop and fit images for Snapchat, Instagram, X, and LinkedIn.',
+        descAr: 'قص وتنسيق الصور بمقاسات سناب شات وإنستغرام وإكس ولينكدإن الدقيقة.',
+        keywords: ['مقاسات سناب', 'انستغرام', 'تويتر', 'سوشيال ميديا', 'social'],
     },
     {
-        id: 'prod-inv', cat: 'productivity', icon: 'receipt', status: 'added',
-        title: 'Invoice Generator', titleAr: 'صانع الفواتير',
-        desc: 'Simple invoice for printing.', descAr: 'فاتورة بسيطة جاهزة للطباعة.'
+        id: 'img-border',
+        cat: 'image',
+        icon: 'square',
+        status: 'added',
+        title: 'Screenshot Frame & Shadow',
+        titleAr: 'إضافة إطار وظل للصور',
+        desc: 'Add clean frame, padding, and shadow to screenshots.',
+        descAr: 'تجميل لقطات الشاشة بإطار احترافي وظل ناعم للمشاركة.',
+        keywords: ['اطار صور', 'لقطة شاشة', 'frame'],
     },
     {
-        id: 'pdf-extract-text', cat: 'pdf', icon: 'file-text', status: 'added',
-        title: 'Extract Text', titleAr: 'استخراج النصوص',
-        desc: 'Extract all text from PDF.', descAr: 'استخراج جميع النصوص من ملف PDF.'
+        id: 'img-meta',
+        cat: 'image',
+        icon: 'eye-off',
+        status: 'added',
+        title: 'Remove EXIF Metadata',
+        titleAr: 'حذف البيانات الوصفية (EXIF)',
+        desc: 'Strip hidden EXIF camera and location data from photos.',
+        descAr: 'مسح بيانات الموقع والكاميرا المخفية (EXIF) من صورك لحماية الخصوصية.',
+        keywords: ['exif', 'خصوصية الصور', 'بيانات وصفية'],
     },
     {
-        id: 'pdf-extract-imgs', cat: 'pdf', icon: 'image-plus', status: 'added',
-        title: 'Extract Images', titleAr: 'استخراج الصور',
-        desc: 'Extract all images from PDF.', descAr: 'استخراج جميع الصور من ملف PDF.'
-    },
-
-    // Saudi / Arabic Expansion
-    {
-        id: 'saudi-tafqeet', cat: 'saudi', icon: 'banknote', status: 'new',
-        title: 'Number to Text', titleAr: 'تفقيط الأرقام',
-        desc: 'Convert numbers to Arabic text (financial).', descAr: 'تحويل الأرقام إلى نص عربي (للفواتير والشيكات).'
-    },
-    {
-        id: 'saudi-events', cat: 'saudi', icon: 'calendar-heart', status: 'new',
-        title: 'Saudi Events', titleAr: 'المناسبات السعودية',
-        desc: 'Countdown to Founding Day, National Day, etc.', descAr: 'عد تنازلي للمناسبات الوطنية والأعياد.'
+        id: 'img-crop',
+        cat: 'image',
+        icon: 'crop',
+        status: 'new',
+        suite: 'images',
+        title: 'Image Cropper',
+        titleAr: 'قص الصور',
+        desc: 'Crop images cleanly to custom dimensions or aspect ratios.',
+        descAr: 'قص الصور بدقة حسب النسب المطلوبة وتحميلها فوراً.',
+        keywords: ['قص الصور', 'تقطيع صورة', 'crop'],
     },
     {
-        id: 'text-lorem', cat: 'text', icon: 'align-left', status: 'new',
-        title: 'Arabic Lorem Ipsum', titleAr: 'مولد نص عشوائي',
-        desc: 'Generate placeholder Arabic text.', descAr: 'توليد نصوص عربية عشوائية للتطوير والتصميم.'
-    },
-
-    // Education (New)
-    {
-        id: 'edu-gpa', cat: 'education', icon: 'graduation-cap', status: 'new',
-        title: 'GPA Calculator', titleAr: 'حاسبة المعدل',
-        desc: 'Calculate GPA (5.0 or 4.0 scale).', descAr: 'حساب المعدل التراكمي (من 5 أو 4).'
-    },
-    {
-        id: 'edu-grade', cat: 'education', icon: 'calculator', status: 'new',
-        title: 'Grade Calculator', titleAr: 'حاسبة الدرجات',
-        desc: 'Calculate totals from assessments.', descAr: 'حساب مجموع الدرجات من التقييمات المختلفة.'
-    },
-
-    // Languages (New)
-    {
-        id: 'text-translate', cat: 'languages', icon: 'languages', status: 'new',
-        title: 'Quick Translator', titleAr: 'مترجم سريع',
-        desc: 'Open Google Translate quickly.', descAr: 'فتح ترجمة جوجل بسرعة مع النص.'
+        id: 'img-filter',
+        cat: 'image',
+        icon: 'sliders',
+        status: 'new',
+        title: 'Photo Filters',
+        titleAr: 'فلاتر وتعديل ألوان الصور',
+        desc: 'Apply grayscale, sepia, brightness, and contrast filters.',
+        descAr: 'تطبيق فلاتر فورية وتعديل الإضاءة والتباين على الصور.',
+        keywords: ['فلاتر صور', 'تعديل صور', 'filters'],
     },
     {
-        id: 'text-grammar-ar', cat: 'languages', icon: 'check-circle-2', status: 'new',
-        title: 'Arabic Corrector', titleAr: 'مصحح عربي',
-        desc: 'Fix common Arabic typos.', descAr: 'تصحيح الأخطاء الإملائية العربية الشائعة.'
-    },
-    {
-        id: 'text-grammar-en', cat: 'languages', icon: 'check-circle-2', status: 'new',
-        title: 'English Corrector', titleAr: 'مصحح إنجليزي',
-        desc: 'Fix capitalization and spacing.', descAr: 'تنسيق وتصحيح النصوص الإنجليزية.'
-    },
-    {
-        id: 'text-editor', cat: 'languages', icon: 'pen-tool', status: 'new',
-        title: 'Smart Editor', titleAr: 'محرر ذكي',
-        desc: 'Write and format text.', descAr: 'محرر نصوص بسيط مع عداد كلمات.'
-    },
-
-    // Sports (New Phase 7)
-    {
-        id: 'sport-football', cat: 'sports', icon: 'trophy', status: 'new',
-        title: 'Football Hub', titleAr: 'كرة القدم',
-        desc: 'Live scores, leagues & standings.', descAr: 'نتائج مباشرة، دوريات، وترتيب الفرق.'
-    },
-    {
-        id: 'sport-basket', cat: 'sports', icon: 'dribbble', status: 'new',
-        title: 'Basketball Hub', titleAr: 'كرة السلة',
-        desc: 'NBA, KSA League & Global.', descAr: 'NBA، الدوري السعودي، والبطولات العالمية.'
-    },
-    {
-        id: 'sport-motor', cat: 'sports', icon: 'flag', status: 'new',
-        title: 'Motorsports', titleAr: 'رياضة المحركات',
-        desc: 'F1, MotoGP, Rally schedules.', descAr: 'فورمولا 1، موتو جي بي، والراليات.'
-    },
-    {
-        id: 'sport-combat', cat: 'sports', icon: 'swords', status: 'new',
-        title: 'Combat Sports', titleAr: 'فنون قتالية',
-        desc: 'UFC, Boxing, WWE events.', descAr: 'UFC، ملاكمة، ومصارعة حرة.'
-    },
-    {
-        id: 'sport-world', cat: 'sports', icon: 'globe', status: 'new',
-        title: 'World Sports', titleAr: 'رياضات عالمية',
-        desc: 'Tennis, Cricket, Golf & more.', descAr: 'تنس، كريكت، غولف والمزيد.'
+        id: 'img-meme',
+        cat: 'image',
+        icon: 'smile',
+        status: 'new',
+        title: 'Meme Generator',
+        titleAr: 'صانع الميمز والكتابة على الصور',
+        desc: 'Add custom Arabic or English captions to images.',
+        descAr: 'إضافة نصوص علوية وسفلية للصور وتصديرها فوراً.',
+        keywords: ['ميمز', 'كتابة على الصور', 'meme'],
     },
 
-    // Productivity & Design Expansion
+    // =========================================================================
+    // Design Tools (8 tools)
+    // =========================================================================
     {
-        id: 'prod-pomodoro', cat: 'productivity', icon: 'timer-reset', status: 'new',
-        title: 'Pomodoro Timer', titleAr: 'مؤقت بومودورو',
-        desc: 'Focus timer (25min work / 5min break).', descAr: 'تقنية بومودورو للتركيز وزيادة الإنتاجية.'
+        id: 'design-contrast',
+        cat: 'design',
+        icon: 'sun',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'WCAG Contrast Checker',
+        titleAr: 'فاحص تباين الألوان (WCAG)',
+        desc: 'Check text and background contrast ratios for WCAG AA/AAA.',
+        descAr: 'قياس نسبة تباين الألوان وضمان وضوح القراءة وفق معايير WCAG.',
+        keywords: ['تباين الألوان', 'wcag', 'وصولية', 'contrast'],
+    },
+    {
+        id: 'design-palette',
+        cat: 'design',
+        icon: 'image',
+        status: 'new',
+        suite: 'images',
+        title: 'Image Color Palette Extractor',
+        titleAr: 'مستخرج ألوان الصور',
+        desc: 'Extract a dominant color palette from any uploaded image.',
+        descAr: 'استخراج لوحة الألوان الأساسية (Palette) من أي صورة محلياً.',
+        keywords: ['استخراج الالوان', 'باليت', 'palette', 'colors'],
+    },
+    {
+        id: 'design-gradient',
+        cat: 'design',
+        icon: 'palette',
+        status: 'new',
+        title: 'CSS Gradient Generator',
+        titleAr: 'منشئ التدرج اللوني CSS',
+        desc: 'Generate clean CSS linear gradients with live preview.',
+        descAr: 'تصميم تدرجات لونية احترافية ونسخ كود CSS جاهز.',
+        keywords: ['تدرج لوني', 'gradient', 'css'],
+    },
+    {
+        id: 'design-shadow',
+        cat: 'design',
+        icon: 'layers',
+        status: 'new',
+        title: 'CSS Box Shadow Generator',
+        titleAr: 'منشئ الظلال CSS',
+        desc: 'Create smooth, layered CSS box shadows visually.',
+        descAr: 'بناء ظلال ناعمة للعناصر ونسخ كود box-shadow فوراً.',
+        keywords: ['ظلال', 'box shadow', 'css'],
+    },
+    {
+        id: 'design-glass',
+        cat: 'design',
+        icon: 'layers',
+        status: 'new',
+        title: 'Glassmorphism CSS Generator',
+        titleAr: 'منشئ تأثير الزجاج (Glassmorphism)',
+        desc: 'Generate CSS backdrop-filter glassmorphism styles.',
+        descAr: 'توليد كود CSS لتأثير الزجاج الضبابي بضغطة زر.',
+        keywords: ['زجاجي', 'glassmorphism', 'backdrop', 'css'],
+    },
+    {
+        id: 'design-blob',
+        cat: 'design',
+        icon: 'hexagon',
+        status: 'new',
+        title: 'SVG Blob Generator',
+        titleAr: 'مولد أشكال SVG عضوية',
+        desc: 'Create scalable SVG blob shapes for UI backgrounds.',
+        descAr: 'توليد أشكال SVG هندسية وعضوية قابلة للتكبير والنسخ.',
+        keywords: ['svg', 'blob', 'اشكال تصميم'],
+    },
+    {
+        id: 'design-ratio',
+        cat: 'design',
+        icon: 'maximize',
+        status: 'new',
+        title: 'Aspect Ratio Calculator',
+        titleAr: 'حاسبة نسبة الأبعاد',
+        desc: 'Calculate proportional width and height aspect ratios.',
+        descAr: 'حساب نسب العرض والارتفاع للصور والفيديوهات بدقة.',
+        keywords: ['نسبة الابعاد', '16:9', 'aspect ratio'],
+    },
+    {
+        id: 'design-anim',
+        cat: 'design',
+        icon: 'zap',
+        status: 'new',
+        title: 'CSS Animation Builder',
+        titleAr: 'منشئ حركات CSS',
+        desc: 'Build keyframe CSS animations with live preview.',
+        descAr: 'بناء ومعاينة حركات CSS Keyframes ونسخ الكود مباشرة.',
+        keywords: ['انيميشن', 'حركات css', 'keyframes', 'animation'],
     },
 
-    // Life Utils (New)
+    // =========================================================================
+    // Arabic Text Tools (10 tools)
+    // =========================================================================
     {
-        id: 'life-bill', cat: 'productivity', icon: 'calculator', status: 'new',
-        title: 'Bill Splitter', titleAr: 'قطة / تقسيم الفاتورة',
-        desc: 'Split bills and calculate tips easily.', descAr: 'تقسيم الفاتورة وحساب الإكرامية بين الأصدقاء.'
+        id: 'cleaner',
+        cat: 'text',
+        icon: 'eraser',
+        status: 'existing',
+        suite: 'text-seo',
+        featured: true,
+        title: 'Arabic Text Cleaner',
+        titleAr: 'منظف ومنسق النصوص العربية',
+        desc: 'Remove extra spaces, formatting noise, and clean Arabic text.',
+        descAr: 'تنظيف النصوص من المسافات الزائدة والرموز والأسطر الفارغة فوراً.',
+        keywords: ['تنظيف النص', 'مسافات زائدة', 'تنسيق عربي', 'cleaner'],
     },
     {
-        id: 'life-decision', cat: 'productivity', icon: 'shuffle', status: 'new',
-        title: 'Decision Maker', titleAr: 'عجلة الحظ',
-        desc: 'Randomly pick an option from a list.', descAr: 'اختيار عشوائي من قائمة خيارات (قرعة).'
+        id: 'text-dia',
+        cat: 'text',
+        icon: 'type',
+        status: 'added',
+        suite: 'text-seo',
+        title: 'Remove Arabic Diacritics',
+        titleAr: 'إزالة التشكيل من النص العربي',
+        desc: 'Strip Tashkeel and diacritic marks from Arabic text cleanly.',
+        descAr: 'حذف الحركات والتشكيل والتطويل من النصوص العربية بضغطة زر.',
+        keywords: ['ازالة التشكيل', 'حركات عربية', 'تشكيل', 'tashkeel'],
     },
     {
-        id: 'life-tip', cat: 'productivity', icon: 'percent', status: 'new',
-        title: 'Tip Calculator', titleAr: 'حاسبة الإكرامية',
-        desc: 'Calculate tip percentage and total.', descAr: 'حساب نسبة الإكرامية ومبلغها.'
+        id: 'adobe-fix',
+        cat: 'text',
+        icon: 'align-right',
+        status: 'existing',
+        suite: 'text-seo',
+        title: 'Arabic for Adobe',
+        titleAr: 'مصحح النص العربي لبرامج أدوبي',
+        desc: 'Fix disconnected/reversed Arabic text for Photoshop and Premiere.',
+        descAr: 'معالجة الحروف العربية المتقطعة والمعكوسة لبرامج التصميم والمونتاج.',
+        keywords: ['فوتوشوب', 'بريمير', 'عربي متقطع', 'adobe'],
     },
     {
-        id: 'prod-wa-link', cat: 'productivity', icon: 'message-circle', status: 'new',
-        title: 'WhatsApp Generator', titleAr: 'رابط واتساب',
-        desc: 'Direct WhatsApp link without saving contact.', descAr: 'رابط واتساب مباشر بدون حفظ الرقم.'
-    },
-
-    // Design Tools (New)
-    {
-        id: 'design-gradient', cat: 'design', icon: 'palette', status: 'new',
-        title: 'CSS Gradient', titleAr: 'منشئ التدرج اللوني',
-        desc: 'Generate CSS for linear gradients.', descAr: 'توليد كود CSS للتدرجات اللونية.'
-    },
-    {
-        id: 'design-shadow', cat: 'design', icon: 'layers', status: 'new',
-        title: 'Box Shadow Gen', titleAr: 'منشئ الظلال',
-        desc: 'Create smooth CSS box shadows.', descAr: 'توليد كود CSS للظلال الناعمة.'
+        id: 'utm',
+        cat: 'text',
+        icon: 'link-2',
+        status: 'added',
+        suite: 'text-seo',
+        featured: true,
+        title: 'UTM Campaign Link Builder',
+        titleAr: 'باني روابط الحملات (UTM)',
+        desc: 'Build clean UTM tracking URLs for marketing campaigns.',
+        descAr: 'إنشاء روابط تتبع UTM منظمة لحملاتك التسويقية وتحليلات جوجل.',
+        keywords: ['utm', 'حملات تسويقية', 'تتبع روابط', 'marketing'],
     },
     {
-        id: 'design-contrast', cat: 'design', icon: 'sun', status: 'new',
-        title: 'Contrast Checker', titleAr: 'تباين الألوان',
-        desc: 'Check text readability (WCAG).', descAr: 'فحص تباين الألوان للقراءة (WCAG).'
+        id: 'text-punc',
+        cat: 'text',
+        icon: 'quote',
+        status: 'added',
+        suite: 'text-seo',
+        title: 'Arabic Punctuation Fixer',
+        titleAr: 'مصحح علامات الترقيم العربية',
+        desc: 'Convert English commas and question marks to Arabic punctuation.',
+        descAr: 'تصحيح الفواصل وعلامات الاستفهام والترقيم في المقالات العربية.',
+        keywords: ['ترقيم عربي', 'فواصل', 'punctuation'],
     },
     {
-        id: 'design-palette', cat: 'design', icon: 'image', status: 'new', // Moved here
-        title: 'Color Extractor', titleAr: 'مستخرج الألوان',
-        desc: 'Extract color palette from any image.', descAr: 'استخراج باليت الألوان من أي صورة.'
+        id: 'social-fancy',
+        cat: 'text',
+        icon: 'sparkles',
+        status: 'new',
+        title: 'Arabic & English Fancy Text',
+        titleAr: 'مزخرف النصوص العربي والإنجليزي',
+        desc: 'Decorate Arabic with Kashida & ornaments or stylish Unicode fonts.',
+        descAr: 'زخرفة النصوص العربية بالكشيدة والإطارات والخطوط الإنجليزية المزخرفة.',
+        keywords: ['زخرفة', 'كشيدة', 'زخرفة اسماء', 'fancy text'],
     },
     {
-        id: 'design-glass', cat: 'design', icon: 'layers', status: 'new',
-        title: 'Glassmorphism', titleAr: 'تأثير الزجاج',
-        desc: 'Generate CSS for glassmorphism.', descAr: 'توليد كود تأثير الزجاج.'
+        id: 'case',
+        cat: 'text',
+        icon: 'case-sensitive',
+        status: 'added',
+        title: 'Case Converter',
+        titleAr: 'محول حالة الأحرف الإنجليزية',
+        desc: 'Convert text between UPPERCASE, lowercase, and Title Case.',
+        descAr: 'تحويل النصوص الإنجليزية بين الأحرف الكبيرة والصغيرة وعناوين الكلمات.',
+        keywords: ['حالة الاحرف', 'uppercase', 'lowercase', 'case'],
     },
     {
-        id: 'design-blob', cat: 'design', icon: 'hexagon', status: 'new',
-        title: 'SVG Blob Generator', titleAr: 'مولد أشكال SVG',
-        desc: 'Create scalable SVG blob shapes.', descAr: 'توليد أشكال عشوائية باستخدام SVG.'
+        id: 'hashtag',
+        cat: 'text',
+        icon: 'hash',
+        status: 'added',
+        title: 'Hashtag Formatter',
+        titleAr: 'مولد ومنسق الهاشتاق',
+        desc: 'Convert keywords into clean social media hashtags.',
+        descAr: 'تحويل الكلمات المفتاحية إلى وسوم هاشتاق منظمة للنشر السريع.',
+        keywords: ['هاشتاق', 'وسوم', 'hashtag'],
     },
     {
-        id: 'design-ratio', cat: 'design', icon: 'maximize', status: 'new',
-        title: 'Aspect Ratio Calc', titleAr: 'حاسبة الأبعاد',
-        desc: 'Calculate aspect ratios easily.', descAr: 'احسب نسبة العرض إلى الارتفاع بسهولة.'
-    },
-
-    // Media (New)
-    {
-        id: 'media-gif', cat: 'media', icon: 'film', status: 'new',
-        title: 'Video to GIF', titleAr: 'فيديو إلى GIF',
-        desc: 'Convert clips to animated GIFs.', descAr: 'تحويل مقاطع الفيديو إلى صور متحركة.'
-    },
-    {
-        id: 'media-mp3', cat: 'media', icon: 'music', status: 'new',
-        title: 'Video to Audio', titleAr: 'فيديو إلى صوت',
-        desc: 'Extract MP3/Audio from video.', descAr: 'استخراج الصوت من ملفات الفيديو.'
+        id: 'text-link',
+        cat: 'text',
+        icon: 'link',
+        status: 'added',
+        title: 'Link Extractor',
+        titleAr: 'استخراج الروابط من النص',
+        desc: 'Extract all URLs from any block of text automatically.',
+        descAr: 'استخلاص جميع الروابط الموجودة داخل أي نص أو مستند في ثوانٍ.',
+        keywords: ['استخراج روابط', 'url extractor', 'links'],
     },
     {
-        id: 'media-rec', cat: 'media', icon: 'mic', status: 'new',
-        title: 'Audio Recorder', titleAr: 'مسجل الصوت',
-        desc: 'Record and download audio clips.', descAr: 'تسجيل المقاطع الصوتية وتحميلها.'
-    },
-    {
-        id: 'media-compress', cat: 'media', icon: 'minimize-2', status: 'new',
-        title: 'Video Compressor', titleAr: 'ضغط الفيديو',
-        desc: 'Reduce video file size using FFmpeg.', descAr: 'تقليل حجم الفيديو باستخدام تقنيات ضغط متقدمة.'
-    },
-    {
-        id: 'media-trim', cat: 'media', icon: 'scissors', status: 'new',
-        title: 'Video Cutter', titleAr: 'قص الفيديو',
-        desc: 'Trim and cut video segments.', descAr: 'قص أجزاء محددة من مقاطع الفيديو.'
-    },
-    {
-        id: 'media-screen-rec', cat: 'media', icon: 'monitor-play', status: 'new',
-        title: 'Screen Recorder', titleAr: 'مسجل الشاشة',
-        desc: 'Record your screen directly from browser.', descAr: 'تسجيل شاشة الكمبيوتر مباشرة من المتصفح.'
-    },
-
-    // Business Tools (New Category)
-    {
-        id: 'bus-margin', cat: 'business', icon: 'percent', status: 'new',
-        title: 'Profit Margin Calculator', titleAr: 'حاسبة هامش الربح',
-        desc: 'Calculate profit margins and net profit.', descAr: 'حساب هامش الربح وصافي الأرباح.'
-    },
-    {
-        id: 'bus-markup', cat: 'business', icon: 'trending-up', status: 'new',
-        title: 'Markup Calculator', titleAr: 'حاسبة الـ Markup',
-        desc: 'Calculate selling price based on cost and markup.', descAr: 'حساب سعر البيع بناءً على التكلفة والربح.'
-    },
-    {
-        id: 'bus-cagr', cat: 'business', icon: 'bar-chart-3', status: 'new',
-        title: 'CAGR Calculator', titleAr: 'حاسبة النمو السنوي (CAGR)',
-        desc: 'Compound Annual Growth Rate calculator.', descAr: 'حساب معدل النمو السنوي المركب.'
-    },
-    {
-        id: 'bus-burn', cat: 'business', icon: 'flame', status: 'new',
-        title: 'Burn Rate Calculator', titleAr: 'حاسبة الـ Burn Rate',
-        desc: 'Estimate startup runway and monthly burn.', descAr: 'تقدير المدة المتبقية لنفاذ السيولة.'
-    },
-
-    // Social Tools (New Category)
-    {
-        id: 'social-bio', cat: 'social', icon: 'link-2', status: 'new',
-        title: 'Bio Link Generator', titleAr: 'منشئ روابط البايو',
-        desc: 'Design a mockup "Link in Bio" page.', descAr: 'تصميم صفحة روابط تواصل اجتماعي احترافية.'
-    },
-    {
-        id: 'social-fancy', cat: 'social', icon: 'sparkles', status: 'new',
-        title: 'Fancy Text Generator', titleAr: 'مزخرف النصوص',
-        desc: 'Convert text to stylish fonts for social media.', descAr: 'تحويل النصوص إلى خطوط مزخرفة وجذابة.'
-    },
-    {
-        id: 'social-hash', cat: 'social', icon: 'hash', status: 'new',
-        title: 'Hashtag Recommender', titleAr: 'مقترح الوسوم (Hashtags)',
-        desc: 'Discover trending hashtags for your niche.', descAr: 'اكتشاف أفضل الوسوم المقترحة لمجالك.'
+        id: 'text-lorem',
+        cat: 'text',
+        icon: 'align-left',
+        status: 'new',
+        title: 'Arabic Lorem Ipsum',
+        titleAr: 'مولد نص عربي عشوائي',
+        desc: 'Generate placeholder Arabic paragraphs for UI design and testing.',
+        descAr: 'توليد فقرات نصية عربية احترافية لتجربة التصاميم والمواقع.',
+        keywords: ['نص عشوائي', 'لوريم', 'lorem ipsum'],
     },
 
-    // Gaming Tools (New Category)
+    // =========================================================================
+    // Content & SEO (6 tools)
+    // =========================================================================
     {
-        id: 'game-dice', cat: 'gaming', icon: 'dice-5', status: 'new',
-        title: 'Dice Roller', titleAr: 'رمي النرد',
-        desc: 'Roll a random interactive dice.', descAr: 'رمي نرد عشوائي مع تأثيرات بصرية.'
+        id: 'text-readtime',
+        cat: 'content',
+        icon: 'book-open',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'Word Counter & Read Time',
+        titleAr: 'عداد الكلمات ووقت القراءة',
+        desc: 'Count words, characters, and estimate reading and speaking time.',
+        descAr: 'حساب عدد الكلمات والحروف والوقت المقدر للقراءة والإلقاء الصوتي.',
+        keywords: ['عداد الكلمات', 'وقت القراءة', 'عدد الحروف', 'word count'],
     },
     {
-        id: 'game-coin', cat: 'gaming', icon: 'circle-dot', status: 'new',
-        title: 'Coin Flipper', titleAr: 'قلب العملة',
-        desc: 'Flip a digital coin for quick decisions.', descAr: 'قلب عملة رقمية (وجه أو ظهر).'
+        id: 'social-sizes',
+        cat: 'content',
+        icon: 'smartphone',
+        status: 'added',
+        suite: 'images',
+        title: 'Social Media Sizes Guide',
+        titleAr: 'دليل مقاسات السوشيال ميديا',
+        desc: 'Reference exact dimensions for posts, stories, and covers.',
+        descAr: 'مرجع سريع للمقاسات الصحيحة لمنشورات وقصص وأغلفة منصات التواصل.',
+        keywords: ['مقاسات التصميم', 'سناب شات', 'انستغرام', 'يوتيوب'],
     },
     {
-        id: 'game-picker', cat: 'gaming', icon: 'user-plus', status: 'new',
-        title: 'Random Name Picker', titleAr: 'مستخرج الفائزين',
-        desc: 'Pick a random winner from a list of names.', descAr: 'اختيار فائز عشوائي من قائمة أسماء.'
-    },
-
-    // Meme (New Image)
-    {
-        id: 'img-meme', cat: 'image', icon: 'smile', status: 'new',
-        title: 'Meme Generator', titleAr: 'صانع الميمز',
-        desc: 'Add text to images for memes.', descAr: 'إضافة نصوص مضحكة للصور.'
-    },
-    // New Suggested Tools
-    {
-        id: 'health-breath', cat: 'health', icon: 'wind', status: 'new',
-        title: 'Breathing Exercise', titleAr: 'تمرين التنفس',
-        desc: 'Relax and focus with guided breathing.', descAr: 'استرخِ وركز مع تمرين التنفس الموجه.'
+        id: 'text-thread',
+        cat: 'content',
+        icon: 'twitter',
+        status: 'new',
+        title: 'X / Twitter Thread Splitter',
+        titleAr: 'مقسّم سلسلة التغريدات (Thread)',
+        desc: 'Split long Arabic articles into numbered 280-char posts.',
+        descAr: 'تقسيم المقالات الطويلة تلقائياً إلى سلسلة تغريدات مرقمة لمنصة X.',
+        keywords: ['ثريد', 'تغريدات', 'تويتر', 'thread'],
     },
     {
-        id: 'prod-reaction', cat: 'productivity', icon: 'zap', status: 'new',
-        title: 'Reaction Time', titleAr: 'سرعة رد الفعل',
-        desc: 'Test how fast you can click.', descAr: 'اختبر سرعة استجابتك.'
+        id: 'content-seo',
+        cat: 'content',
+        icon: 'search',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'SEO Keyword Density Analyzer',
+        titleAr: 'محلل كثافة الكلمات المفتاحية SEO',
+        desc: 'Analyze keyword frequency and density in Arabic or English articles.',
+        descAr: 'قياس تكرار وكثافة الكلمات المفتاحية داخل المقالات لتحسين السيو.',
+        keywords: ['سيو', 'كلمات مفتاحية', 'seo', 'keyword density'],
     },
     {
-        id: 'fin-discount', cat: 'finance', icon: 'tag', status: 'new',
-        title: 'Discount Calc', titleAr: 'حاسبة الخصم',
-        desc: 'Calculate price after discount.', descAr: 'حساب السعر بعد الخصم.'
+        id: 'content-headline',
+        cat: 'content',
+        icon: 'heading',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'Headline Analyzer',
+        titleAr: 'محلل جاذبية العناوين',
+        desc: 'Evaluate article headline length, clarity, and impact score.',
+        descAr: 'تقييم قوة وجاذبية عناوين المقالات والفيديوهات لتحسين نسبة النقر.',
+        keywords: ['عناوين', 'مقالات', 'تحليل العنوان', 'headline'],
     },
     {
-        id: 'time-add', cat: 'time', icon: 'calendar-plus', status: 'new',
-        title: 'Date Adder', titleAr: 'ضيف التاريخ',
-        desc: 'Add days/months to a date.', descAr: 'إضافة أيام أو شهور لتاريخ معين.'
-    },
-    {
-        id: 'dev-screen', cat: 'developer', icon: 'monitor', status: 'new',
-        title: 'Screen Info', titleAr: 'معلومات الشاشة',
-        desc: 'View screen resolution and specs.', descAr: 'عرض دقة الشاشة والمواصفات.'
-    },
-    {
-        id: 'ai-text', cat: 'ai-tools', icon: 'sparkles', status: 'new',
-        title: 'AI Text Assistant', titleAr: 'مساعد النصوص الذكي',
-        desc: 'AI-powered text summarization and editing.', descAr: 'تبسيط وتحسين النصوص بالذكاء الاصطناعي.'
-    },
-    {
-        id: 'ai-image', cat: 'ai-tools', icon: 'image', status: 'new',
-        title: 'AI Image Generator', titleAr: 'مولد الصور الذكي',
-        desc: 'Generate images from text descriptions using AI.', descAr: 'توليد الصور من وصف نصي باستخدام الذكاء الاصطناعي.'
-    },
-
-    // --- PHASE 3 PREMIUM TOOLS ---
-
-    // Design
-    {
-        id: 'design-mockup', cat: 'design', icon: 'smartphone', status: 'new',
-        title: 'Mockup Generator', titleAr: 'صانع الموك أب',
-        desc: 'Create beautiful device mockups.', descAr: 'توليد موك أب احترافي للأجهزة.'
-    },
-    {
-        id: 'design-codeimg', cat: 'design', icon: 'code', status: 'new',
-        title: 'Code to Image', titleAr: 'أكواد إلى صور',
-        desc: 'Convert code snippets to beautiful images.', descAr: 'تحويل الأكواد البرمجية إلى صور بتصميم جميل.'
-    },
-    {
-        id: 'design-anim', cat: 'design', icon: 'zap', status: 'new',
-        title: 'CSS Animation Builder', titleAr: 'منشئ الأنيميشن CSS',
-        desc: 'Build keyframe animations visually.', descAr: 'بناء حركات CSS والأنيميشن بصرياً.'
+        id: 'content-faq',
+        cat: 'content',
+        icon: 'message-square',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'FAQ Schema JSON-LD Generator',
+        titleAr: 'مولد سكيما الأسئلة الشائعة (FAQ)',
+        desc: 'Generate clean JSON-LD FAQPage schema markup for Google SEO.',
+        descAr: 'توليد كود JSON-LD للأسئلة الشائعة لتحسين ظهور موقعك في نتائج جوجل.',
+        keywords: ['faq schema', 'json-ld', 'سكيما', 'seo'],
     },
 
-    // Developer
+    // =========================================================================
+    // Developer Utilities (15 tools)
+    // =========================================================================
     {
-        id: 'dev-docker', cat: 'developer', icon: 'box', status: 'new',
-        title: 'Docker Compose Gen', titleAr: 'مولد Docker Compose',
-        desc: 'Generate common docker-compose.yml files.', descAr: 'توليد ملفات Docker Compose بسهولة.'
+        id: 'dev-json',
+        cat: 'developer',
+        icon: 'braces',
+        status: 'added',
+        suite: 'developer',
+        featured: true,
+        title: 'JSON Formatter & Validator',
+        titleAr: 'منسق وفاحص JSON',
+        desc: 'Format, validate, sort keys, and minify JSON locally.',
+        descAr: 'تنسيق والتحقق من صحة أكواد JSON وضغطها أو ترتيب مفاتيحها فوراً.',
+        keywords: ['json', 'تنسيق json', 'فحص json', 'formatter'],
     },
     {
-        id: 'dev-sql', cat: 'developer', icon: 'database', status: 'new',
-        title: 'SQL Formatter', titleAr: 'منسق SQL',
-        desc: 'Format and beautify SQL queries.', descAr: 'تنسيق قوالب واستعلامات قواعد البيانات SQL.'
+        id: 'dev-sql',
+        cat: 'developer',
+        icon: 'database',
+        status: 'new',
+        suite: 'developer',
+        title: 'SQL Formatter & Minifier',
+        titleAr: 'منسق استعلامات SQL',
+        desc: 'Format and beautify SQL queries cleanly in your browser.',
+        descAr: 'تنسيق وتجميل أو ضغط استعلامات قواعد البيانات SQL بسهولة.',
+        keywords: ['sql', 'قواعد بيانات', 'تنسيق sql', 'formatter'],
     },
     {
-        id: 'dev-colors', cat: 'developer', icon: 'palette', status: 'new',
-        title: 'Color Space Converter', titleAr: 'محول الألوان',
-        desc: 'Convert HEX, RGB, HSL and CMYK.', descAr: 'التحويل بين مساحات وأنظمة الألوان HEX/RGB.'
-    },
-
-    // Content
-    {
-        id: 'content-seo', cat: 'content', icon: 'search', status: 'new',
-        title: 'SEO Keyword Analyzer', titleAr: 'محلل الكلمات المفتاحية',
-        desc: 'Analyze target keywords density.', descAr: 'تحليل كثافة الكلمات المفتاحية والمنافسة.'
-    },
-    {
-        id: 'content-headline', cat: 'content', icon: 'heading', status: 'new',
-        title: 'Headline Analyzer', titleAr: 'محلل العناوين الجاذبة',
-        desc: 'Score your article headlines.', descAr: 'تقييم مدى جاذبية عناوين المقالات.'
+        id: 'dev-regex',
+        cat: 'developer',
+        icon: 'regex',
+        status: 'added',
+        suite: 'developer',
+        title: 'Regex Tester',
+        titleAr: 'فاحص التعابير النمطية (Regex)',
+        desc: 'Test regular expressions live with flags and Arabic/Saudi presets.',
+        descAr: 'اختبار التعابير المنطقية Regex بشكل حي مع أنماط جاهزة للجوال والآيبان.',
+        keywords: ['regex', 'تعابير نمطية', 'فاحص regex'],
     },
     {
-        id: 'content-faq', cat: 'content', icon: 'message-square', status: 'new',
-        title: 'FAQ Schema Gen', titleAr: 'مولد أسئلة شائعة Schema',
-        desc: 'Generate JSON-LD FAQ Schema.', descAr: 'توليد السكيما الخاصة بالأسئلة الشائعة.'
-    },
-
-    // Business & Finance
-    {
-        id: 'finance-breakeven', cat: 'finance', icon: 'bar-chart', status: 'new',
-        title: 'Break-Even Calculator', titleAr: 'نقطة التعادل',
-        desc: 'Calculate business break-even point.', descAr: 'حساب نقطة التعادل للمشاريع التجارية.'
-    },
-    {
-        id: 'finance-runway', cat: 'finance', icon: 'plane-takeoff', status: 'new',
-        title: 'Startup Runway', titleAr: 'المدرج المالي',
-        desc: 'Calculate startup cash runway.', descAr: 'حساب المدرج المالي والمدة قبل نفاذ الكاش.'
-    },
-
-    // Health & Time
-    {
-        id: 'life-timezone', cat: 'health', icon: 'globe', status: 'new',
-        title: 'Timezone Scheduler', titleAr: 'منسق أوقات الاجتماعات',
-        desc: 'Schedule across different time zones.', descAr: 'تنسيق الاجتماعات عبر مناطق زمنية مختلفة.'
+        id: 'dev-jwt',
+        cat: 'developer',
+        icon: 'key',
+        status: 'new',
+        suite: 'developer',
+        title: 'JWT Decoder',
+        titleAr: 'فاحص ومحلل JWT',
+        desc: 'Decode UTF-8 JWT headers, payloads, and inspect expiry locally.',
+        descAr: 'فك ترميز رموز JWT وفحص الترويسة والمحتوى وحالة الصلاحية محلياً.',
+        keywords: ['jwt', 'token', 'فك تشفير jwt'],
     },
     {
-        id: 'life-fasting', cat: 'health', icon: 'clock', status: 'new',
-        title: 'Fasting Tracker', titleAr: 'متتبع الصيام المتقطع',
-        desc: 'Track intermittent fasting periods.', descAr: 'تتبع أوقات الصيام المتقطع والإفطار.'
+        id: 'dev-hash',
+        cat: 'developer',
+        icon: 'fingerprint',
+        status: 'added',
+        suite: 'developer',
+        title: 'SHA-256 / SHA-512 Hash Generator',
+        titleAr: 'مولد الهاش (SHA-256 / SHA-512)',
+        desc: 'Compute cryptographic hashes locally via Web Crypto API.',
+        descAr: 'توليد بصمات التشفير SHA-256 وSHA-384 وSHA-512 محلياً عبر Web Crypto.',
+        keywords: ['sha256', 'sha512', 'hash', 'تشفير', 'هاش'],
     },
     {
-        id: 'life-pregnancy', cat: 'health', icon: 'baby', status: 'new',
-        title: 'Pregnancy Calculator', titleAr: 'حاسبة موعد الولادة',
-        desc: 'Calculate expected delivery date.', descAr: 'حساب موعد الولادة المتوقع بناءً على آخر دورة.'
-    },
-    // --- PHASE 6 TOOLS ---
-    {
-        id: 'dev-json-csv', cat: 'developer', icon: 'file-spreadsheet', status: 'new',
-        title: 'JSON to CSV', titleAr: 'تحويل JSON إلى CSV',
-        desc: 'Convert JSON data to CSV format.', descAr: 'تحويل بيانات JSON إلى تنسيق CSV.'
-    },
-    {
-        id: 'dev-xml', cat: 'developer', icon: 'code-2', status: 'new',
-        title: 'XML Formatter', titleAr: 'منسق XML',
-        desc: 'Format and beautify XML strings.', descAr: 'تنسيق وتجميل نصوص XML.'
+        id: 'dev-base64',
+        cat: 'developer',
+        icon: 'binary',
+        status: 'added',
+        suite: 'developer',
+        title: 'Base64 UTF-8 Encoder',
+        titleAr: 'ترميز وفك Base64',
+        desc: 'Encode and decode Base64 & Base64URL with full Arabic UTF-8 support.',
+        descAr: 'ترميز وفك ترميز نصوص Base64 مع دعم كامل للغة العربية UTF-8.',
+        keywords: ['base64', 'utf8', 'ترميز'],
     },
     {
-        id: 'dev-html-ent', cat: 'developer', icon: 'brackets', status: 'new',
-        title: 'HTML Entity Encoder', titleAr: 'ترميز كيانات HTML',
-        desc: 'Encode/Decode HTML special characters.', descAr: 'ترميز وفك ترميز أحرف HTML الخاصة.'
+        id: 'dev-url',
+        cat: 'developer',
+        icon: 'link',
+        status: 'added',
+        suite: 'developer',
+        title: 'URL Encoder & Query Parser',
+        titleAr: 'ترميز وتحليل الروابط (URL)',
+        desc: 'Encode/decode URL strings and inspect query parameters.',
+        descAr: 'ترميز وفك ترميز الروابط العربية وتحليل معاملات الاستعلام (Query Params).',
+        keywords: ['url encode', 'ترميز الروابط', 'query params'],
     },
     {
-        id: 'fin-comm', cat: 'finance', icon: 'badge-percent', status: 'new',
-        title: 'Commission Calc', titleAr: 'حاسبة العمولات',
-        desc: 'Calculate sales commission rates.', descAr: 'حساب نسبة وعمولة المبيعات.'
+        id: 'dev-diff',
+        cat: 'developer',
+        icon: 'git-compare',
+        status: 'added',
+        suite: 'text-seo',
+        title: 'Text Diff Comparator',
+        titleAr: 'مقارنة الفروقات بين النصوص (Diff)',
+        desc: 'Compare two texts line-by-line with added and removed highlights.',
+        descAr: 'مقارنة نصين سطراً بسطر وإبراز الإضافات والمحذوفات بدقة.',
+        keywords: ['مقارنة نصوص', 'diff', 'فروقات'],
     },
     {
-        id: 'fin-salary-hour', cat: 'finance', icon: 'clock', status: 'new',
-        title: 'Salary to Hourly', titleAr: 'تحويل الراتب لساعات',
-        desc: 'Convert annual salary to hourly rate.', descAr: 'تحويل الراتب السنوي إلى أجرة بالساعة.'
+        id: 'dev-json-csv',
+        cat: 'developer',
+        icon: 'file-spreadsheet',
+        status: 'new',
+        suite: 'pdf',
+        featured: true,
+        title: 'Excel / CSV ↔ JSON Converter',
+        titleAr: 'محول Excel وCSV إلى JSON والعكس',
+        desc: 'Convert .xlsx, .csv, and JSON bidirectionally with Arabic UTF-8 BOM.',
+        descAr: 'تحويل ملفات إكسل (XLSX) وCSV إلى JSON والعكس مع دعم كامل للعربية.',
+        keywords: ['excel', 'csv', 'json', 'xlsx', 'اكسل'],
     },
     {
-        id: 'fin-tax-global', cat: 'finance', icon: 'globe', status: 'new',
-        title: 'Global Tax Calc', titleAr: 'حاسبة الضرائب العالمية',
-        desc: 'Calculate sales tax for any region.', descAr: 'حساب ضريبة المبيعات لأي منطقة.'
+        id: 'dev-cron',
+        cat: 'developer',
+        icon: 'clock',
+        status: 'new',
+        suite: 'developer',
+        title: 'Cron Schedule Generator',
+        titleAr: 'مولد جداول Cron',
+        desc: 'Build and copy Cron expressions for scheduled jobs.',
+        descAr: 'توليد تعبيرات Cron للمهام المجدولة مع قوالب جاهزة.',
+        keywords: ['cron', 'جدولة مهام', 'crontab'],
     },
     {
-        id: 'social-yt-thumb', cat: 'social', icon: 'youtube', status: 'new',
-        title: 'YT Thumbnail Seer', titleAr: 'مستخرج صور اليوتيوب',
-        desc: 'Get thumbnails from Youtube URLs.', descAr: 'استخراج الصور المصغرة من روابط يوتيوب.'
+        id: 'dev-meta',
+        cat: 'developer',
+        icon: 'code',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'Meta Tags & OpenGraph Generator',
+        titleAr: 'مولد وسوم الميتا (Meta Tags)',
+        desc: 'Generate SEO, OpenGraph, and X Card meta tags.',
+        descAr: 'توليد وسوم SEO وOpenGraph وبطاقات المشاركة لمواقع الويب.',
+        keywords: ['meta tags', 'opengraph', 'ميتا تاج', 'seo'],
     },
     {
-        id: 'prod-morse', cat: 'productivity', icon: 'radio', status: 'new',
-        title: 'Morse Code', titleAr: 'شفرة مورس',
-        desc: 'Encode and decode Morse code.', descAr: 'تشفير وفك تشفير نصوص مورس.'
+        id: 'dev-colors',
+        cat: 'developer',
+        icon: 'palette',
+        status: 'new',
+        suite: 'images',
+        title: 'Color Space Converter',
+        titleAr: 'محول أنظمة الألوان (HEX/RGB/HSL)',
+        desc: 'Convert interactively between HEX, RGB, and HSL color values.',
+        descAr: 'التحويل التفاعلي بين أنظمة الألوان HEX وRGB وHSL مع معاينة التباين.',
+        keywords: ['hex', 'rgb', 'hsl', 'محول الوان', 'colors'],
     },
     {
-        id: 'prod-bases', cat: 'productivity', icon: 'binary', status: 'new',
-        title: 'Number Bases', titleAr: 'محول الأنظمة الرقمية',
-        desc: 'Convert Binary, Hex, and Dec.', descAr: 'التحويل بين الأنظمة الثنائية والعشرية والست عشرية.'
+        id: 'dev-unix',
+        cat: 'developer',
+        icon: 'calendar',
+        status: 'new',
+        suite: 'developer',
+        title: 'Unix Timestamp Converter',
+        titleAr: 'محول طابع الوقت Unix',
+        desc: 'Convert Unix timestamps (seconds/ms) to readable dates.',
+        descAr: 'التحويل السريع بين طابع الوقت Unix والتاريخ والوقت المقروء.',
+        keywords: ['unix', 'timestamp', 'epoch', 'طابع زمني'],
     },
     {
-        id: 'prod-list', cat: 'productivity', icon: 'list-ordered', status: 'new',
-        title: 'List Processor', titleAr: 'معالج القوائم',
-        desc: 'Sort, reverse, and clean lists.', descAr: 'ترتيب وتنسيق وتنظيف القوائم.'
-    },
-    // --- PHASE 7 TOOLS ---
-    {
-        id: 'ai-email-prof', cat: 'ai-tools', icon: 'mail', status: 'new',
-        title: 'Email Professionalizer', titleAr: 'احترافية المراسلات',
-        desc: 'Make your emails sound professional.', descAr: 'تحويل الرسائل العادية إلى رسائل رسمية واحترافية.'
-    },
-    {
-        id: 'ai-sentiment', cat: 'ai-tools', icon: 'smile', status: 'new',
-        title: 'Sentiment Analyzer', titleAr: 'محلل المشاعر',
-        desc: 'Analyze text emotion and tone.', descAr: 'تحليل نبرة النصوص والمشاعر (إيجابي/سلبي).'
+        id: 'dev-screen',
+        cat: 'developer',
+        icon: 'monitor',
+        status: 'new',
+        suite: 'developer',
+        title: 'Screen & Viewport Info',
+        titleAr: 'معلومات الشاشة والمتصفح',
+        desc: 'Inspect viewport size, screen resolution, and pixel density.',
+        descAr: 'عرض دقة الشاشة وأبعاد نافذة المتصفح وكثافة البكسل لجهازك.',
+        keywords: ['دقة الشاشة', 'viewport', 'screen info'],
     },
     {
-        id: 'ai-tiktok-hook', cat: 'ai-tools', icon: 'video', status: 'new',
-        title: 'TikTok Viral Hooks', titleAr: 'خطافات تيك توك',
-        desc: 'Generate viral hooks for short videos.', descAr: 'توليد جمل خطافية تجذب المشاهدين لمقاطع الفيديو.'
-    },
-    {
-        id: 'design-font-pair', cat: 'design', icon: 'type', status: 'new',
-        title: 'Font Pairer', titleAr: 'متناسق الخطوط',
-        desc: 'Get matching Google Font pairs.', descAr: 'اقتراح خطوط متناسقة لتصميماتك.'
-    },
-    {
-        id: 'design-chart', cat: 'design', icon: 'bar-chart', status: 'new',
-        title: 'Simple Chart Maker', titleAr: 'صانع الرسوم البيانية',
-        desc: 'Create simple charts from data.', descAr: 'تحويل الأرقام إلى رسوم بيانية بسيطة.'
-    },
-    {
-        id: 'design-mindmap', cat: 'design', icon: 'network', status: 'new',
-        title: 'Mind Map Tree', titleAr: 'خريطة ذهنية نصية',
-        desc: 'Convert lists into visual mind maps.', descAr: 'تحويل القوائم إلى خرائط ذهنية مرئية.'
-    },
-    {
-        id: 'fin-rent-buy', cat: 'finance', icon: 'home', status: 'new',
-        title: 'Rent vs Buy', titleAr: 'استئجار أم شراء؟',
-        desc: 'Compare renting vs buying real estate.', descAr: 'مقارنة مالية بين خياري الاستئجار والشراء.'
-    },
-    {
-        id: 'fin-fire', cat: 'finance', icon: 'flame', status: 'new',
-        title: 'FIRE Calculator', titleAr: 'حاسبة الاستقلال المالي',
-        desc: 'Calculate financial independence.', descAr: 'حساب متى يمكنك التقاعد والوصول للاستقلال المالي.'
-    },
-    {
-        id: 'fin-marketing', cat: 'finance', icon: 'target', status: 'new',
-        title: 'Marketing Metrics', titleAr: 'مقاييس التسويق',
-        desc: 'Calculate CTR, CPC, and CAC.', descAr: 'حساب مؤشرات أداء الحملات التسويقية.'
-    },
-    {
-        id: 'tech-ua-parser', cat: 'developer', icon: 'monitor', status: 'new',
-        title: 'User-Agent Parser', titleAr: 'محلل بيانات المتصفح',
-        desc: 'Extract device and browser info.', descAr: 'استخراج تفاصيل الجهاز والمتصفح ونظام التشغيل.'
-    },
-    {
-        id: 'tech-base64-img', cat: 'developer', icon: 'file-image', status: 'new',
-        title: 'Base64 Image Decoder', titleAr: 'معاين Base64 صور',
-        desc: 'Preview images from Base64 strings.', descAr: 'معاينة الصور المشفرة بكود Base64 فوراً.'
-    },
-    {
-        id: 'life-moon', cat: 'time', icon: 'moon', status: 'new',
-        title: 'Moon Phase', titleAr: 'أطوار القمر',
-        desc: 'View current lunar cycle state.', descAr: 'عرض حالة وشكل القمر الحالية.'
-    },
-    {
-        id: 'life-habits-heat', cat: 'health', icon: 'grid', status: 'new',
-        title: 'Habit Heatmap', titleAr: 'خريطة تتبع العادات',
-        desc: 'Visualize your consistency.', descAr: 'تصوير مستوى الاستمرارية في عاداتك اليومية.'
-    },
-    {
-        id: 'biz-card', cat: 'business', icon: 'credit-card', status: 'new',
-        title: 'Biz Card Visualizer', titleAr: 'معاين بطاقات العمل',
-        desc: 'Preview business card layouts.', descAr: 'تخطيط ومعاينة تصميم بطاقة العمل الخاصة بك.'
-    },
-    {
-        id: 'biz-profit', cat: 'business', icon: 'trending-up', status: 'new',
-        title: 'Profit/Loss Calc', titleAr: 'حاسبة الأرباح والخسائر',
-        desc: 'Track business performance.', descAr: 'حساب صافي الأرباح والخسائر الشهرية.'
-    },
-    {
-        id: 'biz-runway', cat: 'business', icon: 'plane-takeoff', status: 'new',
-        title: 'SaaS Runway', titleAr: 'حاسبة الاستمرارية - Runway',
-        desc: 'How long your startup survives.', descAr: 'حساب المدة المتبقية لاستمرارية شركتك الناشئة.'
-    },
-    {
-        id: 'health-deficit', cat: 'health', icon: 'minus-circle', status: 'new',
-        title: 'Calorie Deficit', titleAr: 'حاسبة عجز السعرات',
-        desc: 'Calculate weight loss calories.', descAr: 'حساب السعرات المطلوبة لإنقاص الوزن.'
-    },
-    {
-        id: 'health-bodyfat', cat: 'health', icon: 'user', status: 'new',
-        title: 'Body Fat % (Navy)', titleAr: 'نسبة الدهون (Navy)',
-        desc: 'Estimate body fat percentage.', descAr: 'تقدير نسبة دهون الجسم باستخدام القياسات.'
-    },
-    {
-        id: 'health-ideal', cat: 'health', icon: 'scale', status: 'new',
-        title: 'Ideal Weight', titleAr: 'حاسبة الوزن المثالي',
-        desc: 'Get your health target weight.', descAr: 'معرفة الوزن المثالي المناسب لطولك وجسمك.'
-    },
-    {
-        id: 'ai-persona', cat: 'ai-tools', icon: 'user-plus', status: 'new',
-        title: 'AI Persona Gen', titleAr: 'مولد شخصيات الذكاء الاصطناعي',
-        desc: 'Create AI assistant roles.', descAr: 'توليد أوامر برمجية (Prompts) لتقمص أدوار مختلفة.'
-    },
-    {
-        id: 'ai-syllabus', cat: 'ai-tools', icon: 'book', status: 'new',
-        title: 'Syllabus Generator', titleAr: 'مولد المناهج الدراسية',
-        desc: 'Create learning paths.', descAr: 'تخطيط مسار تعليمي متكامل لأي موضوع.'
-    },
-    {
-        id: 'ai-product', cat: 'ai-tools', icon: 'shopping-bag', status: 'new',
-        title: 'Product Description', titleAr: 'صانع وصف المنتجات',
-        desc: 'AI e-commerce content.', descAr: 'كتابة وصف جذاب واحترافي للمنتجات بريدياً.'
-    },
-    {
-        id: 'dev-unix', cat: 'developer', icon: 'calendar', status: 'new',
-        title: 'Unix Timestamp', titleAr: 'محول التاريخ - Unix',
-        desc: 'Date to Unix conversion.', descAr: 'التحويل بين التاريخ العادي وطابع Unix الزمني.'
-    },
-    {
-        id: 'dev-color-pro', cat: 'developer', icon: 'pipette', status: 'new',
-        title: 'Color Pro', titleAr: 'محول الألوان المتقدم',
-        desc: 'HEX/RGB/HSL conversion.', descAr: 'تحويل الألوان واقتراح أكواد Tailwind المناسبة.'
-    },
-    {
-        id: 'dev-binary', cat: 'developer', icon: 'binary', status: 'new',
-        title: 'Binary Visualizer', titleAr: 'معاين البيانات الثنائية',
-        desc: 'Preview binary as visuals.', descAr: 'تحويل ومعاينة البيانات الثنائية بشكل مرئي.'
-    },
-    {
-        id: 'life-trip', cat: 'productivity', icon: 'luggage', status: 'new',
-        title: 'Trip Splitter', titleAr: 'مقسم مصاريف الرحلات',
-        desc: 'Split group travel costs.', descAr: 'توزيع التكاليف بين أفراد المجموعة في السفر.'
-    },
-    {
-        id: 'life-recipe', cat: 'productivity', icon: 'utensils', status: 'new',
-        title: 'Recipe Scaler', titleAr: 'ميزان وصفات الطعام',
-        desc: 'Scale ingredient quantities.', descAr: 'تعديل كميات المكونات حسب عدد الأشخاص.'
-    },
-    {
-        id: 'life-year', cat: 'time', icon: 'hourglass', status: 'new',
-        title: 'Year Progress', titleAr: 'تقدم العام الحالي',
-        desc: 'Visual year progress bar.', descAr: 'متابعة ما تم استهلاكه من العام الحالي مئوياً.'
+        id: 'tech-base64-img',
+        cat: 'developer',
+        icon: 'file-image',
+        status: 'new',
+        suite: 'developer',
+        title: 'Base64 Image Previewer',
+        titleAr: 'معاين صور Base64',
+        desc: 'Preview Base64-encoded image data URIs safely in your browser.',
+        descAr: 'معاينة الصور المشفرة بصيغة Base64 فوراً داخل المتصفح.',
+        keywords: ['base64 image', 'معاينة صورة', 'data uri'],
     },
 
-    // --- أدوات جديدة مضافة ---
+    // =========================================================================
+    // Productivity (13 tools)
+    // =========================================================================
     {
-        id: 'fin-compare-offers', cat: 'finance', icon: 'scale', status: 'new',
-        title: 'Offer Comparison', titleAr: 'مقارنة العروض والصفقات',
-        desc: 'Compare two offers by price, discount, and value.', descAr: 'قارن بين عرضين من حيث السعر والخصم والقيمة الحقيقية.'
+        id: 'qr',
+        cat: 'productivity',
+        icon: 'qr-code',
+        status: 'existing',
+        suite: 'images',
+        featured: true,
+        title: 'QR Code Generator',
+        titleAr: 'صانع الباركود (QR)',
+        desc: 'Create local high-resolution QR codes for links and text.',
+        descAr: 'إنشاء وتحميل رموز QR عالية الجودة للروابط والنصوص محلياً بدون خوادم.',
+        keywords: ['باركود', 'qr code', 'رمز استجابة سريعة'],
     },
     {
-        id: 'prod-video-summary', cat: 'productivity', icon: 'youtube', status: 'new',
-        title: 'YouTube Summary Link', titleAr: 'ملخص فيديو يوتيوب',
-        desc: 'Open an AI summary for any YouTube video.', descAr: 'افتح ملخص ذكي لأي فيديو يوتيوب من رابطه مباشرة.'
+        id: 'password',
+        cat: 'productivity',
+        icon: 'lock',
+        status: 'added',
+        suite: 'developer',
+        featured: true,
+        title: 'Strong Password Generator',
+        titleAr: 'مولد كلمات المرور القوية',
+        desc: 'Generate strong, secure random passwords locally.',
+        descAr: 'إنشاء كلمات مرور قوية وعشوائية وآمنة محلياً لحماية حساباتك.',
+        keywords: ['كلمة مرور', 'باسورد', 'password'],
     },
     {
-        id: 'fin-trip-cost', cat: 'finance', icon: 'car', status: 'new',
-        title: 'Trip Cost Calculator', titleAr: 'حاسبة تكلفة الرحلة',
-        desc: 'Calculate fuel cost for a road trip.', descAr: 'حساب تكلفة البنزين والرحلة بالسيارة بين مدينتين.'
+        id: 'prod-wa-link',
+        cat: 'productivity',
+        icon: 'message-circle',
+        status: 'new',
+        suite: 'text-seo',
+        title: 'WhatsApp Direct Link Builder',
+        titleAr: 'صانع رابط واتساب المباشر',
+        desc: 'Create direct wa.me WhatsApp chat links with prefilled message.',
+        descAr: 'إنشاء رابط واتساب مباشر مع رسالة جاهزة بدون الحاجة لحفظ الرقم.',
+        keywords: ['رابط واتساب', 'wa.me', 'واتساب مباشر', 'whatsapp'],
     },
     {
-        id: 'prod-username', cat: 'productivity', icon: 'at-sign', status: 'new',
-        title: 'Username Generator', titleAr: 'مولد أسماء المستخدمين',
-        desc: 'Generate unique usernames from your name.', descAr: 'توليد أسماء مستخدمين فريدة من اسمك أو كلمة اخترتها.'
+        id: 'unit',
+        cat: 'productivity',
+        icon: 'ruler',
+        status: 'existing',
+        title: 'Unit Converter',
+        titleAr: 'محول الوحدات',
+        desc: 'Convert length, weight, and temperature units instantly.',
+        descAr: 'تحويل سريع بين وحدات الطول والوزن ودرجة الحرارة.',
+        keywords: ['تحويل وحدات', 'متر', 'كيلو', 'حرارة', 'units'],
     },
     {
-        id: 'text-abbrev', cat: 'text', icon: 'book-marked', status: 'new',
-        title: 'Arabic Abbreviations', titleAr: 'قاموس الاختصارات العربية',
-        desc: 'Expand common Arabic abbreviations (ص، م، هـ).', descAr: 'شرح الاختصارات العربية الشائعة مثل (ص، م، جدة= جامعة...).'
+        id: 'prod-pomodoro',
+        cat: 'productivity',
+        icon: 'timer-reset',
+        status: 'new',
+        title: 'Pomodoro Focus Timer',
+        titleAr: 'مؤقت بومودورو للتركيز',
+        desc: 'Stay focused with 25-minute work and 5-minute break cycles.',
+        descAr: 'مؤقت تقنية بومودورو لتقسيم وقت العمل والراحة ورفع الإنتاجية.',
+        keywords: ['بومودورو', 'تركيز', 'مؤقت دراسة', 'pomodoro'],
     },
     {
-        id: 'fin-contract-gen', cat: 'productivity', icon: 'file-signature', status: 'new',
-        title: 'Service Contract Gen', titleAr: 'مولد عقود الخدمات',
-        desc: 'Generate a simple freelance service contract.', descAr: 'توليد عقد خدمة بسيط لعمل حر أو مشروع صغير.'
+        id: 'life-bill',
+        cat: 'productivity',
+        icon: 'calculator',
+        status: 'new',
+        title: 'Bill Splitter',
+        titleAr: 'حاسبة القطة وتقسيم الفاتورة',
+        desc: 'Split restaurant bills and tips fairly among friends.',
+        descAr: 'تقسيم الفاتورة والضريبة بين الأصدقاء بسهولة وعدالة.',
+        keywords: ['قطة', 'تقسيم الفاتورة', 'مطعم', 'bill splitter'],
     },
     {
-        id: 'fin-gold-zakat', cat: 'saudi', icon: 'gem', status: 'new',
-        title: 'Gold Zakat Calculator', titleAr: 'حاسبة زكاة الذهب',
-        desc: 'Calculate Zakat on gold by grams or riyals.', descAr: 'احسب زكاة الذهب الخاص بك بالجرام أو بالريال السعودي.'
+        id: 'prod-reaction',
+        cat: 'productivity',
+        icon: 'zap',
+        status: 'new',
+        title: 'Reaction Time Test',
+        titleAr: 'اختبار سرعة رد الفعل',
+        desc: 'Measure your visual reaction speed in milliseconds.',
+        descAr: 'اختبر سرعة استجابتك البصرية بالملي ثانية.',
+        keywords: ['رد الفعل', 'سرعة الاستجابة', 'reaction'],
     },
     {
-        id: 'prod-reading-plan', cat: 'productivity', icon: 'book-open-check', status: 'new',
-        title: 'Reading Plan', titleAr: 'خطة قراءة كتاب',
-        desc: 'Plan pages per day to finish a book.', descAr: 'خطط لإنهاء كتاب بتحديد عدد الصفحات يومياً وموعد الانتهاء.'
+        id: 'prod-morse',
+        cat: 'productivity',
+        icon: 'radio',
+        status: 'new',
+        title: 'Morse Code Translator',
+        titleAr: 'محول شفرة مورس',
+        desc: 'Encode and decode text to international Morse code.',
+        descAr: 'تحويل النصوص إلى شفرة مورس العالمية وفك تشفيرها.',
+        keywords: ['مورس', 'تشفير مورس', 'morse'],
     },
     {
-        id: 'saudi-rett', cat: 'saudi', icon: 'landmark', status: 'new',
-        title: 'Real Estate Tax (RETT)', titleAr: 'حاسبة التصرفات العقارية وإعفاء المسكن',
-        desc: 'Calculate 5% RETT tax with first-home buyer exemption.', descAr: 'حساب ضريبة التصرفات العقارية 5% مع إعفاء المسكن الأول للمواطن وعمولة السعي.'
+        id: 'prod-bases',
+        cat: 'productivity',
+        icon: 'binary',
+        status: 'new',
+        title: 'Number Base Converter',
+        titleAr: 'محول الأنظمة العددية',
+        desc: 'Convert between Binary, Decimal, Octal, and Hexadecimal.',
+        descAr: 'التحويل الفوري بين الأنظمة الثنائية والعشرية والست عشرية.',
+        keywords: ['ثنائي', 'عشري', 'ست عشري', 'binary', 'hex'],
     },
     {
-        id: 'saudi-mortgage', cat: 'finance', icon: 'calculator', status: 'new',
-        title: 'Mortgage Affordability', titleAr: 'حاسبة التمويل العقاري والقدرة الشرائية',
-        desc: 'Estimate maximum monthly installment and financing capacity.', descAr: 'تقدير أقصى قسط شهري ومبلغ التمويل العقاري التقريبي بناءً على الراتب والاستقطاع.'
+        id: 'prod-list',
+        cat: 'productivity',
+        icon: 'list-ordered',
+        status: 'new',
+        title: 'List Processor & Sorter',
+        titleAr: 'معالج وترتيب القوائم',
+        desc: 'Sort, deduplicate, reverse, and clean text lists.',
+        descAr: 'ترتيب القوائم أبجدياً وإزالة التكرارات وتنظيف الأسطر.',
+        keywords: ['ترتيب قوائم', 'ازالة التكرار', 'list'],
     },
     {
-        id: 'finance-stock-zakat', cat: 'finance', icon: 'trending-up', status: 'new',
-        title: 'Stock Market Zakat', titleAr: 'حاسبة زكاة الأسهم والمحافظ الاستثمارية',
-        desc: 'Calculate Zakat on stocks for trading or long-term investment.', descAr: 'حساب زكاة المحفظة الاستثمارية وأسهم المضاربة أو الاستثمار طويل الأجل بدقة.'
-    }
+        id: 'life-recipe',
+        cat: 'productivity',
+        icon: 'utensils',
+        status: 'new',
+        title: 'Recipe Scaler',
+        titleAr: 'ميزان ومضاعف وصفات الطعام',
+        desc: 'Scale recipe ingredient quantities for any number of servings.',
+        descAr: 'تعديل مقادير الوصفات تلقائياً حسب عدد الأشخاص.',
+        keywords: ['وصفات', 'طبخ', 'مقادير', 'recipe'],
+    },
+    {
+        id: 'fin-contract-gen',
+        cat: 'productivity',
+        icon: 'file-signature',
+        status: 'new',
+        title: 'Service Contract Generator',
+        titleAr: 'مولد عقود العمل الحر والخدمات',
+        desc: 'Draft a clear Arabic freelance service agreement.',
+        descAr: 'صياغة مسودة عقد تقديم خدمات عربي جاهز للطباعة والنسخ.',
+        keywords: ['عقد خدمات', 'عمل حر', 'نموذج عقد', 'contract'],
+    },
+    {
+        id: 'prod-reading-plan',
+        cat: 'productivity',
+        icon: 'book-open-check',
+        status: 'new',
+        title: 'Book Reading Plan',
+        titleAr: 'مخطط قراءة الكتب',
+        desc: 'Plan daily pages to finish any book on schedule.',
+        descAr: 'حساب عدد الصفحات اليومية لإنهاء كتابك في الموعد المحدد.',
+        keywords: ['قراءة', 'خطة كتاب', 'تحدي القراءة', 'reading'],
+    },
+
+    // =========================================================================
+    // Time & Hijri (8 tools)
+    // =========================================================================
+    {
+        id: 'hijri',
+        cat: 'time',
+        icon: 'moon',
+        status: 'existing',
+        suite: 'saudi',
+        featured: true,
+        title: 'Hijri / Gregorian Converter',
+        titleAr: 'محول التاريخ الهجري والميلادي (أم القرى)',
+        desc: 'Convert accurately between Gregorian and Umm al-Qura Hijri dates.',
+        descAr: 'التحويل الدقيق بين التاريخ الميلادي والهجري وفق تقويم أم القرى.',
+        keywords: ['هجري', 'ميلادي', 'أم القرى', 'تحويل التاريخ', 'hijri'],
+    },
+    {
+        id: 'diff',
+        cat: 'time',
+        icon: 'calendar-clock',
+        status: 'existing',
+        title: 'Date Difference Calculator',
+        titleAr: 'حاسبة الفرق بين تاريخين',
+        desc: 'Calculate exact years, months, and days between two dates.',
+        descAr: 'حساب المدة الدقيقة بالأيام والأشهر والسنوات بين أي تاريخين.',
+        keywords: ['فرق تاريخين', 'حساب الايام', 'date diff'],
+    },
+    {
+        id: 'timer',
+        cat: 'time',
+        icon: 'timer',
+        status: 'existing',
+        title: 'Stopwatch & Timer',
+        titleAr: 'ساعة إيقاف ومؤقت',
+        desc: 'Clean digital stopwatch and countdown timer.',
+        descAr: 'ساعة إيقاف دقيقة ومؤقت تنازلي للاستخدام اليومي.',
+        keywords: ['مؤقت', 'ساعة ايقاف', 'stopwatch', 'timer'],
+    },
+    {
+        id: 'timezone',
+        cat: 'time',
+        icon: 'globe',
+        status: 'added',
+        title: 'World Time Zones',
+        titleAr: 'محول التوقيت العالمي',
+        desc: 'Check live local time across major global cities.',
+        descAr: 'معرفة الوقت الحالي وفروق التوقيت بين الرياض ومدن العالم.',
+        keywords: ['فارق التوقيت', 'توقيت العالم', 'timezone'],
+    },
+    {
+        id: 'time-age',
+        cat: 'time',
+        icon: 'user',
+        status: 'new',
+        title: 'Age Calculator',
+        titleAr: 'حاسبة العمر الدقيقة',
+        desc: 'Calculate exact age in years, months, and days.',
+        descAr: 'حساب عمرك الدقيق بالسنوات والأشهر والأيام والعد التنازلي لميلادك.',
+        keywords: ['حاسبة العمر', 'تاريخ الميلاد', 'age'],
+    },
+    {
+        id: 'time-add',
+        cat: 'time',
+        icon: 'calendar-plus',
+        status: 'new',
+        title: 'Date Adder & Subtractor',
+        titleAr: 'إضافة وطرح الأيام من تاريخ',
+        desc: 'Add or subtract days and months from any date.',
+        descAr: 'حساب التاريخ المستقبلي بعد إضافة أيام أو أسابيع أو أشهر.',
+        keywords: ['اضافة ايام', 'حساب تاريخ', 'date add'],
+    },
+    {
+        id: 'life-moon',
+        cat: 'time',
+        icon: 'moon',
+        status: 'new',
+        title: 'Moon Phase Tracker',
+        titleAr: 'حالة وأطوار القمر اليوم',
+        desc: 'View the current lunar phase and illumination percentage.',
+        descAr: 'عرض طور القمر الحالي ونسبة الإضاءة في الشهر القمري.',
+        keywords: ['اطوار القمر', 'بدر', 'هلال', 'moon'],
+    },
+    {
+        id: 'life-year',
+        cat: 'time',
+        icon: 'hourglass',
+        status: 'new',
+        title: 'Year Progress Bar',
+        titleAr: 'مؤشر تقدم العام الحالي',
+        desc: 'Track the percentage of the current year elapsed and remaining.',
+        descAr: 'متابعة النسبة المئوية المنقضية والمتبقية من العام الحالي لحظياً.',
+        keywords: ['تقدم السنة', 'كم باقي على السنة', 'year progress'],
+    },
+
+    // =========================================================================
+    // Business (3 tools)
+    // =========================================================================
+    {
+        id: 'bus-margin',
+        cat: 'business',
+        icon: 'percent',
+        status: 'new',
+        title: 'Profit Margin Calculator',
+        titleAr: 'حاسبة هامش الربح',
+        desc: 'Calculate gross profit margin and net profit.',
+        descAr: 'حساب هامش الربح المئوي وصافي الربح لكل منتج أو خدمة.',
+        keywords: ['هامش الربح', 'تجارة', 'ربح', 'profit margin'],
+    },
+    {
+        id: 'bus-markup',
+        cat: 'business',
+        icon: 'trending-up',
+        status: 'new',
+        title: 'Markup Price Calculator',
+        titleAr: 'حاسبة تسعير المنتجات (Markup)',
+        desc: 'Calculate selling price based on cost and markup percentage.',
+        descAr: 'حساب سعر البيع المقترح بناءً على التكلفة ونسبة الزيادة.',
+        keywords: ['تسعير', 'نسبة الربح', 'markup'],
+    },
+    {
+        id: 'bus-cagr',
+        cat: 'business',
+        icon: 'bar-chart-3',
+        status: 'new',
+        title: 'CAGR Calculator',
+        titleAr: 'حاسبة معدل النمو السنوي (CAGR)',
+        desc: 'Compute Compound Annual Growth Rate across multiple years.',
+        descAr: 'حساب معدل النمو السنوي المركب للإيرادات والاستثمارات.',
+        keywords: ['نمو سنوي', 'cagr', 'ايرادات'],
+    },
+
+    // =========================================================================
+    // Health (11 tools)
+    // =========================================================================
+    {
+        id: 'health-bmi',
+        cat: 'health',
+        icon: 'activity',
+        status: 'new',
+        title: 'BMI Calculator',
+        titleAr: 'حاسبة مؤشر كتلة الجسم (BMI)',
+        desc: 'Check healthy weight range based on height and weight.',
+        descAr: 'حساب مؤشر كتلة الجسم وتصنيف الوزن الصحي بدقة.',
+        keywords: ['كتلة الجسم', 'bmi', 'وزن صحي'],
+    },
+    {
+        id: 'health-bmr',
+        cat: 'health',
+        icon: 'fire',
+        status: 'new',
+        title: 'Calories & BMR Calculator',
+        titleAr: 'حاسبة السعرات الحرارية (BMR)',
+        desc: 'Calculate daily basal metabolic rate and calorie needs.',
+        descAr: 'حساب احتياجك اليومي من السعرات الحرارية حسب العمر والنشاط.',
+        keywords: ['سعرات حرارية', 'bmr', 'حرق دهون', 'تغذية'],
+    },
+    {
+        id: 'health-water',
+        cat: 'health',
+        icon: 'droplet',
+        status: 'new',
+        title: 'Daily Water Intake',
+        titleAr: 'حاسبة احتياج الماء اليومي',
+        desc: 'Calculate recommended daily water intake by body weight.',
+        descAr: 'تحديد كمية الماء اليومية الموصى بها باللتر والأكواب.',
+        keywords: ['شرب الماء', 'احتياج الماء', 'water'],
+    },
+    {
+        id: 'health-sleep',
+        cat: 'health',
+        icon: 'moon',
+        status: 'new',
+        title: 'Sleep Cycle Calculator',
+        titleAr: 'حاسبة دورات النوم',
+        desc: 'Find optimal bedtime and wake-up times based on 90-minute cycles.',
+        descAr: 'معرفة أفضل أوقات النوم والاستيقاظ بنشاط وفق دورات النوم.',
+        keywords: ['دورات النوم', 'نوم صحي', 'sleep'],
+    },
+    {
+        id: 'health-macros',
+        cat: 'health',
+        icon: 'pie-chart',
+        status: 'new',
+        title: 'Macros Calculator',
+        titleAr: 'حاسبة الماكروز (بروتين وكارب ودهون)',
+        desc: 'Split daily calories into protein, carbs, and healthy fats.',
+        descAr: 'توزيع سعراتك اليومية إلى جرامات بروتين وكربوهيدرات ودهون.',
+        keywords: ['ماكروز', 'بروتين', 'كارب', 'macros'],
+    },
+    {
+        id: 'life-habits',
+        cat: 'health',
+        icon: 'check-circle',
+        status: 'new',
+        title: 'Weekly Habit Tracker',
+        titleAr: 'متتبع العادات الأسبوعي',
+        desc: 'Track daily habits cleanly in your browser.',
+        descAr: 'جدول أسبوعي بسيط لمتابعة الالتزام بعاداتك اليومية.',
+        keywords: ['عادات يومية', 'متتبع عادات', 'habits'],
+    },
+    {
+        id: 'health-breath',
+        cat: 'health',
+        icon: 'wind',
+        status: 'new',
+        title: 'Guided Breathing Exercise',
+        titleAr: 'تمرين التنفس للاسترخاء',
+        desc: 'Relax and reduce stress with guided breathing intervals.',
+        descAr: 'تمرين تنفس بصري موجه لتهدئة الأعصاب وزيادة التركيز.',
+        keywords: ['تنفس', 'استرخاء', 'تأمل', 'breathing'],
+    },
+    {
+        id: 'life-fasting',
+        cat: 'health',
+        icon: 'clock',
+        status: 'new',
+        title: 'Intermittent Fasting Tracker',
+        titleAr: 'حاسبة الصيام المتقطع',
+        desc: 'Plan fasting and eating windows (16:8, 18:6, 20:4).',
+        descAr: 'تنظيم ساعات الصيام المتقطع ووقت الإفطار بدقة.',
+        keywords: ['صيام متقطع', '16/8', 'fasting'],
+    },
+    {
+        id: 'life-pregnancy',
+        cat: 'health',
+        icon: 'baby',
+        status: 'new',
+        title: 'Pregnancy Due Date Calculator',
+        titleAr: 'حاسبة موعد الولادة المتوقع',
+        desc: 'Estimate delivery date and pregnancy progress from LMP.',
+        descAr: 'حساب تاريخ الولادة المتوقع وتقدم الحمل بالأسبوع.',
+        keywords: ['حاسبة الحمل', 'موعد الولادة', 'pregnancy'],
+    },
+    {
+        id: 'health-bodyfat',
+        cat: 'health',
+        icon: 'user',
+        status: 'new',
+        title: 'Body Fat % (US Navy)',
+        titleAr: 'حاسبة نسبة الدهون في الجسم',
+        desc: 'Estimate body fat percentage using US Navy tape measurements.',
+        descAr: 'تقدير نسبة الدهون في الجسم بناءً على قياسات المحيط والطول.',
+        keywords: ['نسبة الدهون', 'body fat', 'لياقة'],
+    },
+    {
+        id: 'health-ideal',
+        cat: 'health',
+        icon: 'scale',
+        status: 'new',
+        title: 'Ideal Weight Calculator',
+        titleAr: 'حاسبة الوزن المثالي',
+        desc: 'Calculate healthy ideal weight range based on height and gender.',
+        descAr: 'معرفة الوزن المثالي المناسب لطولك وفق المعادلات الطبية المعتمدة.',
+        keywords: ['الوزن المثالي', 'ideal weight', 'صحة'],
+    },
+
+    // =========================================================================
+    // Education (2 tools)
+    // =========================================================================
+    {
+        id: 'edu-gpa',
+        cat: 'education',
+        icon: 'graduation-cap',
+        status: 'new',
+        title: 'University GPA Calculator',
+        titleAr: 'حاسبة المعدل التراكمي (من 5 أو 4)',
+        desc: 'Calculate Saudi university GPA on 5.0 or 4.0 grading scales.',
+        descAr: 'حساب المعدل الفصلي والتراكمي للجامعات السعودية بنظام 5.0 أو 4.0.',
+        keywords: ['المعدل التراكمي', 'جامعة', 'gpa'],
+    },
+    {
+        id: 'edu-grade',
+        cat: 'education',
+        icon: 'calculator',
+        status: 'new',
+        title: 'Weighted Grade Calculator',
+        titleAr: 'حاسبة الدرجات والتقييمات',
+        desc: 'Calculate final course percentage from weighted assessments.',
+        descAr: 'حساب مجموع الدرجات والنسبة النهائية للمقررات والاختبارات.',
+        keywords: ['درجات', 'نسبة مئوية', 'اختبارات', 'grades'],
+    },
+
+    // =========================================================================
+    // Audio & Screen Media (2 tools)
+    // =========================================================================
+    {
+        id: 'media-rec',
+        cat: 'media',
+        icon: 'mic',
+        status: 'new',
+        title: 'Browser Audio Recorder',
+        titleAr: 'مسجل الصوت المباشر',
+        desc: 'Record microphone audio clips and download locally.',
+        descAr: 'تسجيل المقاطع الصوتية مباشرة من متصفحك وحفظها على جهازك.',
+        keywords: ['تسجيل صوت', 'مايك', 'audio recorder'],
+    },
+    {
+        id: 'media-screen-rec',
+        cat: 'media',
+        icon: 'monitor-play',
+        status: 'new',
+        title: 'Browser Screen Recorder',
+        titleAr: 'مسجل الشاشة من المتصفح',
+        desc: 'Capture and download screen recordings locally without software.',
+        descAr: 'تسجيل شاشة الكمبيوتر مباشرة من المتصفح وحفظ الفيديو محلياً.',
+        keywords: ['تسجيل الشاشة', 'screen recorder', 'فيديو شاشة'],
+    },
+
+    // =========================================================================
+    // Games & Random Pickers (3 tools)
+    // =========================================================================
+    {
+        id: 'game-picker',
+        cat: 'gaming',
+        icon: 'user-plus',
+        status: 'new',
+        title: 'Random Name Picker',
+        titleAr: 'قرعة ومستخرج الفائزين العشوائي',
+        desc: 'Pick random winners fairly from any list of names.',
+        descAr: 'سحب واختيار فائز عشوائي من قائمة أسماء للمسابقات والقرعة.',
+        keywords: ['قرعة', 'سحب عشوائي', 'فائز', 'picker'],
+    },
+    {
+        id: 'game-dice',
+        cat: 'gaming',
+        icon: 'dice-5',
+        status: 'new',
+        title: 'Dice Roller',
+        titleAr: 'رمي النرد الرقمي',
+        desc: 'Roll one or more interactive virtual dice.',
+        descAr: 'رمي نرد عشوائي رقمي للألعاب والأنشطة السريعة.',
+        keywords: ['نرد', 'زهر', 'dice'],
+    },
+    {
+        id: 'game-coin',
+        cat: 'gaming',
+        icon: 'circle-dot',
+        status: 'new',
+        title: 'Coin Flipper',
+        titleAr: 'قرعة قلب العملة',
+        desc: 'Flip a digital coin (Heads or Tails) for quick decisions.',
+        descAr: 'رمي عملة معدنية رقمية (صورة أو كتابة) لحسم القرارات السريعة.',
+        keywords: ['قلب العملة', 'صورة او كتابة', 'coin flip'],
+    },
 ];
 
 export const categories = [
     { id: 'all', name: 'All Tools', nameAr: 'الكل', icon: 'grid' },
     { id: 'favorites', name: 'Favorites', nameAr: 'المفضلة', icon: 'star' },
-    { id: 'finance', name: 'Finance', nameAr: 'المالية', icon: 'wallet' },
-    { id: 'pdf', name: 'PDF', nameAr: 'أدوات PDF', icon: 'file-text' },
-    { id: 'image', name: 'Image', nameAr: 'صور', icon: 'image' },
-    { id: 'text', name: 'Text', nameAr: 'نصوص', icon: 'align-left' },
-    { id: 'time', name: 'Time', nameAr: 'الوقت', icon: 'clock' },
-    { id: 'health', name: 'Health', nameAr: 'صحة', icon: 'activity' },
+    { id: 'saudi', name: 'Saudi & ZATCA', nameAr: 'خدمات سعودية', icon: 'flag' },
+    { id: 'finance', name: 'Finance', nameAr: 'المالية والزكاة', icon: 'wallet' },
+    { id: 'pdf', name: 'PDF & Files', nameAr: 'أدوات PDF', icon: 'file-text' },
+    { id: 'image', name: 'Images', nameAr: 'الصور', icon: 'image' },
+    { id: 'design', name: 'Design', nameAr: 'التصميم والألوان', icon: 'palette' },
+    { id: 'text', name: 'Arabic Text', nameAr: 'النصوص العربية', icon: 'align-left' },
+    { id: 'content', name: 'Content & SEO', nameAr: 'المحتوى وSEO', icon: 'smartphone' },
+    { id: 'developer', name: 'Developer', nameAr: 'للمطورين', icon: 'code' },
     { id: 'productivity', name: 'Productivity', nameAr: 'الإنتاجية', icon: 'zap' },
-    { id: 'content', name: 'Content', nameAr: 'محتوى', icon: 'smartphone' },
-    { id: 'developer', name: 'Developer', nameAr: 'للمبرمجين', icon: 'code' },
-    { id: 'saudi', name: 'Saudi Utils', nameAr: 'خدمات سعودية', icon: 'flag' },
+    { id: 'time', name: 'Time & Hijri', nameAr: 'الوقت والتاريخ', icon: 'clock' },
+    { id: 'business', name: 'Business', nameAr: 'الأعمال', icon: 'briefcase' },
+    { id: 'health', name: 'Health', nameAr: 'الصحة', icon: 'activity' },
     { id: 'education', name: 'Education', nameAr: 'التعليم', icon: 'graduation-cap' },
-    { id: 'languages', name: 'Languages', nameAr: 'لغات', icon: 'languages' },
-    { id: 'sports', name: 'Sports', nameAr: 'رياضة', icon: 'trophy' },
-    { id: 'design', name: 'Design', nameAr: 'تصميم', icon: 'palette' },
-    { id: 'ai-tools', name: 'AI Tools', nameAr: 'أدوات الذكاء الاصطناعي', icon: 'sparkles' },
-];
+    { id: 'media', name: 'Audio & Screen', nameAr: 'الصوت والشاشة', icon: 'mic' },
+    { id: 'gaming', name: 'Games & Random', nameAr: 'القرعة والألعاب', icon: 'gamepad-2' },
+] as const;
+
+export type CategoryMeta = (typeof categories)[number];
+
+const TOOLS_BY_SLUG = new Map<string, Tool>(tools.map((tool) => [tool.id, tool]));
+
+export function getToolBySlug(slug: string): Tool | undefined {
+    return TOOLS_BY_SLUG.get(slug);
+}
+
+export function getToolsByCategory(cat: ToolCategoryId): Tool[] {
+    return tools.filter((tool) => !tool.hidden && tool.cat === cat);
+}
+
+export function getCategoryById(id: string): CategoryMeta | undefined {
+    return categories.find((c) => c.id === id);
+}
+
+export function getRelatedTools(tool: Tool, limit = 6): Tool[] {
+    const sameCategory = tools.filter((t) => !t.hidden && t.id !== tool.id && t.cat === tool.cat);
+    if (sameCategory.length >= limit) {
+        return sameCategory.slice(0, limit);
+    }
+
+    const picked = new Set<string>([tool.id, ...sameCategory.map((t) => t.id)]);
+    const extras = tools.filter((t) => !t.hidden && !picked.has(t.id) && (t.suite === tool.suite || t.featured));
+    return [...sameCategory, ...extras].slice(0, limit);
+}
