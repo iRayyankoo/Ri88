@@ -14,7 +14,7 @@ import { tools, categories } from '@/data/tools';
 import PortalShell from '@/components/Portal/PortalShell';
 
 export const metadata: Metadata = {
-  title: 'عن بوابة Ri88 — أكثر من 130 أداة عربية مجانية تعمل محلياً | Ri88',
+  title: 'عن بوابة Ri88 — أكثر من 140 أداة عربية مجانية تعمل محلياً | Ri88',
   description:
     'تعرف على بوابة Ri88 للأدوات العربية المجانية: أدوات سعودية (زاتكا، نهاية الخدمة، الزكاة، الهجري)، PDF، صور، نصوص عربية، ومطورين — 100% محلياً داخل متصفحك بدون تسجيل أو رفع ملفات.',
   alternates: {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'عن بوابة Ri88 — أدوات عربية مجانية 100%',
     description:
-      'بوابة عربية تجمع أكثر من 130 أداة فورية تعمل محلياً في المتصفح بدون تسجيل أو اشتراك.',
+      'بوابة عربية تجمع أكثر من 140 أداة فورية تعمل محلياً في المتصفح بدون تسجيل أو اشتراك.',
     url: 'https://www.ri88.org/about',
     siteName: 'Ri88',
     locale: 'ar_SA',
@@ -67,7 +67,7 @@ const FLAGSHIP_GROUPS = [
   },
   {
     title: 'ملفات PDF والجداول',
-    categoryHref: '/tools?cat=pdf',
+    categoryHref: '/tools/pdf',
     links: [
       { label: 'دمج ملفات PDF', href: '/tools/pdf-merge' },
       { label: 'ضغط ملفات PDF', href: '/tools/pdf-compress' },

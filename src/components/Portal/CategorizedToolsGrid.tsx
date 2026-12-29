@@ -114,6 +114,16 @@ export default function CategorizedToolsGrid({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {selectedHub === 'pdf' && (
+              <Link
+                href="/tools/pdf"
+                data-testid="drawer-pdf-studio-link"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-primary text-white text-xs font-black font-cairo hover:opacity-95 transition-opacity shadow-xs"
+              >
+                <span>فتح استوديو PDF الموحّد ({hubBaseTools.length})</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            )}
             <Link
               href="/tools"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-primary/10 border border-brand-primary/25 text-xs font-bold font-cairo text-brand-primary hover:bg-brand-primary hover:text-white transition-colors"

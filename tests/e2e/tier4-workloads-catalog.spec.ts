@@ -16,7 +16,7 @@ import {
   normalizeDigits,
 } from './helpers/fixtures';
 
-test.describe('Tier 4 — Real-World User Workloads & Exhaustive 131-Tool Catalog Zero-Mock Sweep', () => {
+test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalog Zero-Mock Sweep', () => {
   test('Workload 1 (Saudi Freelancer / SME): VAT 15% -> ZATCA TLV QR -> Arabic Invoice -> Tafqeet & Saudi IBAN', async ({
     page,
   }) => {
@@ -276,17 +276,17 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 131-Tool Catalo
     }
   });
 
-  test('Workload 5 (Exhaustive 131-Tool Catalog Zero-Mock Sweep + 15-Category Live Browser Verification)', async ({
+  test('Workload 5 (Exhaustive 144-Tool Catalog Zero-Mock Sweep + 15-Category Live Browser Verification)', async ({
     page,
     request,
   }) => {
     test.setTimeout(120_000);
 
-    // Part A: Verify all 131 surviving slugs are in /sitemap.xml and EVERY SINGLE ONE returns HTTP 200 with workspace + JSON-LD + zero fallback errors
+    // Part A: Verify all 144 surviving slugs are in /sitemap.xml and EVERY SINGLE ONE returns HTTP 200 with workspace + JSON-LD + zero fallback errors
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     const sitemapXml = await sitemapRes.text();
-    expect(SURVIVING_SLUGS.length).toBe(131);
+    expect(SURVIVING_SLUGS.length).toBe(144);
 
     for (const slug of SURVIVING_SLUGS) {
       expect(
@@ -295,7 +295,7 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 131-Tool Catalo
       ).toContain(`https://www.ri88.org/tools/${slug}`);
     }
 
-    // Batch concurrent SSR HTTP verification across all 131 tool routes (10 at a time)
+    // Batch concurrent SSR HTTP verification across all 144 tool routes (10 at a time)
     const batchSize = 10;
     for (let i = 0; i < SURVIVING_SLUGS.length; i += batchSize) {
       const batch = SURVIVING_SLUGS.slice(i, i + batchSize);

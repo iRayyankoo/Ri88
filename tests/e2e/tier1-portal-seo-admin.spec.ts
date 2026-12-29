@@ -166,18 +166,19 @@ test.describe('Tier 1 — Portal Shell, SEO, AdSense, PWA & admin.ri88.org Contr
   test('/sitemap.xml, /robots.txt, /ads.txt & raw HTML AdSense tags match SEO & Google AdSense requirements', async ({
     request,
   }) => {
-    // 1. Sitemap (136 canonical https://www.ri88.org URLs, zero deprecated domain)
+    // 1. Sitemap (150 canonical https://www.ri88.org URLs, zero deprecated domain)
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).not.toContain(LEGACY_DEPRECATED_DOMAIN);
     const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-    expect(locs.length).toBe(136);
+    expect(locs.length).toBe(150);
     for (const loc of locs) {
       expect(loc.startsWith('https://www.ri88.org')).toBe(true);
     }
     expect(locs).toContain('https://www.ri88.org/');
     expect(locs).toContain('https://www.ri88.org/tools');
+    expect(locs).toContain('https://www.ri88.org/tools/pdf');
     expect(locs).toContain('https://www.ri88.org/about');
     expect(locs).toContain('https://www.ri88.org/privacy');
     expect(locs).toContain('https://www.ri88.org/terms');

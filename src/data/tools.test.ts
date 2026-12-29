@@ -73,8 +73,8 @@ const DELETED_MOCK_SLUGS = [
     'text-translate', 'text-grammar-ar', 'text-grammar-en', 'text-editor',
     // media / VideoTools (4)
     'media-gif', 'media-mp3', 'media-compress', 'media-trim',
-    // pdf (3)
-    'pdf-protect', 'pdf-unlock', 'pdf-extract-imgs',
+    // pdf (1)
+    'pdf-extract-imgs',
     // design (5)
     'design-mockup', 'design-codeimg', 'design-font-pair', 'design-chart', 'design-mindmap',
     // developer (6)
@@ -100,8 +100,9 @@ const DELETED_MOCK_SLUGS = [
 ] as const;
 
 describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
-    it('contains exactly 131 surviving tools with unique kebab-case slugs and complete metadata', () => {
-        expect(tools).toHaveLength(131);
+    it('contains exactly 144 surviving tools (25 PDF) with unique kebab-case slugs and complete metadata', () => {
+        expect(tools).toHaveLength(144);
+        expect(tools.filter((t) => t.cat === 'pdf')).toHaveLength(25);
 
         const slugSet = new Set<string>();
         for (const tool of tools) {
@@ -118,8 +119,8 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
         }
     });
 
-    it('purges all 64 mock/broken/duplicate slugs and removes all 4 dead categories', () => {
-        expect(DELETED_MOCK_SLUGS).toHaveLength(64);
+    it('purges all 62 mock/broken/duplicate slugs and removes all 4 dead categories', () => {
+        expect(DELETED_MOCK_SLUGS).toHaveLength(62);
         const activeSlugs = new Set(tools.map((t) => t.id));
         for (const deleted of DELETED_MOCK_SLUGS) {
             expect(activeSlugs.has(deleted)).toBe(false);
@@ -172,7 +173,7 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
         }
     });
 
-    it('routes 100% of 131 surviving tools to surviving modules with explicit handlers on disk', () => {
+    it('routes 100% of 144 surviving tools to surviving modules with explicit handlers on disk', () => {
         const moduleSet = new Set<string>(SURVIVING_TOOL_MODULES);
 
         // Verify cross-category overrides
@@ -225,12 +226,16 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
         // SportsDashboard MUST stay intact for /pro/sports
         expect(fs.existsSync(path.join(REPO_ROOT, 'src/components/sports/SportsDashboard.tsx'))).toBe(true);
 
-        // Local PDF.js worker and cmaps MUST exist
+        // Local PDF.js worker, cmaps, and standard_fonts MUST exist
         expect(fs.existsSync(path.join(REPO_ROOT, 'public/pdfjs/pdf.worker.min.js'))).toBe(true);
         const cmapsDir = path.join(REPO_ROOT, 'public/pdfjs/cmaps');
         expect(fs.existsSync(cmapsDir)).toBe(true);
         const bcmaps = fs.readdirSync(cmapsDir).filter((f) => f.endsWith('.bcmap'));
         expect(bcmaps.length).toBeGreaterThanOrEqual(100);
+        const stdFontsDir = path.join(REPO_ROOT, 'public/pdfjs/standard_fonts');
+        expect(fs.existsSync(stdFontsDir)).toBe(true);
+        const stdFontFiles = fs.readdirSync(stdFontsDir);
+        expect(stdFontFiles.length).toBeGreaterThanOrEqual(14);
     });
 
     it('contains zero forbidden external CDN or dead-API references in src/components/tools/ and src/lib/tools/', () => {
@@ -265,7 +270,7 @@ const LEGACY_DOMAIN = ['ri88', 'info'].join('.');
 
 describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
     it('provides rich Arabic guideAr and >= 2 FAQs + valid JSON-LD for every surviving tool', () => {
-        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(131);
+        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(144);
 
         for (const tool of tools) {
             const seo = getToolSeo(tool);
@@ -290,6 +295,14 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
             expect((bundle.faqPage.mainEntity as unknown[]).length).toBeGreaterThanOrEqual(2);
 
             expect(bundle.breadcrumbList['@type']).toBe('BreadcrumbList');
+            if (tool.cat === 'pdf') {
+                const items = bundle.breadcrumbList.itemListElement as Array<{
+                    position: number;
+                    item: string;
+                }>;
+                const catCrumb = items.find((i) => i.position === 3);
+                expect(catCrumb?.item).toBe('https://www.ri88.org/tools/pdf');
+            }
         }
 
         const serialized = serializeJsonLd({ text: '</script><script>alert(1)</script>' });
@@ -297,12 +310,13 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         expect(serialized).toContain('\\u003c/script>');
     });
 
-    it('generates complete sitemap.xml on https://www.ri88.org with all 131 tools and zero legacy domain links', () => {
+    it('generates complete sitemap.xml on https://www.ri88.org with all 144 tools and zero legacy domain links', () => {
         const entries = sitemap();
         const urls = new Set(entries.map((e) => e.url));
 
         expect(urls.has('https://www.ri88.org/')).toBe(true);
         expect(urls.has('https://www.ri88.org/tools')).toBe(true);
+        expect(urls.has('https://www.ri88.org/tools/pdf')).toBe(true);
         expect(urls.has('https://www.ri88.org/about')).toBe(true);
         expect(urls.has('https://www.ri88.org/privacy')).toBe(true);
         expect(urls.has('https://www.ri88.org/terms')).toBe(true);
@@ -354,11 +368,13 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         expect(globalRule).toBeUndefined();
         expect(headers.some((h) => h.source === '/ri88-app/:path*')).toBe(true);
         expect(headers.some((h) => h.source === '/pdfjs/:path*')).toBe(true);
+        expect(headers.some((h) => h.source === '/ocr/:path*')).toBe(true);
     });
 
     it('decouples public routes from NextAuth session fetching', () => {
         expect(isAuthSessionRoute('/')).toBe(false);
         expect(isAuthSessionRoute('/tools')).toBe(false);
+        expect(isAuthSessionRoute('/tools/pdf')).toBe(false);
         expect(isAuthSessionRoute('/tools/saudi-zatca-qr')).toBe(false);
         expect(isAuthSessionRoute('/about')).toBe(false);
         expect(isAuthSessionRoute('/privacy')).toBe(false);

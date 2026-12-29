@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, degrees } from 'pdf-lib';
 import {
     addPageNumbersToPdf,
     applyPngWatermarkToPdf,
@@ -11,11 +11,13 @@ import {
     getPdfInfo,
     mergePdfs,
     parsePageRange,
+    parsePositiveIntInput,
     removePdfPages,
     reorderAndDeletePdfPages,
     rotatePdfPages,
     splitPdfAllPages,
     splitPdfByRanges,
+    splitPdfEveryNPages,
 } from './pdf';
 
 // Valid minimal 1x1 transparent PNG (67 bytes)
@@ -316,4 +318,125 @@ describe('Pure PDF Engine (src/lib/tools/pdf.ts)', () => {
         expect(detectImageMagicMime(new Uint8Array([0x47, 0x49, 0x46, 0x38]))).toBeNull();
         expect(detectImageMagicMime(new Uint8Array([]))).toBeNull();
     });
+
+    it('splitPdfEveryNPages splits uneven, exact, N>=total, N=1 chunks accurately and rejects invalid N', async () => {
+        const fivePages = await makeSamplePdf(5, [
+            [200, 400],
+            [250, 400],
+            [300, 400],
+            [350, 400],
+            [400, 400],
+        ]);
+
+        // 5 pages every 2 -> [2, 2, 1] with exact page widths preserved
+        const uneven = await splitPdfEveryNPages(fivePages, 2);
+        expect(uneven).toHaveLength(3);
+        expect(uneven.map((c) => [c.chunkIndex, c.startPage, c.endPage, c.pageCount])).toEqual([
+            [1, 1, 2, 2],
+            [2, 3, 4, 2],
+            [3, 5, 5, 1],
+        ]);
+        expect((await getPdfInfo(uneven[0].bytes)).pages.map((p) => Math.round(p.width))).toEqual([200, 250]);
+        expect((await getPdfInfo(uneven[1].bytes)).pages.map((p) => Math.round(p.width))).toEqual([300, 350]);
+        expect((await getPdfInfo(uneven[2].bytes)).pages.map((p) => Math.round(p.width))).toEqual([400]);
+
+        // Exact multiple: 4 pages every 2 -> [2, 2]
+        const exact = await splitPdfEveryNPages(await makeSamplePdf(4), 2);
+        expect(exact).toHaveLength(2);
+        expect(exact.map((c) => c.pageCount)).toEqual([2, 2]);
+        expect((await getPdfInfo(exact[0].bytes)).pageCount).toBe(2);
+        expect((await getPdfInfo(exact[1].bytes)).pageCount).toBe(2);
+
+        // N >= totalPages -> single chunk covering 1..3
+        const single = await splitPdfEveryNPages(await makeSamplePdf(3), 10);
+        expect(single).toHaveLength(1);
+        expect(single[0]).toMatchObject({ chunkIndex: 1, startPage: 1, endPage: 3, pageCount: 3 });
+        expect((await getPdfInfo(single[0].bytes)).pageCount).toBe(3);
+
+        // N = 1 -> 3 single-page chunks
+        const byOne = await splitPdfEveryNPages(await makeSamplePdf(3), 1);
+        expect(byOne).toHaveLength(3);
+        expect(byOne.map((c) => [c.startPage, c.endPage, c.pageCount])).toEqual([
+            [1, 1, 1],
+            [2, 2, 1],
+            [3, 3, 1],
+        ]);
+
+        // Invalid N values must reject cleanly
+        await expect(splitPdfEveryNPages(fivePages, 0)).rejects.toThrow();
+        await expect(splitPdfEveryNPages(fivePages, -2)).rejects.toThrow();
+        await expect(splitPdfEveryNPages(fivePages, 1.5)).rejects.toThrow();
+        await expect(splitPdfEveryNPages(fivePages, Number.NaN)).rejects.toThrow();
+        await expect(splitPdfEveryNPages(fivePages, Number.POSITIVE_INFINITY)).rejects.toThrow();
+    });
+
+    it('BUG-B3: normalizes Unicode en-dash/em-dash/minus in parsePageRange and parses Arabic/Persian digits in parsePositiveIntInput', () => {
+        expect(parsePageRange('١–٣', 5)).toEqual([0, 1, 2]);
+        expect(parsePageRange('1—3', 5)).toEqual([0, 1, 2]);
+        expect(parsePageRange('2−4', 5)).toEqual([1, 2, 3]);
+        expect(parsePageRange('١–٢، ٤—٥', 5)).toEqual([0, 1, 3, 4]);
+
+        expect(parsePositiveIntInput('٢')).toBe(2);
+        expect(parsePositiveIntInput('۱۲')).toBe(12);
+        expect(parsePositiveIntInput(' 4 ')).toBe(4);
+        expect(parsePositiveIntInput('0')).toBeNull();
+        expect(parsePositiveIntInput('٠')).toBeNull();
+        expect(parsePositiveIntInput('-2')).toBeNull();
+        expect(parsePositiveIntInput('1.5')).toBeNull();
+        expect(parsePositiveIntInput('')).toBeNull();
+        expect(parsePositiveIntInput('abc')).toBeNull();
+    });
+
+    it('BUG-B5: addPageNumbersToPdf renders page numbers upright at the visual bottom-center on rotated (90/180/270) pages', async () => {
+        const doc = await PDFDocument.create({ updateMetadata: false });
+        const rotations = [0, 90, 180, 270];
+        for (const angle of rotations) {
+            const p = doc.addPage([400, 600]);
+            p.setRotation(degrees(angle));
+        }
+        const src = await doc.save({ useObjectStreams: false });
+        const out = await addPageNumbersToPdf(src, {
+            position: 'bottom-center',
+            format: '{n} / {total}',
+            margin: 24,
+            fontSize: 12,
+        });
+
+        const pdfjsMod = await import('pdfjs-dist/legacy/build/pdf.js');
+        const pdfjs =
+            typeof pdfjsMod.getDocument === 'function'
+                ? pdfjsMod
+                : ((pdfjsMod as unknown as { default: typeof pdfjsMod }).default ?? pdfjsMod);
+
+        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(out), useWorkerFetch: false });
+        const pdfDoc = await loadingTask.promise;
+        try {
+            expect(pdfDoc.numPages).toBe(4);
+            for (let i = 1; i <= 4; i++) {
+                const page = await pdfDoc.getPage(i);
+                const viewport = page.getViewport({ scale: 1 });
+                const textContent = await page.getTextContent();
+                const items = textContent.items.filter(
+                    (it) => 'str' in it && it.str.includes(`${i} / 4`)
+                );
+                expect(items, `Page ${i} missing page number text`).toHaveLength(1);
+                const firstItem = items[0];
+                expect('transform' in firstItem).toBe(true);
+                const t = (firstItem as { transform: number[] }).transform;
+                // Map text origin & baseline right vector into viewport space (top-left origin)
+                const [vx0, vy0] = viewport.convertToViewportPoint(t[4], t[5]);
+                const [vx1, vy1] = viewport.convertToViewportPoint(t[4] + t[0], t[5] + t[1]);
+                // Upright baseline vector points strictly right (dx > 0, dy ~= 0)
+                expect(vx1 - vx0).toBeGreaterThan(5);
+                expect(Math.abs(vy1 - vy0)).toBeLessThan(0.5);
+                // Located near visual bottom (vy0 close to viewport.height - 24) and centered horizontally
+                expect(vy0).toBeGreaterThan(viewport.height - 45);
+                expect(vy0).toBeLessThan(viewport.height - 10);
+                expect(vx0).toBeGreaterThan(viewport.width * 0.3);
+                expect(vx0).toBeLessThan(viewport.width * 0.7);
+            }
+        } finally {
+            await pdfDoc.destroy();
+        }
+    }, 20_000);
 });

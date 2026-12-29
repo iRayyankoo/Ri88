@@ -17,9 +17,12 @@ import {
     renderTextOverlayPng,
 } from '@/lib/tools/pdfClient';
 import { UTF8_BOM } from '@/lib/tools/spreadsheet';
+import { usePipelineIncoming } from '@/context/PdfPipelineContext';
 import {
     FileDropzone,
     LocalPrivacyBadge,
+    PdfPipelineActionBar,
+    PdfPipelineIncomingBanner,
     copyToClipboard,
     downloadTextFile,
     downloadUint8Array,
@@ -62,20 +65,33 @@ export function PDFWatermark() {
     const [tiled, setTiled] = useState(false);
 
     const [processing, setProcessing] = useState(false);
-    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string } | null>(null);
+    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string; pageCount: number } | null>(null);
+
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
+        setResult(null);
+        try {
+            const info = await getPdfInfo(bytes);
+            setFileName(name);
+            setFileBytes(bytes);
+            setPageCount(info.pageCount);
+        } catch {
+            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-watermark', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
 
     const handleUpload = async (files: File[]) => {
         const file = files[0];
         if (!file) return;
-        setResult(null);
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
-            const info = await getPdfInfo(bytes);
-            setFileName(file.name);
-            setFileBytes(bytes);
-            setPageCount(info.pageCount);
+            await loadPdfBytes(bytes, file.name);
         } catch {
-            toast.error('تعذر قراءة ملف PDF');
+            // Toast already shown
         }
     };
 
@@ -104,7 +120,7 @@ export function PDFWatermark() {
             });
             const base = fileName.replace(/\.pdf$/i, '') || 'document';
             const filename = `watermarked_${base}.pdf`;
-            setResult({ bytes: outBytes, filename });
+            setResult({ bytes: outBytes, filename, pageCount });
             downloadUint8Array(outBytes, filename);
             toast.success('تمت إضافة العلامة المائية بنجاح');
         } catch (err) {
@@ -180,6 +196,19 @@ export function PDFWatermark() {
                                 <Download className="w-3.5 h-3.5" />
                                 <span>تحميل الملف مجدداً</span>
                             </ToolButton>
+                            <PdfPipelineActionBar
+                                bytes={result.bytes}
+                                filename={result.filename}
+                                pageCount={result.pageCount}
+                                currentToolId="pdf-watermark"
+                                suggestedTargets={[
+                                    'pdf-protect',
+                                    'pdf-sign',
+                                    'pdf-compress',
+                                    'pdf-page-num',
+                                    'pdf-split',
+                                ]}
+                            />
                         </div>
                     )}
                 </div>
@@ -187,6 +216,7 @@ export function PDFWatermark() {
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -257,7 +287,10 @@ export function PDFWatermark() {
                     </ToolInputRow>
                 </div>
 
-                <ToolInputRow label={`زاوية الميل (${angle}°)`}>
+                <div className="space-y-2 text-right" role="group" aria-label={`زاوية الميل (${angle}°)`}>
+                    <span className="block text-xs sm:text-sm font-bold text-text-primary font-cairo">
+                        {`زاوية الميل (${angle}°)`}
+                    </span>
                     <div className="space-y-2">
                         <input
                             type="range"
@@ -265,6 +298,7 @@ export function PDFWatermark() {
                             max={90}
                             value={angle}
                             onChange={(e) => setAngle(Number(e.target.value))}
+                            aria-label={`زاوية الميل (${angle}°)`}
                             className="w-full accent-brand-primary"
                         />
                         <div className="flex gap-2">
@@ -284,9 +318,12 @@ export function PDFWatermark() {
                             ))}
                         </div>
                     </div>
-                </ToolInputRow>
+                </div>
 
-                <ToolInputRow label="لون العلامة المائية">
+                <div className="space-y-2 text-right" role="group" aria-label="لون العلامة المائية">
+                    <span className="block text-xs sm:text-sm font-bold text-text-primary font-cairo">
+                        لون العلامة المائية
+                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                         {SWATCHES.map((s) => (
                             <button
@@ -308,7 +345,7 @@ export function PDFWatermark() {
                             className="w-9 h-8 rounded-lg border border-border-subtle bg-surface-base cursor-pointer"
                         />
                     </div>
-                </ToolInputRow>
+                </div>
 
                 <ToolButton
                     type="button"
@@ -348,20 +385,33 @@ export function PDFPageNumbers() {
     const [fontSize, setFontSize] = useState('12');
 
     const [processing, setProcessing] = useState(false);
-    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string } | null>(null);
+    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string; pageCount: number } | null>(null);
+
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
+        setResult(null);
+        try {
+            const info = await getPdfInfo(bytes);
+            setFileName(name);
+            setFileBytes(bytes);
+            setPageCount(info.pageCount);
+        } catch {
+            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-page-num', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
 
     const handleUpload = async (files: File[]) => {
         const file = files[0];
         if (!file) return;
-        setResult(null);
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
-            const info = await getPdfInfo(bytes);
-            setFileName(file.name);
-            setFileBytes(bytes);
-            setPageCount(info.pageCount);
+            await loadPdfBytes(bytes, file.name);
         } catch {
-            toast.error('تعذر قراءة ملف PDF');
+            // Toast already shown
         }
     };
 
@@ -387,7 +437,7 @@ export function PDFPageNumbers() {
             });
             const base = fileName.replace(/\.pdf$/i, '') || 'document';
             const filename = `numbered_${base}.pdf`;
-            setResult({ bytes: outBytes, filename });
+            setResult({ bytes: outBytes, filename, pageCount });
             downloadUint8Array(outBytes, filename);
             toast.success('تم ترقيم صفحات PDF بنجاح');
         } catch (err) {
@@ -417,12 +467,26 @@ export function PDFPageNumbers() {
                             <Download className="w-4 h-4" />
                             <span>تحميل الملف المرقّم مجدداً</span>
                         </ToolButton>
+                        <PdfPipelineActionBar
+                            bytes={result.bytes}
+                            filename={result.filename}
+                            pageCount={result.pageCount}
+                            currentToolId="pdf-page-num"
+                            suggestedTargets={[
+                                'pdf-sign',
+                                'pdf-watermark',
+                                'pdf-compress',
+                                'pdf-protect',
+                                'pdf-header-footer',
+                            ]}
+                        />
                     </div>
                 ) : null
             }
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -440,7 +504,10 @@ export function PDFPageNumbers() {
                     }}
                 />
 
-                <ToolInputRow label="موضع الرقم في الصفحة">
+                <div className="space-y-2 text-right" role="group" aria-label="موضع الرقم في الصفحة">
+                    <span className="block text-xs sm:text-sm font-bold text-text-primary font-cairo">
+                        موضع الرقم في الصفحة
+                    </span>
                     <div className="grid grid-cols-3 gap-2">
                         {POSITION_OPTIONS.map((opt) => (
                             <button
@@ -457,7 +524,7 @@ export function PDFPageNumbers() {
                             </button>
                         ))}
                     </div>
-                </ToolInputRow>
+                </div>
 
                 <ToolInputRow label="صيغة الترقيم">
                     <ToolSelect value={format} onChange={(e) => setFormat(e.target.value)} title="صيغة الترقيم">
@@ -527,20 +594,17 @@ export function PDFCropper() {
     const [rangeStr, setRangeStr] = useState('');
 
     const [processing, setProcessing] = useState(false);
-    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string } | null>(null);
+    const [result, setResult] = useState<{ bytes: Uint8Array; filename: string; pageCount: number } | null>(null);
     const uploadSeqRef = useRef(0);
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
         const seq = ++uploadSeqRef.current;
         setResult(null);
         setFirstThumbUrl('');
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
             if (seq !== uploadSeqRef.current) return;
-            setFileName(file.name);
+            setFileName(name);
             setFileBytes(bytes);
             setPageCount(info.pageCount);
             if (info.pages[0]) {
@@ -557,8 +621,24 @@ export function PDFCropper() {
                 .catch(() => {});
         } catch {
             if (seq === uploadSeqRef.current) {
-                toast.error('تعذر قراءة ملف PDF');
+                toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
             }
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-crop', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown
         }
     };
 
@@ -602,7 +682,7 @@ export function PDFCropper() {
             const outBytes = await cropPdfPages(fileBytes, { top, right, bottom, left }, pageIndices);
             const base = fileName.replace(/\.pdf$/i, '') || 'document';
             const filename = `cropped_${base}.pdf`;
-            setResult({ bytes: outBytes, filename });
+            setResult({ bytes: outBytes, filename, pageCount });
             downloadUint8Array(outBytes, filename);
             toast.success('تم قص هوامش PDF بنجاح');
         } catch (err) {
@@ -669,6 +749,19 @@ export function PDFCropper() {
                                 <Download className="w-3.5 h-3.5" />
                                 <span>تحميل الملف المقصوص مجدداً</span>
                             </ToolButton>
+                            <PdfPipelineActionBar
+                                bytes={result.bytes}
+                                filename={result.filename}
+                                pageCount={result.pageCount}
+                                currentToolId="pdf-crop"
+                                suggestedTargets={[
+                                    'pdf-compress',
+                                    'pdf-page-num',
+                                    'pdf-sign',
+                                    'pdf-rotate',
+                                    'pdf-protect',
+                                ]}
+                            />
                         </div>
                     )}
                 </div>
@@ -676,6 +769,7 @@ export function PDFCropper() {
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -791,19 +885,32 @@ export function PDFExtractText() {
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     const [extracted, setExtracted] = useState<{ text: string; charCount: number; wordCount: number } | null>(null);
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
         setExtracted(null);
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
-            setFileName(file.name);
+            setFileName(name);
             setFileBytes(bytes);
             setPageCount(info.pageCount);
             setRangeStr('1');
         } catch {
-            toast.error('تعذر قراءة ملف PDF');
+            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-extract-text', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown
         }
     };
 
@@ -886,6 +993,7 @@ export function PDFExtractText() {
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"

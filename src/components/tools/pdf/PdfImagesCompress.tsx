@@ -16,7 +16,15 @@ import {
     renderPdfPagesToImages,
     type RenderedPdfImage,
 } from '@/lib/tools/pdfClient';
-import { FileDropzone, LocalPrivacyBadge, downloadUint8Array, formatBytes } from './shared';
+import { usePipelineIncoming } from '@/context/PdfPipelineContext';
+import {
+    FileDropzone,
+    LocalPrivacyBadge,
+    PdfPipelineActionBar,
+    PdfPipelineIncomingBanner,
+    downloadUint8Array,
+    formatBytes,
+} from './shared';
 import {
     ArrowLeft,
     ArrowRight,
@@ -159,6 +167,19 @@ export function ImageToPDF() {
                             <Download className="w-4 h-4" />
                             <span>تحميل ملف PDF مجدداً</span>
                         </ToolButton>
+                        <PdfPipelineActionBar
+                            bytes={result.bytes}
+                            filename={result.filename}
+                            pageCount={result.count}
+                            currentToolId="img-to-pdf"
+                            suggestedTargets={[
+                                'pdf-compress',
+                                'pdf-merge',
+                                'pdf-page-num',
+                                'pdf-sign',
+                                'pdf-protect',
+                            ]}
+                        />
                     </div>
                 ) : null
             }
@@ -301,12 +322,13 @@ export function PDFToImages() {
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     const [rendered, setRendered] = useState<RenderedPdfImage[]>([]);
 
+    const previewUrlsRef = useRef<string[]>([]);
+
     const clearRendered = () => {
-        rendered.forEach((r) => URL.revokeObjectURL(r.previewUrl));
+        previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+        previewUrlsRef.current = [];
         setRendered([]);
     };
-
-    const previewUrlsRef = useRef<string[]>([]);
 
     useEffect(() => {
         previewUrlsRef.current = rendered.map((r) => r.previewUrl);
@@ -318,19 +340,32 @@ export function PDFToImages() {
         };
     }, []);
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
         clearRendered();
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
-            setFileName(file.name);
+            setFileName(name);
             setFileBytes(bytes);
             setPageCount(info.pageCount);
             setRangeStr('');
         } catch {
-            toast.error('تعذر قراءة ملف PDF');
+            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-to-img', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown in loadPdfBytes
         }
     };
 
@@ -432,6 +467,7 @@ export function PDFToImages() {
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -554,24 +590,38 @@ export function PDFCompressor() {
     const [result, setResult] = useState<{
         bytes: Uint8Array;
         filename: string;
+        pageCount: number;
         originalSize: number;
         compressedSize: number;
         savedBytes: number;
         savedPercent: number;
     } | null>(null);
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
         setResult(null);
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
-            setFileName(file.name);
+            setFileName(name);
             setFileBytes(bytes);
             setPageCount(info.pageCount);
         } catch {
-            toast.error('تعذر قراءة ملف PDF');
+            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-compress', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown in loadPdfBytes
         }
     };
 
@@ -585,7 +635,7 @@ export function PDFCompressor() {
 
             if (mode === 'lossless') {
                 const res = await compressPdfLossless(fileBytes, { stripMetadata });
-                setResult({ ...res, filename });
+                setResult({ ...res, filename, pageCount });
                 downloadUint8Array(res.bytes, filename);
                 toast.success('تم تحسين وضغط بنية PDF بنجاح');
             } else {
@@ -606,6 +656,7 @@ export function PDFCompressor() {
                 setResult({
                     bytes: compressedBytes,
                     filename,
+                    pageCount: jpegPages.length,
                     originalSize,
                     compressedSize,
                     savedBytes,
@@ -667,12 +718,26 @@ export function PDFCompressor() {
                             <Download className="w-4 h-4" />
                             <span>تحميل الملف المضغوط مجدداً</span>
                         </ToolButton>
+                        <PdfPipelineActionBar
+                            bytes={result.bytes}
+                            filename={result.filename}
+                            pageCount={result.pageCount}
+                            currentToolId="pdf-compress"
+                            suggestedTargets={[
+                                'pdf-protect',
+                                'pdf-sign',
+                                'pdf-watermark',
+                                'pdf-split',
+                                'pdf-metadata',
+                            ]}
+                        />
                     </div>
                 ) : null
             }
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -734,7 +799,10 @@ export function PDFCompressor() {
                                 onChange={setStripMetadata}
                             />
                         ) : (
-                            <ToolInputRow label="مستوى الضغط">
+                            <div className="space-y-2 text-right" role="group" aria-label="مستوى الضغط">
+                                <span className="block text-xs sm:text-sm font-bold text-text-primary font-cairo">
+                                    مستوى الضغط
+                                </span>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                     {(Object.keys(RASTER_PRESETS) as RasterPreset[]).map((key) => (
                                         <button
@@ -756,7 +824,7 @@ export function PDFCompressor() {
                                         </button>
                                     ))}
                                 </div>
-                            </ToolInputRow>
+                            </div>
                         )}
 
                         <ToolButton

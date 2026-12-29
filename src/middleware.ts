@@ -179,6 +179,6 @@ export default async function middleware(
 
 export const config = {
   matcher: [
-    "/((?!api(?:/|$)|_next/static/|_next/image|favicon[.]ico$|ads[.]txt$|robots[.]txt$|sitemap[.]xml$|manifest[.]webmanifest$|sw[.]js$|service-worker[.]js$|ri88-app(?:/|$)|avatars/|uploads/|mockup/|privacy[.]html$|privacy[.]css$|.*[.](?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf|eot|apk|mp4|txt|xml|json|webmanifest)$).*)",
+    "/((?!api(?:/|$)|_next/static/|_next/image|favicon[.]ico$|ads[.]txt$|robots[.]txt$|sitemap[.]xml$|manifest[.]webmanifest$|sw[.]js$|service-worker[.]js$|ri88-app(?:/|$)|pdfjs/|ocr/|wasm/|avatars/|uploads/|mockup/|privacy[.]html$|privacy[.]css$|.*[.](?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf|pfb|eot|apk|mp4|txt|xml|json|webmanifest|wasm|bcmap|gz)$).*)",
   ],
 };

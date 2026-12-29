@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from 'react';
+import Link from 'next/link';
 import { ArrowUpLeft } from 'lucide-react';
 import { tools, type Tool } from '@/data/tools';
 
@@ -52,8 +53,8 @@ export const BENTO_HUBS: readonly BentoHubMeta[] = [
   {
     id: 'pdf',
     titleAr: 'PDF والملفات',
-    keywordsAr: 'دمج · ضغط · تحويل',
-    descAr: 'دمج وتقسيم وضغط وتحويل ملفات PDF وExcel وCSV محلياً داخل متصفحك.',
+    keywordsAr: 'توقيع · حماية · OCR · دمج',
+    descAr: 'استوديو PDF متكامل: دمج، تقسيم، توقيع، حماية AES-256، تعتيم، OCR عربي، وتحويل محلياً داخل متصفحك.',
     imageSrc: '/assets/bento-3d/pdf.webp?v=2',
     imageAlt: 'مجسم ثلاثي الأبعاد لصفحات PDF ومشبك ورق',
     categories: ['pdf'],
@@ -224,15 +225,18 @@ export default function BentoSuitesShowcase({
         {BENTO_HUBS.map((hub) => {
           const isSelected = selectedHub === hub.id;
           const count = hubCounts[hub.id];
+          const isPdfHub = hub.id === 'pdf';
 
-          return (
+          const cardButton = (
             <button
-              key={hub.id}
+              key={isPdfHub ? undefined : hub.id}
               type="button"
               data-bento-card={hub.id}
               aria-pressed={isSelected}
               onClick={() => onSelectHub(hub.id)}
-              className={`group relative overflow-visible text-right rounded-[28px] border border-white/30 transition-all duration-300 ease-out hover:-translate-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary cursor-pointer flex flex-col justify-between p-5 sm:p-6 ${hub.layoutClass} ${hub.surfaceClass} ${
+              className={`group relative overflow-visible text-right rounded-[28px] border border-white/30 transition-all duration-300 ease-out ${
+                isPdfHub ? 'w-full h-full' : `hover:-translate-y-1.5 ${hub.layoutClass}`
+              } focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary cursor-pointer flex flex-col justify-between p-5 sm:p-6 ${hub.surfaceClass} ${
                 isSelected ? hub.ringActiveClass : ''
               }`}
             >
@@ -284,6 +288,27 @@ export default function BentoSuitesShowcase({
                 </div>
               </div>
             </button>
+          );
+
+          if (!isPdfHub) {
+            return cardButton;
+          }
+
+          return (
+            <div
+              key={hub.id}
+              className={`group relative ${hub.layoutClass} transition-transform duration-300 ease-out hover:-translate-y-1.5`}
+            >
+              {cardButton}
+              <Link
+                href="/tools/pdf"
+                data-testid="bento-pdf-studio-link"
+                className="absolute bottom-4 left-4 sm:bottom-5 sm:left-5 z-20 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/25 hover:bg-black/40 text-white border border-white/30 backdrop-blur-xs text-[11px] font-black font-cairo transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <span>افتح الاستوديو</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           );
         })}
       </div>

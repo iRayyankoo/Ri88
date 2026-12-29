@@ -168,6 +168,30 @@ function ToolsDirectoryInner({
         </div>
       </section>
 
+      {activeCategory === 'pdf' && (
+        <section
+          aria-label="استوديو PDF الموحّد"
+          className="p-4 sm:p-5 rounded-2xl bg-brand-primary/10 border border-brand-primary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <h2 className="text-sm sm:text-base font-black font-cairo text-text-primary">
+              استوديو PDF الموحّد ({categoryCounts['pdf'] ?? 25} أداة في مكان واحد)
+            </h2>
+            <p className="text-xs text-text-muted font-cairo">
+              تصفّح أدوات PDF مقسّمة إلى 5 مجموعات ذكية مع شريط ربط الأدوات المباشر ومعالجة محلية 100%.
+            </p>
+          </div>
+          <Link
+            href="/tools/pdf"
+            data-testid="directory-pdf-studio-link"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-primary text-white text-xs sm:text-sm font-black font-cairo hover:opacity-95 transition-opacity shrink-0"
+          >
+            <span>فتح استوديو PDF</span>
+            <ArrowUpLeft className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+
       {/* Recently Used Strip */}
       {recentToolsList.length > 0 && !searchQuery && activeCategory === 'all' && (
         <section aria-labelledby="recent-tools-heading" className="space-y-3">

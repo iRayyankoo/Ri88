@@ -1,183 +1,235 @@
-# Project: Ri88 Arabic RTL Tools Portal Overhaul (`www.ri88.org`)
+# Project: Ri88 PDF Studio (Stirling-PDF-Class 100% Client-Side Suite)
+
+> **Single Source of Truth** for upgrading `/home/antigravity/iRayyankoo/Ri88` (`https://www.ri88.org`) from 12 to **25 real 100% client-side PDF tools** (12 existing + 13 new + enhanced `pdf-split`), unified `/tools/pdf` Studio Hub, in-memory `PdfPipelineContext` ("متابعة بأداة أخرى"), full Arabic RTL PDF rendering, comprehensive Vitest + local Playwright E2E verification, and clean production deployment to `origin/main`.
+
+---
 
 ## Architecture
-- **Repository**: `/home/antigravity/iRayyankoo/Ri88` (`iRayyankoo/Ri88`, Vercel project `rayyan`, auto-deploys on push to `origin/main` → `https://www.ri88.org`).
-- **Stack**: Next.js `16.1.4` (App Router) + React `19.2.3` + Tailwind CSS `4.1.18` + TypeScript `5` + Vitest `4.0.18` + Playwright (local `127.0.0.1` E2E only).
-- **Core Architectural Principles**:
-  1. **100% Free, Instant & Client-Side**: Every tool runs purely in the browser (Web APIs, Canvas, Web Crypto, Intl Umm al-Qura, `pdf-lib`, `pdfjs-dist` with local `/pdfjs/` worker/cmaps, `xlsx`, `qrcode`). Zero mandatory login walls, zero pricing/paywall blockers, zero external API calls or third-party CDNs required by any tool.
-  2. **Zero Mock Tools Rule**: Audited all 194 existing entries in `src/data/tools.ts` + 23 files in `src/components/tools/`. Purge all ~58 mock, placeholder, stub, duplicate, broken, or external-API-dependent tools (`ai-tools`, `sports`, `languages`, `VideoTools`, `pdf-protect`/`pdf-unlock`/`pdf-extract-imgs`, `speed`, `life-habits-heat`, `design-mockup`/`design-codeimg`/`design-font-pair`/`design-chart`/`design-mindmap`, `tech-ua-parser`, `dev-color-pro`, `dev-binary`, `dev-docker`/`dev-xml`/`dev-html-ent`, `currency`, `fin-crypto`, `fin-tax-global`, `fin-rent-buy`, `fin-marketing`, `bus-burn`, `biz-runway`, `biz-card`, `biz-profit`, `caption`, `ideas`, `proof`, `img-bg`, `img-heic`, `life-tip`, `life-trip`, `prod-video-summary`, `prod-username`, `life-decision`, `social-bio`, `social-hash`, `social-yt-thumb`, `text-abbrev`, `saudi-leave`, `saudi-holiday`, `life-timezone`, `health-deficit`, orphan `CodeTools.tsx`, orphan `text-markdown`). Every single surviving tool (~137 tools) MUST be genuinely functional, RTL-polished, Light/Dark accessible, and verified.
-  3. **SEO-First Full-Page Architecture**:
-     - `/` — Golden Master Arabic RTL Homepage: Hero + smart search (`⌘K` Command Palette + live filter) → Favorites & Recently Used bar (`localStorage`) → Categorized Tools Grid → Refined `Ri88LiveHub` below.
-     - `/tools` — Full public tools directory with live Arabic-aware search & category filters.
-     - `/tools/[slug]` — Dedicated full-page workspace for EVERY tool with generous workspace area, rich Arabic explanation/guide, FAQ section, structured JSON-LD (`SoftwareApplication` + `FAQPage`), copy-link button, favorite toggle, and related tools below.
-     - Legacy `/pro/tools` and `/pro/tools/:path*` → HTTP `308` permanent redirects to `/tools` and `/tools/:path*` via `next.config.ts` `redirects()` (runs after `middleware.ts`, keeping `middleware.test.ts` 100% green). Also redirect `/?tool=<slug>` → `/tools/<slug>`.
-     - Dynamic `src/app/sitemap.ts` (`/sitemap.xml`) and `src/app/robots.ts` (`/robots.txt`).
-  4. **STRICT Preservation of `admin.ri88.org` Command Center Integrations (DO NOT BREAK)**:
-     - `src/lib/ri88-control.ts` & `src/middleware.ts` (Maintenance Mode `HTTP 503` + `Retry-After` + Owner Bypass + KV control config)
-     - `src/app/api/ri88-control/route.ts` & `src/app/api/ri88-health/route.ts`
-     - `src/app/api/ri88-hub/route.ts` & `src/components/Pages/Ri88LiveHub.tsx` (portal card overrides, Light/Dark official accents & `/ri88-app/assets/r8-*.svg` logos, zero `.bg-surface-card` & zero legacy hexes)
-     - `src/components/Ri88ControlBanner.tsx` (announcement banner + owner maintenance preview pill)
-     - `src/components/ThemeProvider.tsx` & `src/app/layout.tsx` `#ri88-theme-init` (exact regex-tested template literal + `Domain=.ri88.org` cookie sync)
-     - `public/ri88-app/**` untouched; all 54 existing Vitest tests MUST continue passing; zero `ri88.info` regressions.
-  5. **Google AdSense & Policy Readiness**:
-     - Preserve `<meta name="google-adsense-account" content="ca-pub-3947693179011741" />`, AdSense `<script async>` in `src/app/layout.tsx`, and `public/ads.txt` cleanly without overlapping tool workspaces.
-     - Complete Arabic RTL `/about`, `/privacy`, `/terms`, and updated `public/privacy.html`.
-     - Installable root PWA (`src/app/manifest.ts` or `public/manifest.webmanifest` + clean `public/sw.js`, updating `#ri88-cache-killer` in `layout.tsx` so it stops unregistering `/sw.js` while preserving `/ri88-app/`).
+
+- **Framework**: Next.js `16.1.4` (App Router, Turbopack default), React `19.2.3`, TypeScript `strict: true`, Tailwind CSS v4 (`@theme` semantic tokens in `src/app/globals.css`).
+- **100% Client-Side Processing ($0 Server Cost)**:
+  - All PDF parsing, rendering, signing, annotating, encrypting/decrypting, raster redaction, metadata scrubbing, OCR, comparison, N-Up, image extraction, DOCX generation, and Markdown/HTML-to-PDF execute exclusively inside the user's browser. Zero user PDFs ever leave the device.
+  - **Self-Hosted Static Assets (Zero External CDN)**:
+    - `public/pdfjs/pdf.worker.min.js`, `public/pdfjs/cmaps/`, and `public/pdfjs/standard_fonts/` (`pdfjs-dist@3.11.174`).
+    - `public/ocr/` (strictly lazy-loaded ON-DEMAND ONLY when the user runs `pdf-ocr`): `tesseract.js` single-threaded worker + WASM core + `ara.traineddata.gz` + `eng.traineddata.gz` (`tessdata_fast`), cached by browser/IndexedDB for offline reuse. Zero initial homepage/bundle bloat, zero `cdn.jsdelivr.net`/`unpkg.com`/`cdnjs.cloudflare.com` references (preserving `src/data/tools.test.ts` zero-CDN invariant and Playwright local-only network firewall).
+- **Approved Minimal Dependencies (5 MIT/Apache-2.0 packages)**:
+  1. `@cantoo/pdf-lib@^2.11.1` (MIT) — Real ISO 32000-2 AES-256 Revision 6 encryption (with print/copy/edit permissions) + decryption (`pdf-protect`, `pdf-unlock`), pure JS/TS, verified compatible with `pdfjs-dist@3.11.174` (`hasAES256: true`, `hasRev6: true`).
+  2. `tesseract.js@^7.0.0` (Apache-2.0) — Strictly dynamic `await import('tesseract.js')` ONLY on OCR run; Arabic (`ara`), English (`eng`), bilingual (`ara+eng`); TXT + Searchable PDF export.
+  3. `jszip@^3.10.2` (MIT) — Dual-mode Arabic RTL `.docx` OOXML packaging (`pdf-to-word`), `pdf-extract-images` ZIP, and `pdf-split` chunk ZIP.
+  4. `marked@^18.4.5` (MIT) + `dompurify@^3.5.2` (Apache-2.0/MPL-2.0) — Markdown/HTML parsing & XSS sanitization for `md-html-to-pdf` paired with a native Canvas A4 block-layout paginator (NOT `html2canvas`, which fails on Tailwind v4 `oklch()`).
+- **Tool-to-Tool Pipeline (`PdfPipelineContext`)**:
+  - Mounted in `src/app/tools/layout.tsx` (0 extra bytes on `/`; survives Next.js App Router client navigation across `/tools/pdf` and all `/tools/[slug]`).
+  - Safe no-op fallback in `usePdfPipeline()` when rendered outside provider (for isolated unit tests).
+  - React 19 StrictMode-safe consumption via `usePipelineIncoming()`.
+  - `<PdfPipelineActionBar />` rendered beneath Download on all 20 PDF-emitting tools; all 23 PDF-accepting tools auto-ingest staged PDFs (with special handling for `pdf-merge`, `pdf-compare`, and `pdf-unlock`).
+- **Arabic RTL PDF Rendering (`src/lib/tools/pdfArabicRender.ts`)**:
+  - Extends `pdfClient.ts`'s `renderTextOverlayPng()` to 3× DPR HiDPI Canvas rendering (`document.fonts.ready`, `"IBM Plex Sans Arabic"`, native browser HarfBuzz/FriBidi shaping and `ctx.direction = 'rtl'`). Ensures zero disconnected glyphs or reversed Arabic words in `pdf-sign`, `pdf-annotate`, `pdf-header-footer`, `pdf-watermark`, `pdf-page-num`, and `md-html-to-pdf`.
+- **Code-Splitting**:
+  - `src/components/tools/PdfTools.tsx` keeps all 25 PDF slugs (plus `'dev-json-csv'`) verbatim as switch literals (satisfying `src/data/tools.test.ts:198-205`) while lazy-loading grouped UI modules via `next/dynamic` so heavy modules (`@cantoo/pdf-lib`, `tesseract.js`, `jszip`, `marked`) never bloat `/` or lightweight PDF tools.
+- **Preserved Ri88 Platform Features (Non-Negotiable)**:
+  - 7-card 3D Pop-Out Bento showcase (`BentoSuitesShowcase.tsx`, 7 `button[data-bento-card]` cards, `/assets/bento-3d/*.webp?v=2`), compact `HomePortalClient.tsx` 4-section order, single-row `FavoritesRecentBar.tsx`, `PortalHeader.tsx` (`40x40` buttons), `PortalFooter.tsx`, **ZERO personal name («ريان الضحيان» MUST NEVER appear anywhere on `www.ri88.org`)**.
+  - `src/middleware.ts` (`ri88.info`/`www.ri88.info` → `308 https://www.ri88.org`, Maintenance Mode `503` + Owner Bypass), `Ri88ControlBanner.tsx`, `/api/ri88-hub`, `ThemeProvider.tsx` (`.ri88.org` cookie sync + 4 accents), AdSense (`ca-pub-3947693179011741` + `/ads.txt`), `public/sw.js`, `#ri88-cache-killer`, and no global `source: '/(.*)'` header rule in `next.config.ts`.
+
+---
+
+## Code Layout & Exclusive Milestone Ownership
+
+| Path / Module | Owner Milestone | Purpose |
+|---|---|---|
+| `.git/info/exclude` | M1 | Exclude `.agents/` and `/PROJECT.md` from git tracking (NEVER commit `.agents/`) |
+| `package.json`, `package-lock.json` | M1 | Add `@cantoo/pdf-lib`, `tesseract.js`, `jszip`, `marked`, `dompurify` (+ `html-entities` if peer-needed) |
+| `public/pdfjs/standard_fonts/*` | M1 | Copy `pdfjs-dist` standard fonts locally |
+| `src/middleware.ts`, `next.config.ts` | M1 | Exclude `pdfjs/`, `ocr/`, `wasm/` & `.wasm`/`.bcmap`/`.gz` from middleware matcher; add `/ocr/:path*` immutable cache header (NO global `/(.*)` rule) |
+| `src/context/PdfPipelineContext.tsx` | M1 | In-memory PDF pipeline provider + React 19 StrictMode-safe `usePipelineIncoming()` |
+| `src/app/tools/layout.tsx` | M1 | Mount `<PdfPipelineProvider>` for all `/tools/*` routes |
+| `src/lib/tools/pdfArabicRender.ts` | M1 | 3× DPR HiDPI Arabic RTL Canvas rendering (text overlays, styled signatures, date/check badges, A4 block layout) |
+| `src/lib/tools/pdfClient.ts` | M1 | Add optional `{ password?: string }` + `standardFontDataUrl` to `loadPdfJsDocument()` |
+| `src/components/tools/pdf/shared.tsx` | M1 | Add `<PdfPipelineActionBar />` ("متابعة بأداة أخرى") + `PdfPipelineIncomingBanner` |
+| `src/components/tools/pdf/PdfPagePreview.tsx` | M1 | Reusable live `pdfjs` page canvas preview with page switcher & normalized `[0..1]` overlay coordinates (used by M2 & M3) |
+| `src/app/tools/pdf/page.tsx`, `src/app/tools/pdf/PdfStudioClient.tsx` | M1 | Unified `/tools/pdf` PDF Studio Hub (25 tools in 5 Arabic groups, live search, pipeline banner, privacy badge, JSON-LD) |
+| `src/data/tools.ts`, `src/data/tool-seo.ts`, `src/app/sitemap.ts` | M1 | Add 13 new PDF tools (25 PDF / 144 total), bespoke Arabic SEO/FAQs/JSON-LD, add `/tools/pdf` to sitemap |
+| `src/components/tools/PdfTools.tsx` | M1 | Dynamic-split switch router listing all 25 PDF slugs + `'dev-json-csv'` verbatim |
+| `src/components/Portal/BentoSuitesShowcase.tsx`, `CategorizedToolsGrid.tsx`, `HomePortalClient.tsx`, `src/app/tools/ToolsDirectoryClient.tsx`, `src/app/tools/[slug]/page.tsx`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/privacy/page.tsx`, `src/app/about/page.tsx`, `src/app/tools/page.tsx`, `public/manifest.webmanifest` | M1 | Update PDF Bento card copy/link to `/tools/pdf` (preserving `button[data-bento-card="pdf"]` & `Portal.test.tsx`), update `131`/`130` counts → `144`/`140`, point PDF breadcrumbs to `/tools/pdf` |
+| `src/data/tools.test.ts`, `src/context/PdfPipelineContext.test.tsx` | M1 | Update catalog tests (`144`, remove `pdf-protect`/`pdf-unlock` from `DELETED_MOCK_SLUGS`), add pipeline & RTL helper unit tests |
+| `src/lib/tools/pdfSignAnnotate.ts`, `src/lib/tools/pdfSignAnnotate.test.ts`, `src/components/tools/pdf/PdfSignAnnotate.tsx` | M2 | `pdf-sign`, `pdf-annotate`, `pdf-header-footer` core logic + interactive UI + Vitest tests |
+| `src/lib/tools/pdfSecurity.ts`, `src/lib/tools/pdfSecurity.test.ts`, `src/components/tools/pdf/PdfSecurityRedact.tsx` | M3 | `pdf-protect` (AES-256), `pdf-unlock`, `pdf-redact` (True Raster Redaction), `pdf-metadata` (Inspector & Scrubber) + strict security Vitest tests |
+| `public/ocr/*`, `src/lib/tools/pdfOcr.ts`, `src/lib/tools/pdfAdvanced.ts`, `src/lib/tools/pdfAdvanced.test.ts`, `src/components/tools/pdf/PdfOcrConvert.tsx`, `src/components/tools/pdf/PdfAdvancedTools.tsx` | M4 | `pdf-ocr` (lazy local worker/core/traineddata, TXT + Searchable PDF), `pdf-to-word` (dual-mode RTL `.docx`), `md-html-to-pdf`, `pdf-compare` (visual + `diff.ts` text), `pdf-nup` (RTL), `pdf-extract-images` (hybrid + ZIP) |
+| `src/lib/tools/pdf.ts`, `src/lib/tools/pdf.test.ts`, `src/components/tools/pdf/{PdfMergeSplit,PdfVisualOrganize,PdfImagesCompress,PdfAnnotateExtract}.tsx` | M4 | Add `splitPdfEveryNPages` + ZIP download to `pdf-split`, wire `PdfPipelineContext` ("متابعة بأداة أخرى" + incoming intake) into ALL 12 existing PDF tools |
+| `TEST_INFRA.md`, `TEST_READY.md`, `tests/e2e/**` | E2E Track | Opaque-box E2E test infrastructure & Tiers 1–4 Playwright specs on `127.0.0.1` + updated `fixtures.ts` (`144` slugs, `/tools/pdf`, removed `pdf-protect`/`pdf-unlock` from `PURGED_MOCK_SLUGS`) |
+| `tests/e2e/tier5-pdf-adversarial.spec.ts` + any bugfixes | M5 | Final Milestone Phase 1 (100% E2E Tiers 1–4 + Vitest + `npm run build`) & Phase 2 (Tier 5 Adversarial Hardening) |
+| Git commit/push + Vercel deploy + `curl` checks | M6 | Clean commit & push to `origin/main`, Vercel deployment verification, lightweight single-request `curl` smoke checks on `www.ri88.org` |
+
+---
 
 ## Feature Inventory
-Every Survey feature assigned a milestone (none unassigned):
+
+*Every single feature from `ORIGINAL_REQUEST.md` and Step 0 Survey is assigned a milestone (ZERO unassigned).*
 
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Zero-Mock Catalog Purge | Audit & delete all ~58 mock/stub/broken/duplicate/external-API tools from `src/data/tools.ts`, delete `AiTools.tsx`, `CodeTools.tsx`, `VideoTools.tsx`, `LanguagesTools.tsx`, `SocialTools.tsx`, `/api/ai`, `lib/services/ai.ts`, `/api/pdf/process`, remove `SportsDashboard` from `ToolRouter.tsx` | M1 | survey (exp 2, 3) |
-| 2 | Catalog Integrity & IconMap Fix | Add all missing categories (`business`, `gaming`, `media`) to `categories[]`, populate all 58 missing icons in `IconMap.tsx`, fix `fin-gold-zakat` & `dev-json-csv` & `prod-inv`/`prod-iban`/`social-fancy` routing, add `saudi-zatca-qr` entry, add rich Arabic SEO guides & FAQs for every tool | M1 | survey (exp 2, 3) |
-| 3 | Public `/tools` Directory Route | Dedicated SSR/client `/tools` page with instant Arabic-aware search (normalizing Alef/Tashkeel) and category filters, zero login/paywall gates | M1 | ORIGINAL_REQUEST, survey (exp 1, 3) |
-| 4 | Dedicated `/tools/[slug]` Workspace & JSON-LD | Full-page workspace per tool with generous area, Arabic guide, FAQ section, `SoftwareApplication` + `FAQPage` JSON-LD, copy-link, favorite toggle, related tools, `generateMetadata` + `generateStaticParams` | M1 | ORIGINAL_REQUEST, survey (exp 1, 3) |
-| 5 | Legacy `308` Redirects & Header Hygiene | `next.config.ts` `redirects()` for `/pro/tools` → `/tools` & `/pro/tools/:path*` → `/tools/:path*` (`permanent: true` / `308`); `/?tool=<slug>` redirect; remove global `COEP`/`COOP`/`no-store` conflicts on public static/SEO pages; decouple public pages from `/api/auth/session` 500s | M1 | ORIGINAL_REQUEST, survey (exp 1) |
-| 6 | Dynamic `sitemap.xml` & `robots.txt` | `src/app/sitemap.ts` covering `/`, `/tools`, all `/tools/[slug]`, `/about`, `/privacy`, `/terms` with `https://www.ri88.org` canonical URLs; `src/app/robots.ts` | M1 | ORIGINAL_REQUEST, survey (exp 1) |
-| 7 | Local Favorites & Recently Used Store | Upgrade `FavoritesContext.tsx` (100% local `localStorage['ri88_favorites']` without auth dependency) + add `RecentToolsContext.tsx` (`localStorage['ri88_recent_tools_v1']`) | M1 | ORIGINAL_REQUEST, survey (exp 3) |
-| 8 | Shared Client Dependencies & Local PDF.js Assets | Install `qrcode` + `@types/qrcode` & `@playwright/test` (devDep), add `"test": "vitest run"` script, bundle `pdf.worker.min.js` & `cmaps/` locally in `public/pdfjs/` (zero CDN) | M1 | survey (exp 1, 2, 3) |
-| 9 | Suite 1 — Saudi End-of-Service (`saudi-eos`) | Full Saudi Labor Law (Art. 80/81/84/85/87) with Date Range & Manual Duration modes, itemized breakdown, Tafqeet wording, copy/print | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 10 | Suite 1 — Zakat & VAT 15% (`zakat`, `fin-gold-zakat`, `vat-calc`, `finance-stock-zakat`) | Editable 85g Gold / 595g Silver Nisab, Gold by Karat (24K/21K/18K), Cash/Shares/Inventory minus debts, Hijri 2.5% vs Gregorian 2.577%; dedicated Saudi 15% VAT Add/Extract calculator | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 11 | Suite 1 — ZATCA E-Invoice TLV QR (`saudi-zatca-qr`) | Phase 1 TLV Base64 QR Generator using `TextEncoder` UTF-8 byte lengths (Tags 1–5), local QR canvas/SVG + PNG/SVG download + built-in Base64 TLV Decoder/Verifier | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 12 | Suite 1 — Hijri/Gregorian Umm al-Qura (`hijri`) | Bidirectional Gregorian ↔ Hijri (`ar-SA-u-ca-islamic-umalqura`) with local midday date parsing + exact binary-search Hijri→Gregorian round-trip accuracy | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 13 | Suite 1 — Arabic PDF Invoice & Quotation (`prod-inv`) & Supporting Saudi Tools | Full Arabic RTL Tax Invoice & Quotation builder (line items, 15% VAT, seller VAT ID, ZATCA TLV QR, Canvas-to-PDF zero-mojibake download + isolated `@media print`); rebuild `saudi-tafqeet` (0 to trillions + halalas), `prod-iban` (ISO 7064 Mod-97-10 + SAMA bank lookup), `saudi-events` (live countdown) | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 14 | Suite 2 — 100% Local PDF Tools (`PdfTools.tsx`) | Local `/pdfjs/` worker/cmaps; rebuild `pdf-merge` (local-only, reorder, page counts), `pdf-split` (range & split-all), `pdf-rotate` & `pdf-ord` (thumbnail grid + `@dnd-kit`), `img-to-pdf` (WebP/PNG/JPG + A4/Fit), `pdf-to-img` (preview gallery + PNG/JPG/WebP), `pdf-compress` (`useObjectStreams: true` + raster JPEG presets + size savings), `pdf-watermark` (Canvas PNG Arabic RTL watermark — zero WinAnsi crash); upgrade `pdf-page-num`, `pdf-rem`, `pdf-crop`, `pdf-extract-text` | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 15 | Suite 2 — Excel/CSV ↔ JSON Converter (`dev-json-csv`) | Full bidirectional `.xlsx`/`.xls`/`.csv` ↔ JSON converter using installed `xlsx` with UTF-8 BOM (`\uFEFF`) for Arabic Excel compatibility, sheet picker, table preview, copy & download | M2 | ORIGINAL_REQUEST, survey (exp 2) |
-| 16 | Kept M2 Category Polish (Finance, Business, Time, Education, Gaming, Health) | Fix bugs (`finance-compound` rate=0 NaN, `fin-fire` unused savings, `timezone` DST via `Intl.DateTimeFormat`, `health-bodyfat` female US Navy formula, `life-pregnancy` render weeks/trimester, `edu-gpa` 4.0/5.0 Saudi scale) + migrate all kept M2 tools to Light/Dark semantic tokens | M2 | survey (exp 2) |
-| 17 | Suite 3 — Batch Image Compressor & Converter (`img-compress`, `img-webp`, `img-resize`) | Multi-file Canvas/Blob batch compressor & converter (`WebP / PNG / JPG`) with quality slider, optional max-width, per-file before/after savings badge, individual & batch download | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 18 | Suite 3 — Social Media Cropper/Resizer Presets (`img-social`, `img-crop`, `social-sizes`) | Interactive Canvas crop/fit tool with exact pixel presets for Snapchat (`1080×1920`), Instagram (`1080×1080`, `1080×1350`, `1080×1920`), X (`1600×900`, `1500×500`), LinkedIn (`1200×627`, `1584×396`), pan/zoom/blur-bg, PNG/JPG/WebP export | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 19 | Suite 3 — Custom Logo QR & Barcode Generator (`qr`) | 100% local QR (using `qrcode`, custom fg/bg colors, ECC H center logo upload, Wi-Fi/vCard/URL/WhatsApp presets, PNG/SVG download) + pure-TS 1D Barcode (Code128 / EAN-13 SVG/PNG); zero `api.qrserver.com` | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 20 | Suite 3 — Color Picker, Palette & WCAG Contrast Checker (`design-contrast`, `dev-colors`, `design-palette`) | Bidirectional HEX/RGB/HSL picker + WCAG AA/AAA Normal & Large badges + swap + accessible shade suggestions; real Canvas image palette extractor (fixing `256`→`#100` overflow bug) | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 21 | Suite 4 — Arabic Text Cleaner, Diacritics & Counter (`cleaner`, `text-dia`, `text-punc`, `text-readtime`, `adobe-fix`) | Comprehensive Arabic cleaner (extended Tashkeel `\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED`, Tatweel, Alef/Ya normalization, numerals, blank/dup lines); real-time Word/Char/Sentence/Paragraph/Reading-Time counter; real Arabic Presentation Forms-B reshaper for `adobe-fix` | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 22 | Suite 4 — Marketing, SEO & Diff (`utm`, `prod-wa-link`, `dev-meta`, `dev-diff`, `content-seo`, `content-headline`, `content-faq`) | Native `URL` UTM builder + Saudi social presets + QR; WhatsApp `wa.me` builder (`+966` + `05→9665` normalization + preview + QR); Google SERP + OpenGraph + X Social Card Live Previewer; real LCS line/word Text Diff comparator (RTL-safe); fix `content-headline` `/\\d+/g` bug | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 23 | Suite 5 — Developer Utilities (`dev-json`, `dev-sql`, `dev-regex`, `dev-jwt`, `password`, `dev-hash`, `dev-base64`, `dev-url`, `dev-cron`, `dev-unix`, `dev-screen`) | Build all previously `null` flagship dev tools: JSON formatter/validator/minifier, pure-TS SQL formatter, live Regex tester (with ReDoS/zero-match guard & Arabic presets), UTF-8 base64url JWT decoder with expiry badge, CSPRNG Password + UUID v4 + Web Crypto SHA-256/512/HMAC Hash, UTF-8 Base64 + File/Image tab, URL/Query parser, Arabic Cron explainer + next 5 runs | M3 | ORIGINAL_REQUEST, survey (exp 3) |
-| 24 | Kept M3 Category Polish (Media, Design, Text, Productivity, Content) | Fix MediaRecorder mic leak & MIME negotiation (`media-rec`, `media-screen-rec`), fix `design-blob` impure render & `design-anim` missing keyframes, upgrade `unit`/`prod-morse`/`prod-bases`/`prod-pomodoro`/`social-fancy`/`text-thread`, migrate all M3 tools to semantic Light/Dark tokens | M3 | survey (exp 3) |
-| 25 | Homepage & Tools Shell Golden Master RTL Redesign | Align `globals.css` & `layout.tsx` to Ri88 Golden Master tokens (`#f6f6f8`/`#0b0c10`, `IBM Plex Sans Arabic`, `40×40px` `gap: 10px` header icons, `:focus-visible` accent ring); Homepage section order: (1) Hero + `⌘K` Command Palette + live search, (2) Favorites & Recently Used bar, (3) Categorized Tools Grid, (4) Refined `Ri88LiveHub` below; hide all Login/Pricing/PRO walls from public navigation; normalize canonical URLs to `https://www.ri88.org` | M4 | ORIGINAL_REQUEST, survey (exp 1, 3) |
-| 26 | Installable Root PWA & Cache-Killer Fix | Add root `src/app/manifest.ts` (or `public/manifest.webmanifest`) + clean root `public/sw.js`, update `#ri88-cache-killer` in `layout.tsx` to preserve `/sw.js` & `/ri88-app/`, while keeping `#ri88-theme-init` exact template literal for `ThemeProvider.test.tsx` | M4 | ORIGINAL_REQUEST, survey (exp 1, 3) |
-| 27 | AdSense & Arabic Policy Pages (`/about`, `/privacy`, `/terms`, `public/privacy.html`) | Complete Arabic RTL `/about`, `/privacy`, `/terms`, aligned `public/privacy.html`, preserve `ca-pub-3947693179011741` & `/ads.txt` cleanly without overlapping tools | M4 | ORIGINAL_REQUEST, survey (exp 1, 3) |
-| 28 | Preserve 100% `admin.ri88.org` Integrations | Keep `middleware.ts`, `lib/ri88-control.ts`, `/api/ri88-{control,health,hub}`, `Ri88ControlBanner.tsx`, `Ri88LiveHub.tsx` DOM/accent contracts, `ThemeProvider.tsx`, `public/ri88-app/**`, and all 54+ existing Vitest tests 100% green | M4 (and enforced in M1–M6) | ORIGINAL_REQUEST, survey (exp 1) |
-| 29 | Opaque-Box Local Playwright E2E Suite (Tiers 1–4) | Create `TEST_INFRA.md`, `playwright.config.ts`, `tests/e2e/**` (Tiers 1–4 testing real tool interactions, RTL, Dark/Light `.ri88.org` theme sync, mobile `390×844` & desktop `1440×900`, `308` redirects, `sitemap.xml`/`robots.txt`/`ads.txt`, JSON-LD, zero console errors, strictly against `127.0.0.1`), publish `TEST_READY.md` | E2E Track | ORIGINAL_REQUEST, Project Pattern |
-| 30 | Final Milestone Verification (Phase 1 E2E Tiers 1–4 + Build & Phase 2 Tier 5 Adversarial Hardening) | Pass 100% Vitest unit/integration + 100% Playwright E2E Tiers 1–4 + clean `npm run build` (`prisma generate && next build`), then run Tier 5 white-box adversarial hardening & full whole-project Forensic Audit | M5 | ORIGINAL_REQUEST, Project Pattern |
-| 31 | Production Commit, Push & Live `curl` Smoke Verification | Clean git commit & push to `origin/main` (triggers Vercel Production deploy to `https://www.ri88.org`), wait for deploy, run lightweight single-request `curl` smoke checks on `/`, `/tools`, sample `/tools/[slug]`, `/sitemap.xml`, `/robots.txt`, `/ads.txt`, and `/pro/tools/...` `308` redirect (ZERO Playwright on live domains!) | M6 | ORIGINAL_REQUEST |
+| 1 | `PdfPipelineContext` & Action Bar | In-memory `Uint8Array` tool-to-tool handoff («متابعة بأداة أخرى») across Next.js App Router navigation (0 re-upload, StrictMode-safe) | M1 (core) + M2/M3/M4 (wired in all 25 tools) | `ORIGINAL_REQUEST §1, §3` |
+| 2 | Arabic RTL PDF Rendering Helper | 3× DPR HiDPI Canvas RTL renderer (`pdfArabicRender.ts`) with native HarfBuzz/FriBidi shaping for crisp Arabic in all generated/edited PDFs | M1 | `ORIGINAL_REQUEST §1, §3` |
+| 3 | Reusable Visual Page Workbench (`PdfPagePreview`) | Live `pdfjs` page canvas preview with multi-page switcher & normalized `[0..1]` overlay coordinates + Arabic privacy badge | M1 | `ORIGINAL_REQUEST §1` |
+| 4 | Unified PDF Studio Hub (`/tools/pdf`) | All 25 PDF tools organized into 5 Arabic groups (التنظيم، التوقيع والتعديل، الأمان والتعتيم، التحويل وOCR، الأدوات المتقدمة), live search, pipeline banner, privacy badge, JSON-LD | M1 | `ORIGINAL_REQUEST §1, §3` |
+| 5 | 25-Tool Catalog, SEO, Sitemap & Bento Card | Register 13 new PDF tools (total 25 PDF / 144 catalog), Arabic SEO/FAQs/JSON-LD, `/tools/pdf` + all slugs in `sitemap.xml`, updated 3D Bento card (`25 أداة` + `/tools/pdf` link) preserving all 7 Bento cards & existing tests | M1 | `ORIGINAL_REQUEST §1, §3` |
+| 6 | Self-Hosted Static Asset Hygiene | Local `public/pdfjs/standard_fonts/`, middleware static exclusions (`.wasm`/`.bcmap`/`.gz`), `next.config.ts` immutable headers, zero CDN URLs, `.agents/` excluded from git | M1 | Survey 1, 2, 3 |
+| 7 | `pdf-sign` — Visual Sign & Stamp PDF | Freehand draw (mouse/touch), styled Arabic typed signature, or transparent stamp PNG upload; drag/resize/place on live page preview; pipeline output | M2 | `ORIGINAL_REQUEST §2.1` |
+| 8 | `pdf-annotate` — Fill & Annotate PDF | Place Arabic RTL text, Hijri/Gregorian date (via `hijri.ts`), checkmarks ✓/✗, translucent highlights/boxes directly on live page preview; pipeline output | M2 | `ORIGINAL_REQUEST §2.2` |
+| 9 | `pdf-header-footer` — Advanced Header, Footer & Page Numbering | Arabic/English header/footer text, optional logo PNG, flexible Arabic-Indic/Western numbering (`{n}`, `{total}`, `{date}`), margins & page range; pipeline output | M2 | `ORIGINAL_REQUEST §2.3` |
+| 10 | `pdf-protect` — Real AES-256 PDF Protection | Real ISO 32000-2 AES-256 R6 password protection via `@cantoo/pdf-lib` with user/owner passwords & print/copy/edit permission flags; verified encrypted; pipeline output | M3 | `ORIGINAL_REQUEST §2.4` |
+| 11 | `pdf-unlock` — Real PDF Unlock | Removes password & restrictions locally with correct password; cleanly rejects wrong password with Arabic error; raw bytes intake (no unencrypted pre-parse); pipeline output | M3 | `ORIGINAL_REQUEST §2.5` |
+| 12 | `pdf-redact` — True Raster Redaction | Interactive redaction rectangles over live page preview; permanently rasterizes redacted pages with opaque black masks so text is 100% unextractable by `pdfjs` (verified by automated test!); pipeline output | M3 | `ORIGINAL_REQUEST §2.6` |
+| 13 | `pdf-metadata` — PDF Metadata Inspector & Scrubber | View, edit, or completely strip author, producer, creator, title, subject, keywords, CreationDate/ModDate, and XMP `/Metadata` stream; pipeline output | M3 | `ORIGINAL_REQUEST §2.7` |
+| 14 | `pdf-ocr` — Arabic + English Local OCR | Lazy `tesseract.js` Web Worker + self-hosted on-demand `public/ocr/` (`ara`, `eng`, `ara+eng`, zero initial bundle bloat, cached offline); TXT export AND Searchable PDF (invisible text layer + hybrid vector preservation); pipeline output | M4 | `ORIGINAL_REQUEST §2.8` |
+| 15 | `pdf-compare` — Visual & Text PDF Comparison | Page-by-page side-by-side / pixel diff overlay / onion-skin slider + Arabic/English line text diff reusing `src/lib/tools/diff.ts` (`ignoreTashkeel`) | M4 | `ORIGINAL_REQUEST §2.9` |
+| 16 | `pdf-nup` — Multi-Page N-Up Sheet Merger | Arrange 2, 4, 6, or 9 pages per A4 sheet losslessly via `embedPages` with Arabic RTL reading order option, orientation, margins, gutter, and borders; pipeline output | M4 | `ORIGINAL_REQUEST §2.10` |
+| 17 | `pdf-extract-images` — Extract Embedded Images | Hybrid raw JPEG (`pdf-lib` DCTDecode) + browser `pdfjs` decoded raster extraction with gallery preview, individual download, and `jszip` ZIP bundle | M4 | `ORIGINAL_REQUEST §2.11` |
+| 18 | `pdf-to-word` — Dual-Mode Local PDF to Word (`.docx`) | 100% local `jszip` OOXML builder with TWO explicit modes: (a) Editable Arabic RTL `.docx` (`w:bidi` + `w:rtl`), OR (b) Layout-Preserved Image-per-Page `.docx`, with transparent Arabic privacy note | M4 | `ORIGINAL_REQUEST §2.12` |
+| 19 | `md-html-to-pdf` — Markdown / HTML / Arabic Text to PDF | Split editor + sanitized live preview (`marked` + `DOMPurify`), crisp Arabic RTL typography via Canvas A4 paginator, clean multi-page PDF export + pipeline output | M4 | `ORIGINAL_REQUEST §2.13` |
+| 20 | Enhanced `pdf-split` ("Split every N pages") | Add `splitPdfEveryNPages` + 3-tab UI (`range` / `every-n` / `all`) + chunk preview + ZIP download + per-chunk pipeline handoff | M4 | `ORIGINAL_REQUEST §2` |
+| 21 | Pipeline Integration Across All 12 Existing PDF Tools | Wire `usePipelineIncoming()` and `<PdfPipelineActionBar />` across `pdf-merge`, `pdf-split`, `pdf-compress`, `pdf-to-img`, `img-to-pdf`, `pdf-page-num`, `pdf-rotate`, `pdf-watermark`, `pdf-rem`, `pdf-ord`, `pdf-crop`, `pdf-extract-text` | M4 | `ORIGINAL_REQUEST §1, §3` |
+| 22 | Opaque-Box E2E Suite (Tiers 1–4) & `TEST_READY.md` | Requirement-driven Playwright E2E suite on `127.0.0.1` covering all 25 PDF tools, `/tools/pdf`, pipeline handoff, AES-256 protect/unlock, true raster redaction, RTL, Dark/Light, mobile/desktop, zero console/external errors | E2E Track | `ORIGINAL_REQUEST §3` |
+| 23 | Final Verification & Tier 5 Adversarial Hardening | Pass 100% Vitest + 100% E2E Tiers 1–4 + clean `npm run build`, then white-box Tier 5 adversarial challenge/fix loop until zero gaps remain | M5 | `ORIGINAL_REQUEST §3` |
+| 24 | Clean Git Push, Vercel Deploy & Live `curl` Smoke Checks | Clean commit & push to `origin/main` (zero `.agents/` or temp files), verify Vercel Production deploy on `www.ri88.org`, lightweight single-request `curl` checks on `/`, `/tools/pdf`, sample new `/tools/pdf-*`, `/sitemap.xml`, `/ads.txt` (NO Playwright against live domains) | M6 | `ORIGINAL_REQUEST §3` |
+
+---
 
 ## Milestones
-| # | Name | Scope | Dependencies | Status |
-|---|------|-------|-------------|--------|
-| M1 | Catalog Audit, Cleanup & SEO Routes | Zero-mock purge, `IconMap` + `categories[]` fix, `/tools` & `/tools/[slug]` + JSON-LD + FAQs, `next.config.ts` `308` redirects, `sitemap.ts`/`robots.ts`, Favorites/Recent store, `qrcode` + `@playwright/test` + `public/pdfjs/` setup, catalog unit tests | none | DONE (5/5 PASS — 131 tools, 64 purged, 79/79 Vitest, 196/196 SSG pages) |
-| E2E | E2E Testing Track (Opaque-Box Local Suite) | `TEST_INFRA.md`, `playwright.config.ts`, `tests/e2e/**` (Tiers 1–4 against `127.0.0.1`), publish `TEST_READY.md` | M1 (for `@playwright/test` & finalized catalog slugs) | DONE (5/5 PASS — 67 tests in 9 specs, `TEST_READY.md` published) |
-| M2 | Flagship Suites 1 & 2 + Kept M2 Tools | Saudi & Business flagship suite (`saudi-zatca-qr`, `saudi-eos`, `zakat`/`vat-calc`, `hijri`, `prod-inv`, `saudi-tafqeet`, `prod-iban`) + 100% local PDF & Excel/CSV/JSON suite (`PdfTools`, `dev-json-csv`) + M2 category fixes & unit tests | M1 | DONE (5/5 PASS — 69/69 tools, 147/147 Vitest, `tsc` 0) |
-| M3 | Flagship Suites 3, 4 & 5 + Kept M3 Tools | Images & Design flagship suite (`img-compress`/`img-webp`, `img-social`/`img-crop`, `qr`+Barcode, `design-contrast`/`dev-colors`/`design-palette`) + Arabic Text/Marketing/SEO (`cleaner`, `text-dia`, `text-readtime`, `utm`, `prod-wa-link`, `dev-meta`, `dev-diff`) + Developer Utilities (`dev-json`, `dev-sql`, `dev-regex`, `dev-jwt`, `password`, `dev-hash`, `dev-base64`, `dev-url`, `dev-cron`) + M3 category fixes & unit tests | M1 | DONE (5/5 PASS — 62/62 tools, 216/216 full Vitest, `tsc` 0) |
-| M4 | Golden Master Homepage, Tools Shell, PWA & AdSense Legal | Redesign `/` & Tools Shell to Ri88 Golden Master RTL aesthetic, `⌘K` Command Palette, Favorites/Recent bar, refined `Ri88LiveHub` below tools, hide Login/Pricing/PRO walls, installable root PWA (`manifest` + `sw.js` + cache-killer fix), Arabic `/about`, `/privacy`, `/terms`, `public/privacy.html`, preserve 100% `admin.ri88.org` integrations & 54+ tests | M2, M3 | DONE (5/5 PASS — 236/236 Vitest, 198/198 SSG build, `tsc` 0) |
-| M5 | Final Milestone: Full Local Verification & Tier 5 Hardening | Phase 1: 100% Vitest + 100% local Playwright E2E (Tiers 1–4 on `127.0.0.1`) + clean `npm run build` (`next build`); Phase 2: Tier 5 white-box adversarial hardening + whole-project Forensic Audit | M4, E2E (`TEST_READY.md`) | DONE (Phase 1 & Phase 2 PASS — 29 Tier-5 bugs fixed, 265/265 Vitest, 79/79 E2E Tiers 1–5, 198/198 SSG, Whole-Project Auditor CLEAN, Round 4 `GAPS_FOUND: NO`) |
-| M6 | Production Deploy & Lightweight Live `curl` Smoke Checks | Commit & push clean `iRayyankoo/Ri88` to `origin/main`, verify Vercel deploy on `https://www.ri88.org`, run lightweight single-request `curl` smoke checks (`/`, `/tools`, sample `/tools/[slug]`, `/sitemap.xml`, `/robots.txt`, `/ads.txt`, `/pro/tools/...` `308`) | M5 | IN_PROGRESS (dispatched) |
+
+| # | Name | Scope | Dependencies | Status | Sub-Orch Conv ID |
+|---|------|-------|--------------|--------|------------------|
+| E2E | E2E Testing Track | `TEST_INFRA.md`, opaque-box Playwright E2E suite (Tiers 1–4) on `127.0.0.1`, updated `fixtures.ts`, publish `TEST_READY.md` | none (runs parallel with M1–M4; uses `PROJECT.md` contracts) | DONE (5/5 unanimous, 110 tests / 14 files, `TEST_READY.md` signed off) | `90520281031a081bc6871f4181de00d0` |
+| M1 | Core Pipeline, RTL Helper, Studio Hub & 25-Tool Catalog | Deps install, `.git/info/exclude`, `PdfPipelineContext`, `tools/layout.tsx`, `pdfArabicRender.ts`, `PdfPagePreview.tsx`, `shared.tsx` pipeline bar, `/tools/pdf`, 25-tool catalog/SEO/sitemap/Bento, `PdfTools.tsx` dynamic router, middleware/next.config hygiene, unit tests | none | DONE (5/5 unanimous, 288 Vitest, `next build` 212/212 pages) | `0c9dc29336f34a2cf95e915412d7a52e` |
+| M2 | Visual Sign, Annotate & Header/Footer | `pdf-sign`, `pdf-annotate`, `pdf-header-footer` (`pdfSignAnnotate.ts`, `PdfSignAnnotate.tsx`, unit tests) | M1 | DONE (5/5 unanimous, 347 Vitest, 0 tsc/eslint errors) | `13243b4a8de2106ea601dfa4b7943777` |
+| M3 | Real Security & Redaction Suite | `pdf-protect` (AES-256), `pdf-unlock`, `pdf-redact` (True Raster Redaction), `pdf-metadata` (`pdfSecurity.ts`, `PdfSecurityRedact.tsx`, strict Vitest + `pdfjs-dist` Node security proofs) | M1 | DONE (5/5 unanimous, 359 Vitest, 0 tsc/eslint errors, AES-256 + true redaction + zero-trace scrub verified) | `50da993cf4fddda03465008aeb8b7634` |
+| M4 | OCR, Conversions, Advanced Tools & Full Pipeline Wiring | `pdf-ocr` (lazy + self-hosted `public/ocr/`), `pdf-to-word`, `md-html-to-pdf`, `pdf-compare`, `pdf-nup`, `pdf-extract-images`, enhanced `pdf-split` every-N-pages, wire pipeline into ALL 12 existing PDF tools | M1 | DONE (5/5 unanimous, 367 Vitest, 0 tsc/eslint errors, 6 self-hosted `/ocr/` assets verified) | `d01bf88228bad0e54353f3b25823f932` |
+| M5 | Final Milestone: 100% E2E Pass (Tiers 1–4) + Tier 5 Adversarial Hardening | Clean `npm run build`, 100% Vitest, Phase 1 sequential Tiers 1→2→3→4 E2E pass on `127.0.0.1`, Phase 2 white-box Tier 5 Challenger→Worker→Reviewer hardening loop | M2, M3, M4, E2E (`TEST_READY.md`) | IN_PROGRESS (Phase 1 DONE 5/5: 374 Vitest, 110/110 E2E; Phase 2 Tier 5 running) | `77cfdde5565a168b92fd80f1bedf917b` |
+| M6 | Clean Git Commit/Push, Vercel Deploy & Live `curl` Smoke Verification | Verify clean git tree (ZERO `.agents/`), commit & push to `origin/main`, confirm Vercel Production deploy via `gh api`, run lightweight single-request `curl` smoke checks on `www.ri88.org` | M5 | PLANNED | — |
+
+---
 
 ## Interface Contracts
 
-### 1. Tool Catalog & Routing Contract (`src/data/tools.ts` ↔ `ToolRouter.tsx` ↔ `/tools/[slug]`)
+### 1. `PdfPipelineContext` (`src/context/PdfPipelineContext.tsx`) ↔ All 25 PDF Tools
 ```ts
-export interface ToolFaq {
-  q: string;
-  a: string;
+export interface PdfPipelineFile {
+  bytes: Uint8Array;
+  filename: string;
+  pageCount?: number;
+  sourceToolId: string;
+  createdAt: number;
 }
 
-export interface Tool {
-  id: string;           // URL slug for /tools/[slug], unique, kebab-case
-  cat: ToolCategoryId;  // Must exist in exported `categories` array
-  icon: string;         // Must exist in `src/components/tools/IconMap.tsx`
-  status: 'existing' | 'added' | 'new' | string;
-  suite?: 'saudi' | 'pdf' | 'images' | 'text-seo' | 'developer';
-  featured?: boolean;
-  title: string;        // English title
-  titleAr: string;      // Arabic title
-  desc: string;         // English short description
-  descAr: string;       // Arabic short description
-  keywords?: string[];  // Arabic + English search keywords
-  guideAr?: string[];   // Step-by-step Arabic usage/explanation paragraphs
-  faqs?: ToolFaq[];     // Tool-specific Arabic FAQs (for UI + FAQPage JSON-LD)
+export interface PdfPipelineContextValue {
+  stagedFile: PdfPipelineFile | null;
+  stageFile: (file: Omit<PdfPipelineFile, 'createdAt'>) => void;
+  clearFile: () => void;
 }
+
+export function PdfPipelineProvider({ children }: { children: React.ReactNode }): JSX.Element;
+export function usePdfPipeline(): PdfPipelineContextValue; // Safe no-op fallback if outside provider
+export function usePipelineIncoming(
+  currentToolId: string,
+  onReceive: (file: PdfPipelineFile) => void | Promise<void>
+): { incomingBanner: string | null; dismissBanner: () => void };
 ```
-- **ToolRouter Contract**: `ToolRouter({ toolId: string })` (or `{ tool: Tool }`) MUST render a non-null functional React component for **100%** of `tools` in `src/data/tools.ts`:
-  - **M2-owned routes in `ToolRouter`**: `cat === 'saudi'` (incl. `saudi-zatca-qr`, `prod-inv`, `prod-iban`) → `SaudiTools.tsx`; `cat === 'finance'` (incl. `vat-calc`, `zakat`, `fin-gold-zakat`, `finance-stock-zakat`) → `FinanceTools.tsx`; `cat === 'pdf'` OR `tool.id === 'dev-json-csv'` → `PdfTools.tsx`; `cat === 'business'` → `BusinessTools.tsx`; `cat === 'time'` → `TimeTools.tsx`; `cat === 'education'` → `EducationTools.tsx`; `cat === 'gaming'` → `GamingTools.tsx`; `cat === 'health'` → `HealthTools.tsx`.
-  - **M3-owned routes in `ToolRouter`**: `cat === 'image'` OR `cat === 'media'` (`media-rec`, `media-screen-rec`) → `MediaTools.tsx`; `cat === 'design'` → `DesignTools.tsx`; `cat === 'text'` (incl. `social-fancy`) OR `tool.id === 'text-thread'` OR `tool.id === 'text-readtime'` → `TextTools.tsx`; `cat === 'content'` → `ContentTools.tsx`; `cat === 'developer'` (excluding `dev-json-csv`) → `DeveloperTools.tsx`; `cat === 'productivity'` (excluding `prod-inv`, `prod-iban`) → `ProductivityTools.tsx`.
-- **Route Contract**:
-  - `GET /tools` → HTTP `200`, public directory, zero login wall.
-  - `GET /tools/[slug]` → HTTP `200` for every valid `tool.id` (404 for unknown), includes `<script type="application/ld+json">` with `@type: "SoftwareApplication"` and `@type: "FAQPage"`, Arabic guide, FAQ accordion/list, favorite toggle, copy-link button, and related tools.
-  - `GET /pro/tools` → HTTP `308` → `/tools`; `GET /pro/tools/<slug>` → HTTP `308` → `/tools/<slug>` (configured in `next.config.ts` `redirects()`).
+- **Contract**: `stageFile` ALWAYS copies `bytes.slice()`. `usePipelineIncoming` guards against React 19 StrictMode double-effect by tracking `lastConsumedAtRef` and ignoring `stagedFile.sourceToolId === currentToolId`.
 
-### 2. Shared Client-Side QR & PDF Helper Contract
-- **`src/lib/tools/qr.ts`** (created in M1 or shared by M2 & M3 via `qrcode` package):
-  - `generateQrDataUrl(text: string, opts?: { width?: number; margin?: number; errorCorrectionLevel?: 'L'|'M'|'Q'|'H'; dark?: string; light?: string }): Promise<string>`
-  - `generateQrSvg(text: string, opts?: { ... }): Promise<string>`
-  - `renderQrToCanvas(canvas: HTMLCanvasElement, text: string, opts?: { ... }): Promise<void>`
-  - Zero network calls; 100% local.
-- **`public/pdfjs/`** (copied in M1):
-  - `/pdfjs/pdf.worker.min.js` and `/pdfjs/cmaps/*` served from same-origin `public/` (zero `cdnjs`/`jsdelivr` calls).
+### 2. Shared UI Primitives (`src/components/tools/pdf/shared.tsx` & `PdfPagePreview.tsx`)
+```ts
+export interface PdfPipelineActionBarProps {
+  bytes: Uint8Array;
+  filename: string;
+  pageCount?: number;
+  currentToolId: string;
+  suggestedTargets?: string[]; // e.g. ['pdf-sign', 'pdf-page-num', 'pdf-compress', 'pdf-protect']
+}
+export function PdfPipelineActionBar(props: PdfPipelineActionBarProps): JSX.Element;
 
-### 3. Local Favorites & Recent Tools Contract
-- `FavoritesContext`: `localStorage` key `ri88_favorites` (string array of tool slugs), zero `/api/auth/session` requirement on public routes.
-- `RecentToolsContext`: `localStorage` key `ri88_recent_tools_v1` (`Array<{ slug: string; usedAt: number }>`, max 10 items, deduplicated newest-first, automatically records visit when opening `/tools/[slug]`).
-
-### 4. `admin.ri88.org` Preservation Contract (IMMUTABLE)
-- `src/middleware.ts`, `src/lib/ri88-control.ts`, `src/app/api/ri88-control/route.ts`, `src/app/api/ri88-health/route.ts`, `src/app/api/ri88-hub/route.ts`, `src/components/Ri88ControlBanner.tsx`, `src/components/ThemeProvider.tsx`, and `public/ri88-app/**` MUST keep all existing contracts and pass all 54 baseline tests untouched.
-- `src/app/layout.tsx` MUST preserve `<script id="ri88-theme-init" dangerouslySetInnerHTML={{ __html: \`...\` }} />` syntax (extracted via regex and executed in Node `vm` by `ThemeProvider.test.tsx:70`).
-- `Ri88LiveHub.tsx` MUST preserve `section#platforms`, `article[data-platform-card][data-platform][data-accent]`, Light/Dark `/ri88-app/assets/r8-*.svg` logos, `/ri88-app/index.html` link, `data-empty-platforms="true"`, `normalizePlatforms` export, and ZERO `.bg-surface-card` or legacy hexes.
-- Zero `ri88.info` references anywhere in repo (`www.ri88.org`, `*.ri88.org`, `.ri88.org` only).
-
-### 5. Exclusive File Write Ownership Matrix (Parallel M2 / M3 / E2E)
-- **M1 (Sequential Foundation)**: `package.json`, `package-lock.json`, `next.config.ts`, `public/pdfjs/**`, `src/data/tools.ts`, `src/data/tool-seo.ts`, `src/data/tools.test.ts`, `src/components/tools/IconMap.tsx`, `src/components/tools/ToolRouter.tsx`, `src/components/tools/ToolShell.tsx`, `src/context/FavoritesContext.tsx`, `src/context/RecentToolsContext.tsx`, `src/lib/tools/qr.ts`, `src/app/tools/page.tsx`, `src/app/tools/[slug]/page.tsx`, `src/app/sitemap.ts`, `src/app/robots.ts`, deletion of mock files (`AiTools.tsx`, `CodeTools.tsx`, `VideoTools.tsx`, `LanguagesTools.tsx`, `SocialTools.tsx`, `src/app/api/ai/**`, `src/lib/services/ai.ts`, `src/app/api/pdf/process/**`).
-- **M2 (Parallel after M1)**: `src/lib/tools/{saudi,finance,pdf,pdfClient,zatca,hijri,spreadsheet,health}.ts`, `src/components/tools/{SaudiTools,FinanceTools,PdfTools,BusinessTools,TimeTools,EducationTools,GamingTools,HealthTools}.tsx`, plus M2 subcomponents (`src/components/tools/saudi/*`, `src/components/tools/pdf/*`) and M2 Vitest suites (`src/lib/tools/{saudi,zatca,hijri,finance,pdf,spreadsheet,health}.test.ts`).
-- **M3 (Parallel after M1)**: `src/lib/tools/{media,design,text,arabic-text,developer,content,barcode,diff,sql,cron}.ts`, `src/components/tools/{MediaTools,DesignTools,TextTools,ContentTools,DeveloperTools,ProductivityTools}.tsx`, plus M3 subcomponents (`src/components/tools/images/*`, `src/components/tools/dev/*`, `src/components/tools/text/*`) and M3 Vitest suites (`src/lib/tools/{arabic-text,developer,diff,sql,cron,design,barcode,media}.test.ts`).
-- **E2E Track (Parallel after M1)**: `playwright.config.ts`, `tests/e2e/**`, `TEST_INFRA.md`, `TEST_READY.md`.
-- **M4 (Sequential after M2 & M3)**: `src/app/layout.tsx`, `src/app/globals.css`, `src/app/page.tsx`, `src/app/manifest.ts` (or `public/manifest.webmanifest`), `public/sw.js`, `src/app/about/page.tsx`, `src/app/privacy/page.tsx`, `src/app/terms/page.tsx`, `public/privacy.html`, `src/components/CommandPalette.tsx`, `src/components/Portal/**`, `src/components/Navigation/**`, `src/components/Pages/Ri88LiveHub.tsx` (preserving all test contracts), `src/components/tools/ToolShell.tsx` (final polish).
-
-## Code Layout
+export interface PdfPagePreviewProps {
+  bytes: Uint8Array | null;
+  pageNumber: number;           // 1-indexed
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  renderOverlay?: (dims: { widthPx: number; heightPx: number; widthPt: number; heightPt: number }) => React.ReactNode;
+  maxWidth?: number;
+}
+export function PdfPagePreview(props: PdfPagePreviewProps): JSX.Element;
 ```
-/home/antigravity/iRayyankoo/Ri88/
-├── PROJECT.md                    # Living master plan & contracts
-├── TEST_INFRA.md                 # E2E Testing Track design (created by E2E Track)
-├── TEST_READY.md                 # E2E Testing Track ready signal (created by E2E Track)
-├── next.config.ts                # 308 redirects (/pro/tools/* -> /tools/*) & headers
-├── playwright.config.ts          # Local 127.0.0.1 Playwright config (created by E2E Track)
-├── public/
-│   ├── ads.txt                   # ca-pub-3947693179011741 (PRESERVE)
-│   ├── manifest.webmanifest      # Root PWA manifest (or src/app/manifest.ts)
-│   ├── sw.js                     # Clean root PWA service worker (M4)
-│   ├── privacy.html              # Aligned static Arabic privacy policy (M4)
-│   ├── pdfjs/                    # Local pdf.worker.min.js + cmaps/ (M1)
-│   └── ri88-app/                 # 5-platform launcher PWA & SVG logos (PRESERVE)
-├── src/
-│   ├── middleware.ts             # admin.ri88.org 503 + Owner Bypass (PRESERVE)
-│   ├── app/
-│   │   ├── layout.tsx            # Root RTL layout, AdSense, #ri88-theme-init, Ri88ControlBanner
-│   │   ├── globals.css           # Ri88 Golden Master Light/Dark tokens
-│   │   ├── page.tsx              # Redesigned Golden Master Tools Portal Homepage (M4)
-│   │   ├── tools/
-│   │   │   ├── page.tsx          # Public Tools Directory (M1)
-│   │   │   └── [slug]/page.tsx   # Dedicated SEO Tool Workspace + JSON-LD + FAQ (M1)
-│   │   ├── about/page.tsx        # Arabic RTL About page (M4)
-│   │   ├── privacy/page.tsx      # Arabic RTL Privacy page (M4)
-│   │   ├── terms/page.tsx        # Arabic RTL Terms page (M4)
-│   │   ├── sitemap.ts            # Dynamic sitemap.xml (M1)
-│   │   ├── robots.ts             # Dynamic robots.txt (M1)
-│   │   └── api/ri88-{control,health,hub}/ # Admin control & hub APIs (PRESERVE)
-│   ├── components/
-│   │   ├── ThemeProvider.tsx     # .ri88.org cross-subdomain theme sync (PRESERVE)
-│   │   ├── Ri88ControlBanner.tsx # Admin banner + owner bypass pill (PRESERVE)
-│   │   ├── CommandPalette.tsx    # ⌘K Arabic+English search palette (M4)
-│   │   ├── Pages/Ri88LiveHub.tsx # Refined 5-platform hub (PRESERVE contracts)
-│   │   ├── Portal/               # Redesigned homepage/header/footer/cards (M4)
-│   │   └── tools/                # 100% genuine client-side tool suites + ToolRouter + IconMap + ToolShell
-│   ├── context/
-│   │   ├── FavoritesContext.tsx  # Local localStorage favorites
-│   │   └── RecentToolsContext.tsx# Local localStorage recently used tools
-│   ├── data/
-│   │   ├── tools.ts              # Clean zero-mock tool catalog + categories[]
-│   │   ├── tool-seo.ts           # Rich Arabic guides & FAQs for all tools
-│   │   └── tools.test.ts         # Catalog integrity tests
-│   └── lib/
-│       ├── ri88-control.ts       # Control plane library (PRESERVE)
-│       └── tools/                # Pure, unit-tested client-side logic modules (Suites 1–5)
-└── tests/
-    └── e2e/                      # Local 127.0.0.1 Playwright E2E suite (Tiers 1–5)
+
+### 3. `PdfTools.tsx` ↔ Dynamic Group Modules
+`src/components/tools/PdfTools.tsx` MUST contain all 25 PDF slugs (plus `'dev-json-csv'`) literally in its `switch (toolId)` and lazy-load each module via `next/dynamic`:
+- `./pdf/PdfSignAnnotate` exports `PdfSignAnnotate({ toolId }: { toolId: 'pdf-sign' | 'pdf-annotate' | 'pdf-header-footer' })` (M2)
+- `./pdf/PdfSecurityRedact` exports `PdfSecurityRedact({ toolId }: { toolId: 'pdf-protect' | 'pdf-unlock' | 'pdf-redact' | 'pdf-metadata' })` (M3)
+- `./pdf/PdfOcrConvert` exports `PdfOcrConvert({ toolId }: { toolId: 'pdf-ocr' | 'pdf-to-word' | 'md-html-to-pdf' })` (M4)
+- `./pdf/PdfAdvancedTools` exports `PdfAdvancedTools({ toolId }: { toolId: 'pdf-compare' | 'pdf-nup' | 'pdf-extract-images' })` (M4)
+
+### 4. Arabic RTL Renderer (`src/lib/tools/pdfArabicRender.ts`)
+```ts
+export interface RenderedArabicPng {
+  pngBytes: Uint8Array;
+  widthPt: number;
+  heightPt: number;
+}
+export function renderArabicTextPng(text: string, opts?: {
+  fontSize?: number; color?: string; fontFamily?: string; fontWeight?: string | number;
+  align?: 'right' | 'center' | 'left'; maxWidthPt?: number; backgroundColor?: string;
+  paddingPt?: number; dpr?: number; italic?: boolean;
+}): Promise<RenderedArabicPng>;
+export function renderStyledSignaturePng(text: string, opts?: {
+  style: 'classic' | 'modern' | 'calligraphy'; color?: string; fontSize?: number;
+}): Promise<RenderedArabicPng>;
+export function renderBadgePng(kind: 'check' | 'cross' | 'date', opts?: {
+  label?: string; color?: string; sizePt?: number;
+}): Promise<RenderedArabicPng>;
+export function renderBlocksToA4Pages(blocks: PdfDocBlock[], opts: {
+  dir: 'rtl' | 'ltr' | 'auto'; fontSize?: number; marginPt?: number; showPageNumbers?: boolean;
+}): Promise<Array<{ pngBytes: Uint8Array; widthPt: number; heightPt: number }>>;
 ```
+
+### 5. Security & Redaction Core (`src/lib/tools/pdfSecurity.ts`)
+```ts
+export interface PdfProtectOptions {
+  userPassword: string;
+  ownerPassword?: string;
+  permissions?: {
+    printing?: 'highResolution' | 'lowResolution' | false;
+    modifying?: boolean;
+    copying?: boolean;
+    annotating?: boolean;
+  };
+}
+export function protectPdfAes256(bytes: Uint8Array, opts: PdfProtectOptions): Promise<Uint8Array>;
+export function unlockPdf(bytes: Uint8Array, password: string): Promise<{ bytes: Uint8Array; pageCount: number }>;
+export function rebuildPdfWithRedactedPages(
+  originalBytes: Uint8Array,
+  redactedPages: Map<number, { bytes: Uint8Array; mime: 'image/png' | 'image/jpeg'; widthPt: number; heightPt: number }>
+): Promise<Uint8Array>;
+export interface PdfMetadataInfo {
+  title?: string; author?: string; subject?: string; keywords?: string;
+  creator?: string; producer?: string; creationDate?: string; modificationDate?: string;
+  hasXmpMetadata: boolean; pageCount: number;
+}
+export function inspectPdfMetadata(bytes: Uint8Array): Promise<PdfMetadataInfo>;
+export function updateOrScrubPdfMetadata(
+  bytes: Uint8Array,
+  opts: { scrubAll?: boolean; title?: string; author?: string; subject?: string; keywords?: string[]; creator?: string; producer?: string }
+): Promise<Uint8Array>;
+```
+
+### 6. 5 Groups on `/tools/pdf` Studio Hub (All 25 PDF Tools)
+1. **التنظيم (Organize — 6)**: `pdf-merge`, `pdf-split`, `pdf-rem`, `pdf-ord`, `pdf-rotate`, `pdf-crop`
+2. **التوقيع والتعديل (Sign & Edit — 5)**: `pdf-sign`, `pdf-annotate`, `pdf-header-footer`, `pdf-watermark`, `pdf-page-num`
+3. **الأمان والتعتيم (Security & Privacy — 4)**: `pdf-protect`, `pdf-unlock`, `pdf-redact`, `pdf-metadata`
+4. **التحويل وOCR (Convert & OCR — 6)**: `pdf-ocr`, `pdf-to-word`, `md-html-to-pdf`, `pdf-to-img`, `img-to-pdf`, `pdf-extract-text`
+5. **الأدوات المتقدمة (Power Tools — 4)**: `pdf-compress`, `pdf-compare`, `pdf-nup`, `pdf-extract-images`
+*(Total: 6 + 5 + 4 + 6 + 4 = **25** PDF tools!)*
+
+---
+
+## Hard Constraints & Invariants
+- **Zero Mocks / Zero Cheating**: Every tool is 100% genuine; Forensic Auditor INTEGRITY VIOLATION is a binary veto.
+- **Zero External CDN**: No `unpkg.com`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com` in `src/{components,lib}/tools/**`.
+- **Zero Personal Name**: «ريان الضحيان» MUST NEVER appear anywhere in `src/`, `public/`, `tests/`, or live site.
+- **Local Playwright Only**: `127.0.0.1` ONLY; NEVER run Playwright against `*.ri88.org`.
+- **Git Hygiene**: `.agents/` and `/PROJECT.md` MUST NEVER be committed to git.

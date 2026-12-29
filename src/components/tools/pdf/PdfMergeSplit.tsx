@@ -24,17 +24,24 @@ import {
     getPdfInfo,
     mergePdfs,
     parsePageRange,
+    parsePositiveIntInput,
     splitPdfAllPages,
     splitPdfByRanges,
+    splitPdfEveryNPages,
+    type PdfSplitChunk,
 } from '@/lib/tools/pdf';
 import { renderPdfThumbnails, type PdfThumbnail } from '@/lib/tools/pdfClient';
+import { usePipelineIncoming } from '@/context/PdfPipelineContext';
 import {
     FileDropzone,
     LocalPrivacyBadge,
+    PdfPipelineActionBar,
+    PdfPipelineIncomingBanner,
     downloadUint8Array,
     formatBytes,
 } from './shared';
 import {
+    Archive,
     CheckCircle2,
     ChevronDown,
     ChevronUp,
@@ -151,6 +158,24 @@ export function PDFMerger() {
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     );
 
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-merge', async (incoming) => {
+        try {
+            const info = await getPdfInfo(incoming.bytes);
+            const newItem: MergeFileItem = {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                name: incoming.filename,
+                size: incoming.bytes.byteLength,
+                pageCount: info.pageCount,
+                bytes: incoming.bytes,
+            };
+            setItems((prev) => [...prev, newItem]);
+            setResult(null);
+        } catch {
+            toast.error('تعذر قراءة ملف PDF المستلم — تأكد أن الملف سليم وغير مشفّر');
+            throw new Error('INVALID_PDF');
+        }
+    });
+
     const handleAddFiles = async (files: File[]) => {
         setLoadingFiles(true);
         const added: MergeFileItem[] = [];
@@ -246,12 +271,26 @@ export function PDFMerger() {
                             <Download className="w-4 h-4" />
                             <span>تحميل الملف المدمج مجدداً</span>
                         </ToolButton>
+                        <PdfPipelineActionBar
+                            bytes={result.bytes}
+                            filename={result.filename}
+                            pageCount={result.pages}
+                            currentToolId="pdf-merge"
+                            suggestedTargets={[
+                                'pdf-page-num',
+                                'pdf-sign',
+                                'pdf-compress',
+                                'pdf-protect',
+                                'pdf-split',
+                            ]}
+                        />
                     </div>
                 ) : null
             }
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -329,29 +368,30 @@ export function PDFSplitter() {
     const [thumbnails, setThumbnails] = useState<PdfThumbnail[]>([]);
     const [loadingThumbs, setLoadingThumbs] = useState(false);
 
-    const [mode, setMode] = useState<'range' | 'all'>('range');
+    const [mode, setMode] = useState<'range' | 'every-n' | 'all'>('range');
     const [rangeStr, setRangeStr] = useState('1');
+    const [pagesPerChunkInput, setPagesPerChunkInput] = useState('2');
     const [processing, setProcessing] = useState(false);
+    const [zipping, setZipping] = useState(false);
 
     const [rangeResult, setRangeResult] = useState<{ bytes: Uint8Array; filename: string; count: number } | null>(
         null
     );
+    const [everyNResults, setEveryNResults] = useState<PdfSplitChunk[]>([]);
     const [allResults, setAllResults] = useState<Array<{ pageNumber: number; bytes: Uint8Array }>>([]);
     const uploadSeqRef = useRef(0);
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
         const seq = ++uploadSeqRef.current;
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
             if (seq !== uploadSeqRef.current) return;
-            setFileName(file.name);
+            setFileName(name);
             setFileBytes(bytes);
             setPageCount(info.pageCount);
             setRangeStr(info.pageCount > 1 ? `1-${Math.min(3, info.pageCount)}` : '1');
             setRangeResult(null);
+            setEveryNResults([]);
             setAllResults([]);
             setThumbnails([]);
 
@@ -372,6 +412,22 @@ export function PDFSplitter() {
             if (seq === uploadSeqRef.current) {
                 toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
             }
+            throw new Error('INVALID_PDF');
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming('pdf-split', (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown in loadPdfBytes
         }
     };
 
@@ -379,6 +435,24 @@ export function PDFSplitter() {
         () => (pageCount > 0 ? parsePageRange(rangeStr, pageCount, { emptyMeansAll: false }) : []),
         [rangeStr, pageCount]
     );
+
+    const parsedChunkSize = useMemo(
+        () => parsePositiveIntInput(pagesPerChunkInput),
+        [pagesPerChunkInput]
+    );
+
+    const chunkPreview = useMemo(() => {
+        if (!parsedChunkSize || pageCount <= 0) return null;
+        const totalChunks = Math.ceil(pageCount / parsedChunkSize);
+        const ranges: string[] = [];
+        const previewLimit = Math.min(totalChunks, 6);
+        for (let idx = 0; idx < previewLimit; idx++) {
+            const start = idx * parsedChunkSize + 1;
+            const end = Math.min(pageCount, start + parsedChunkSize - 1);
+            ranges.push(start === end ? `جزء ${idx + 1} (${start})` : `جزء ${idx + 1} (${start}–${end})`);
+        }
+        return { totalChunks, ranges, hasMore: totalChunks > previewLimit };
+    }, [parsedChunkSize, pageCount]);
 
     const toggleThumbPage = (pageIndex: number) => {
         const set = new Set(parsedIndices);
@@ -401,13 +475,25 @@ export function PDFSplitter() {
                 const out = await splitPdfByRanges(fileBytes, parsedIndices);
                 const outName = `${base}_split.pdf`;
                 setRangeResult({ bytes: out, filename: outName, count: parsedIndices.length });
+                setEveryNResults([]);
                 setAllResults([]);
                 downloadUint8Array(out, outName);
                 toast.success(`تم استخراج ${parsedIndices.length} صفحة بنجاح`);
+            } else if (mode === 'every-n') {
+                if (!parsedChunkSize) {
+                    toast.error('يرجى إدخال عدد صفحات صحيح أكبر من أو يساوي 1');
+                    return;
+                }
+                const chunks = await splitPdfEveryNPages(fileBytes, parsedChunkSize);
+                setEveryNResults(chunks);
+                setRangeResult(null);
+                setAllResults([]);
+                toast.success(`تم تقسيم المستند إلى ${chunks.length} أجزاء بنجاح`);
             } else {
                 const pages = await splitPdfAllPages(fileBytes);
                 setAllResults(pages);
                 setRangeResult(null);
+                setEveryNResults([]);
                 toast.success(`تم تقسيم المستند إلى ${pages.length} ملف مستقل`);
             }
         } catch (err) {
@@ -417,14 +503,35 @@ export function PDFSplitter() {
         }
     };
 
-    const downloadAllSequentially = async () => {
-        const base = fileName.replace(/\.pdf$/i, '') || 'document';
-        for (const page of allResults) {
-            downloadUint8Array(page.bytes, `${base}_page_${page.pageNumber}.pdf`);
-            await new Promise((r) => setTimeout(r, 180));
+    const downloadChunksAsZip = async (
+        entries: Array<{ filename: string; bytes: Uint8Array }>,
+        zipFilename: string
+    ) => {
+        setZipping(true);
+        try {
+            const { default: JSZip } = await import('jszip');
+            const zip = new JSZip();
+            for (const entry of entries) {
+                zip.file(entry.filename, entry.bytes);
+            }
+            const zipBytes = await zip.generateAsync({ type: 'uint8array' });
+            downloadUint8Array(zipBytes, zipFilename, 'application/zip');
+            toast.success('تم إنشاء وتحميل ملف ZIP بنجاح');
+        } catch {
+            toast.error('تعذر إنشاء ملف ZIP');
+        } finally {
+            setZipping(false);
         }
-        toast.success('تم بدء تحميل جميع الصفحات');
     };
+
+    const baseName = fileName.replace(/\.pdf$/i, '') || 'document';
+    const splitSuggestedTargets = [
+        'pdf-merge',
+        'pdf-compress',
+        'pdf-sign',
+        'pdf-protect',
+        'pdf-page-num',
+    ];
 
     const resultsView = rangeResult ? (
         <div className="space-y-4 text-center">
@@ -445,43 +552,137 @@ export function PDFSplitter() {
                 <Download className="w-4 h-4" />
                 <span>تحميل الملف المستخرج</span>
             </ToolButton>
+            <PdfPipelineActionBar
+                bytes={rangeResult.bytes}
+                filename={rangeResult.filename}
+                pageCount={rangeResult.count}
+                currentToolId="pdf-split"
+                suggestedTargets={splitSuggestedTargets}
+            />
+        </div>
+    ) : everyNResults.length > 0 ? (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-text-primary">
+                    تم التقسيم إلى {everyNResults.length} أجزاء
+                </span>
+                <ToolButton
+                    type="button"
+                    size="sm"
+                    disabled={zipping}
+                    onClick={() =>
+                        downloadChunksAsZip(
+                            everyNResults.map((c) => ({
+                                filename: `${baseName}_part${c.chunkIndex}_p${c.startPage}-${c.endPage}.pdf`,
+                                bytes: c.bytes,
+                            })),
+                            `${baseName}_split_chunks.zip`
+                        )
+                    }
+                >
+                    {zipping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
+                    <span>تحميل جميع الأجزاء كملف ZIP</span>
+                </ToolButton>
+            </div>
+            <div className="max-h-[520px] overflow-y-auto space-y-3 pr-1">
+                {everyNResults.map((chunk) => {
+                    const chunkFilename = `${baseName}_part${chunk.chunkIndex}_p${chunk.startPage}-${chunk.endPage}.pdf`;
+                    const pageLabel =
+                        chunk.startPage === chunk.endPage
+                            ? `صفحة ${chunk.startPage}`
+                            : `صفحات ${chunk.startPage}–${chunk.endPage}`;
+                    return (
+                        <div
+                            key={chunk.chunkIndex}
+                            className="p-3 rounded-xl bg-surface-base border border-border-subtle space-y-2.5 text-xs"
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <div className="font-bold text-text-primary">
+                                        جزء {chunk.chunkIndex} — {pageLabel}
+                                    </div>
+                                    <div className="text-[11px] text-text-muted">
+                                        {chunk.pageCount} صفحة • {formatBytes(chunk.bytes.byteLength)}
+                                    </div>
+                                </div>
+                                <ToolButton
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => downloadUint8Array(chunk.bytes, chunkFilename)}
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    <span>تحميل</span>
+                                </ToolButton>
+                            </div>
+                            <PdfPipelineActionBar
+                                bytes={chunk.bytes}
+                                filename={chunkFilename}
+                                pageCount={chunk.pageCount}
+                                currentToolId="pdf-split"
+                                suggestedTargets={splitSuggestedTargets}
+                            />
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     ) : allResults.length > 0 ? (
         <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-text-primary">
                     تم تقسيم {allResults.length} صفحة مستقلة
                 </span>
-                <ToolButton type="button" size="sm" onClick={downloadAllSequentially}>
-                    <Download className="w-3.5 h-3.5" />
-                    <span>تحميل الكل</span>
+                <ToolButton
+                    type="button"
+                    size="sm"
+                    disabled={zipping}
+                    onClick={() =>
+                        downloadChunksAsZip(
+                            allResults.map((p) => ({
+                                filename: `${baseName}_page_${p.pageNumber}.pdf`,
+                                bytes: p.bytes,
+                            })),
+                            `${baseName}_all_pages.zip`
+                        )
+                    }
+                >
+                    {zipping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
+                    <span>تحميل جميع الأجزاء كملف ZIP</span>
                 </ToolButton>
             </div>
-            <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {allResults.map((p) => (
-                    <div
-                        key={p.pageNumber}
-                        className="p-2.5 rounded-xl bg-surface-base border border-border-subtle flex items-center justify-between text-xs"
-                    >
-                        <span className="font-bold text-text-primary">
-                            صفحة {p.pageNumber} ({formatBytes(p.bytes.byteLength)})
-                        </span>
-                        <ToolButton
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                                downloadUint8Array(
-                                    p.bytes,
-                                    `${fileName.replace(/\.pdf$/i, '') || 'doc'}_page_${p.pageNumber}.pdf`
-                                )
-                            }
+            <div className="max-h-[520px] overflow-y-auto space-y-3 pr-1">
+                {allResults.map((p) => {
+                    const pageFilename = `${baseName}_page_${p.pageNumber}.pdf`;
+                    return (
+                        <div
+                            key={p.pageNumber}
+                            className="p-3 rounded-xl bg-surface-base border border-border-subtle space-y-2.5 text-xs"
                         >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>تحميل</span>
-                        </ToolButton>
-                    </div>
-                ))}
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-text-primary">
+                                    صفحة {p.pageNumber} ({formatBytes(p.bytes.byteLength)})
+                                </span>
+                                <ToolButton
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => downloadUint8Array(p.bytes, pageFilename)}
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    <span>تحميل</span>
+                                </ToolButton>
+                            </div>
+                            <PdfPipelineActionBar
+                                bytes={p.bytes}
+                                filename={pageFilename}
+                                pageCount={1}
+                                currentToolId="pdf-split"
+                                suggestedTargets={splitSuggestedTargets}
+                            />
+                        </div>
+                    );
+                })}
             </div>
         </div>
     ) : null;
@@ -490,11 +691,12 @@ export function PDFSplitter() {
         <ToolShell results={resultsView}>
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
                     label="اختر أو اسحب ملف PDF للتقسيم"
-                    sublabel="استخرج نطاق صفحات محدد أو افصل كل صفحة في ملف مستقل"
+                    sublabel="استخرج نطاق صفحات محدد أو قسّم كل N صفحة أو افصل كل صفحة في ملف مستقل"
                     onFiles={handleUpload}
                     selectedSummary={
                         fileBytes ? { name: fileName, size: fileBytes.byteLength, pages: pageCount } : null
@@ -507,13 +709,14 @@ export function PDFSplitter() {
                         setThumbnails([]);
                         setLoadingThumbs(false);
                         setRangeResult(null);
+                        setEveryNResults([]);
                         setAllResults([]);
                     }}
                 />
 
                 {fileBytes && (
                     <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 rounded-xl bg-surface-base border border-border-subtle">
                             <button
                                 type="button"
                                 onClick={() => setMode('range')}
@@ -527,6 +730,17 @@ export function PDFSplitter() {
                             </button>
                             <button
                                 type="button"
+                                onClick={() => setMode('every-n')}
+                                className={`py-2.5 px-3 rounded-lg text-xs font-bold font-cairo cursor-pointer transition-all ${
+                                    mode === 'every-n'
+                                        ? 'bg-brand-primary text-white shadow-sm'
+                                        : 'text-text-muted hover:text-text-primary'
+                                }`}
+                            >
+                                تقسيم كل N صفحة
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => setMode('all')}
                                 className={`py-2.5 px-3 rounded-lg text-xs font-bold font-cairo cursor-pointer transition-all ${
                                     mode === 'all'
@@ -534,7 +748,7 @@ export function PDFSplitter() {
                                         : 'text-text-muted hover:text-text-primary'
                                 }`}
                             >
-                                تقسيم كل صفحة في ملف مستقل
+                                كل صفحة في ملف مستقل
                             </button>
                         </div>
 
@@ -598,10 +812,61 @@ export function PDFSplitter() {
                             </div>
                         )}
 
+                        {mode === 'every-n' && (
+                            <div className="space-y-3">
+                                <ToolInputRow label="عدد الصفحات في كل جزء (N)">
+                                    <ToolInput
+                                        type="number"
+                                        min={1}
+                                        max={Math.max(1, pageCount)}
+                                        value={pagesPerChunkInput}
+                                        onChange={(e) => setPagesPerChunkInput(e.target.value)}
+                                        dir="ltr"
+                                        className="font-mono"
+                                    />
+                                </ToolInputRow>
+
+                                {chunkPreview ? (
+                                    <div className="p-3 rounded-xl bg-surface-base border border-border-subtle space-y-2 text-xs">
+                                        <div className="font-bold text-text-primary">
+                                            سيتم إنشاء{' '}
+                                            <span className="text-brand-primary">
+                                                {chunkPreview.totalChunks}
+                                            </span>{' '}
+                                            أجزاء من أصل {pageCount} صفحة
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {chunkPreview.ranges.map((label, idx) => (
+                                                <span
+                                                    key={idx}
+                                                    className="px-2 py-0.5 rounded-lg bg-surface-raised border border-border-subtle text-[11px] font-bold text-text-secondary"
+                                                >
+                                                    {label}
+                                                </span>
+                                            ))}
+                                            {chunkPreview.hasMore && (
+                                                <span className="px-2 py-0.5 text-[11px] text-text-muted">
+                                                    ...
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="text-xs font-bold text-red-600">
+                                        يرجى إدخال عدد صحيح أكبر من أو يساوي 1
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <ToolButton
                             type="button"
                             onClick={handleSplit}
-                            disabled={processing || (mode === 'range' && parsedIndices.length === 0)}
+                            disabled={
+                                processing ||
+                                (mode === 'range' && parsedIndices.length === 0) ||
+                                (mode === 'every-n' && !parsedChunkSize)
+                            }
                             className="w-full"
                         >
                             {processing ? (
@@ -614,7 +879,9 @@ export function PDFSplitter() {
                                     ? 'جاري التقسيم...'
                                     : mode === 'range'
                                       ? 'استخراج الصفحات المحددة'
-                                      : `تقسيم جميع الصفحات (${pageCount})`}
+                                      : mode === 'every-n'
+                                        ? `تقسيم كل ${parsedChunkSize ?? 'N'} صفحات (${chunkPreview?.totalChunks ?? 0} أجزاء)`
+                                        : `تقسيم جميع الصفحات (${pageCount})`}
                             </span>
                         </ToolButton>
                     </div>

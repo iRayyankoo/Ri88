@@ -93,7 +93,20 @@ function normalizeDigitsAndDelimiters(input: string): string {
     return input
         .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
         .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+        .replace(/[\u2010-\u2015\u2212]/g, '-')
         .replace(/[،;؛]/g, ',');
+}
+
+/**
+ * Parses a positive integer (>= 1) from user input, normalizing Arabic-Indic (٠-٩)
+ * and Persian (۰-۹) digits before validation.
+ */
+export function parsePositiveIntInput(raw: string): number | null {
+    const normalized = normalizeDigitsAndDelimiters(raw).trim();
+    if (!/^\d+$/.test(normalized)) return null;
+    const num = parseInt(normalized, 10);
+    if (!Number.isSafeInteger(num) || num < 1) return null;
+    return num;
 }
 
 /**
@@ -233,6 +246,59 @@ export async function splitPdfAllPages(
         results.push({ pageNumber: i + 1, bytes: outBytes });
     }
     return results;
+}
+
+export interface PdfSplitChunk {
+    chunkIndex: number;
+    startPage: number;
+    endPage: number;
+    pageCount: number;
+    bytes: Uint8Array;
+}
+
+/**
+ * Splits a PDF into consecutive chunks of `pagesPerChunk` pages each
+ * (the final chunk contains any remainder pages).
+ */
+export async function splitPdfEveryNPages(
+    bytes: Uint8Array,
+    pagesPerChunk: number
+): Promise<PdfSplitChunk[]> {
+    if (!Number.isFinite(pagesPerChunk) || !Number.isInteger(pagesPerChunk) || pagesPerChunk < 1) {
+        throw new Error('عدد الصفحات لكل جزء يجب أن يكون رقماً صحيحاً أكبر من أو يساوي 1');
+    }
+
+    const src = await PDFDocument.load(bytes);
+    const total = src.getPageCount();
+    if (total === 0) {
+        throw new Error('ملف PDF لا يحتوي على صفحات');
+    }
+
+    const chunks: PdfSplitChunk[] = [];
+    let chunkIndex = 1;
+    for (let start = 0; start < total; start += pagesPerChunk) {
+        const end = Math.min(start + pagesPerChunk, total);
+        const indices: number[] = [];
+        for (let i = start; i < end; i++) {
+            indices.push(i);
+        }
+        const chunkDoc = await PDFDocument.create();
+        const copied = await chunkDoc.copyPages(src, indices);
+        for (const page of copied) {
+            chunkDoc.addPage(page);
+        }
+        const outBytes = await chunkDoc.save({ useObjectStreams: true });
+        chunks.push({
+            chunkIndex,
+            startPage: start + 1,
+            endPage: end,
+            pageCount: indices.length,
+            bytes: outBytes,
+        });
+        chunkIndex++;
+    }
+
+    return chunks;
 }
 
 /**
@@ -520,12 +586,73 @@ export async function addPageNumbersToPdf(
 
     const displayTotal = startNumber + Math.max(0, total - startPage);
 
+    const getVisibleBox = (page: PDFPage) => {
+        const media = page.getMediaBox();
+        const crop = page.getCropBox() ?? media;
+        const norm = (b: { x: number; y: number; width: number; height: number }) => ({
+            x1: Math.min(b.x, b.x + b.width),
+            y1: Math.min(b.y, b.y + b.height),
+            x2: Math.max(b.x, b.x + b.width),
+            y2: Math.max(b.y, b.y + b.height),
+        });
+        const m = norm(media);
+        const c = norm(crop);
+        const ix1 = Math.max(m.x1, c.x1);
+        const iy1 = Math.max(m.y1, c.y1);
+        const ix2 = Math.min(m.x2, c.x2);
+        const iy2 = Math.min(m.y2, c.y2);
+        if (ix2 > ix1 && iy2 > iy1) {
+            return { x: ix1, y: iy1, width: ix2 - ix1, height: iy2 - iy1 };
+        }
+        return {
+            x: m.x1,
+            y: m.y1,
+            width: Math.max(1, m.x2 - m.x1),
+            height: Math.max(1, m.y2 - m.y1),
+        };
+    };
+
+    const normalizeRot = (rawAngle: number): 0 | 90 | 180 | 270 => {
+        if (!Number.isFinite(rawAngle)) return 0;
+        const snapped = (((Math.round(rawAngle / 90) * 90) % 360) + 360) % 360;
+        return snapped === 90 || snapped === 180 || snapped === 270 ? snapped : 0;
+    };
+
+    const mapVisualToPdf = (
+        box: { x: number; y: number; width: number; height: number },
+        rot: 0 | 90 | 180 | 270,
+        vx: number,
+        vy: number,
+        w: number,
+        h: number
+    ) => {
+        switch (rot) {
+            case 90:
+                return { x: box.x + vy + h, y: box.y + vx, rotateDeg: 90 as const };
+            case 180:
+                return { x: box.x + box.width - vx, y: box.y + vy + h, rotateDeg: 180 as const };
+            case 270:
+                return {
+                    x: box.x + box.width - vy - h,
+                    y: box.y + box.height - vx,
+                    rotateDeg: 270 as const,
+                };
+            case 0:
+            default:
+                return { x: box.x + vx, y: box.y + box.height - vy - h, rotateDeg: 0 as const };
+        }
+    };
+
     for (let idx = 0; idx < total; idx++) {
         const pageNum1Based = idx + 1;
         if (pageNum1Based < startPage) continue;
 
         const page = pages[idx];
-        const { width, height } = page.getSize();
+        const box = getVisibleBox(page);
+        const rot = normalizeRot(page.getRotation().angle);
+        const visW = rot === 90 || rot === 270 ? box.height : box.width;
+        const visH = rot === 90 || rot === 270 ? box.width : box.height;
+
         const displayNum = startNumber + (pageNum1Based - startPage);
         const label = format
             .replace(/\{n\}/g, String(displayNum))
@@ -539,14 +666,21 @@ export async function addPageNumbersToPdf(
             const drawW = rendered.width;
             const drawH = rendered.height;
 
-            const x = position.endsWith('left')
+            const vx = position.endsWith('left')
                 ? margin
                 : position.endsWith('right')
-                  ? Math.max(margin, width - margin - drawW)
-                  : (width - drawW) / 2;
-            const y = position.startsWith('top') ? height - margin - drawH : margin;
+                  ? Math.max(margin, visW - margin - drawW)
+                  : (visW - drawW) / 2;
+            const vy = position.startsWith('top') ? margin : Math.max(0, visH - margin - drawH);
+            const placed = mapVisualToPdf(box, rot, vx, vy, drawW, drawH);
 
-            page.drawImage(img, { x, y, width: drawW, height: drawH });
+            page.drawImage(img, {
+                x: placed.x,
+                y: placed.y,
+                width: drawW,
+                height: drawH,
+                rotate: degrees(placed.rotateDeg),
+            });
             continue;
         }
 
@@ -555,19 +689,21 @@ export async function addPageNumbersToPdf(
         const textWidth = font.widthOfTextAtSize(safeLabel, fontSize);
         const textHeight = font.heightAtSize(fontSize);
 
-        const x = position.endsWith('left')
+        const vx = position.endsWith('left')
             ? margin
             : position.endsWith('right')
-              ? Math.max(margin, width - margin - textWidth)
-              : (width - textWidth) / 2;
-        const y = position.startsWith('top') ? height - margin - textHeight : margin;
+              ? Math.max(margin, visW - margin - textWidth)
+              : (visW - textWidth) / 2;
+        const vy = position.startsWith('top') ? margin : Math.max(0, visH - margin - textHeight);
+        const placed = mapVisualToPdf(box, rot, vx, vy, textWidth, textHeight);
 
         page.drawText(safeLabel, {
-            x,
-            y,
+            x: placed.x,
+            y: placed.y,
             size: fontSize,
             font,
             color: rgb(color.r, color.g, color.b),
+            rotate: degrees(placed.rotateDeg),
         });
     }
 

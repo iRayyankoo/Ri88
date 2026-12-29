@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useRef, useState } from 'react';
-import { FileText, ShieldCheck, Upload, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeftRight, FileText, ShieldCheck, Sparkles, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { usePdfPipeline } from '@/context/PdfPipelineContext';
+import { getToolBySlug } from '@/data/tools';
 
 export function formatBytes(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -47,7 +50,7 @@ export async function copyToClipboard(text: string, successMsg = 'تم النس�
 
 export function LocalPrivacyBadge() {
     return (
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 text-[11px] font-bold">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             <span>معالجة محلية 100% داخل متصفحك — ملفاتك لا تُرفع لأي خادم</span>
         </div>
@@ -90,6 +93,7 @@ export function FileDropzone({
             <div
                 role="button"
                 tabIndex={0}
+                aria-label={label}
                 onClick={() => inputRef.current?.click()}
                 onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -157,3 +161,237 @@ export function FileDropzone({
         </div>
     );
 }
+
+/**
+ * All 23 PDF-accepting tools (every PDF tool except img-to-pdf and md-html-to-pdf).
+ */
+export const PDF_PIPELINE_RECEIVER_SLUGS: readonly string[] = [
+    'pdf-merge',
+    'pdf-split',
+    'pdf-rem',
+    'pdf-ord',
+    'pdf-rotate',
+    'pdf-crop',
+    'pdf-sign',
+    'pdf-annotate',
+    'pdf-header-footer',
+    'pdf-watermark',
+    'pdf-page-num',
+    'pdf-protect',
+    'pdf-unlock',
+    'pdf-redact',
+    'pdf-metadata',
+    'pdf-ocr',
+    'pdf-to-word',
+    'pdf-to-img',
+    'pdf-extract-text',
+    'pdf-compress',
+    'pdf-compare',
+    'pdf-nup',
+    'pdf-extract-images',
+] as const;
+
+const PIPELINE_FALLBACK_LABELS: Record<string, string> = {
+    'pdf-merge': 'دمج ملفات PDF',
+    'pdf-split': 'تقسيم ملف PDF',
+    'pdf-rem': 'حذف صفحات PDF',
+    'pdf-ord': 'ترتيب صفحات PDF',
+    'pdf-rotate': 'تدوير صفحات PDF',
+    'pdf-crop': 'قص صفحات PDF',
+    'pdf-sign': 'توقيع وختم PDF',
+    'pdf-annotate': 'تعبئة وتعليق PDF',
+    'pdf-header-footer': 'ترويسة وتذييل PDF',
+    'pdf-watermark': 'علامة مائية PDF',
+    'pdf-page-num': 'ترقيم صفحات PDF',
+    'pdf-protect': 'حماية PDF بكلمة مرور',
+    'pdf-unlock': 'فك قفل PDF',
+    'pdf-redact': 'تعتيم PDF الحقيقي',
+    'pdf-metadata': 'بيانات PDF الوصفية',
+    'pdf-ocr': 'التعرف الضوئي OCR',
+    'pdf-to-word': 'تحويل PDF إلى Word',
+    'pdf-to-img': 'تحويل PDF إلى صور',
+    'pdf-extract-text': 'استخراج نص PDF',
+    'pdf-compress': 'ضغط ملف PDF',
+    'pdf-compare': 'مقارنة ملفات PDF',
+    'pdf-nup': 'تجميع صفحات N-Up',
+    'pdf-extract-images': 'استخراج صور PDF',
+};
+
+const DEFAULT_SUGGESTED_TARGETS = [
+    'pdf-sign',
+    'pdf-page-num',
+    'pdf-compress',
+    'pdf-protect',
+    'pdf-split',
+];
+
+function getPipelineToolLabel(slug: string): string {
+    return getToolBySlug(slug)?.titleAr ?? PIPELINE_FALLBACK_LABELS[slug] ?? slug;
+}
+
+export interface PdfPipelineActionBarProps {
+    bytes: Uint8Array;
+    filename: string;
+    pageCount?: number;
+    currentToolId: string;
+    suggestedTargets?: string[];
+}
+
+export function PdfPipelineActionBar({
+    bytes,
+    filename,
+    pageCount,
+    currentToolId,
+    suggestedTargets,
+}: PdfPipelineActionBarProps) {
+    const router = useRouter();
+    const { stageFile } = usePdfPipeline();
+    const [selectedMore, setSelectedMore] = useState('');
+
+    const receiverSet = useMemo(() => new Set(PDF_PIPELINE_RECEIVER_SLUGS), []);
+
+    const quickTargets = useMemo(() => {
+        const base = suggestedTargets && suggestedTargets.length > 0
+            ? suggestedTargets
+            : DEFAULT_SUGGESTED_TARGETS;
+        const filtered = base.filter(
+            (slug, idx) =>
+                slug !== currentToolId &&
+                receiverSet.has(slug) &&
+                base.indexOf(slug) === idx
+        );
+        if (filtered.length >= 4) return filtered.slice(0, 5);
+        for (const fallback of PDF_PIPELINE_RECEIVER_SLUGS) {
+            if (filtered.length >= 4) break;
+            if (fallback !== currentToolId && !filtered.includes(fallback)) {
+                filtered.push(fallback);
+            }
+        }
+        return filtered;
+    }, [suggestedTargets, currentToolId, receiverSet]);
+
+    const remainingTargets = useMemo(
+        () =>
+            PDF_PIPELINE_RECEIVER_SLUGS.filter(
+                (slug) => slug !== currentToolId && !quickTargets.includes(slug)
+            ),
+        [currentToolId, quickTargets]
+    );
+
+    const handleContinue = (targetSlug: string) => {
+        if (!targetSlug || targetSlug === currentToolId || !receiverSet.has(targetSlug)) return;
+        stageFile({
+            bytes: bytes.slice(),
+            filename,
+            pageCount,
+            sourceToolId: currentToolId,
+        });
+        router.push(`/tools/${targetSlug}`);
+    };
+
+    const handleOpenStudioHub = () => {
+        stageFile({
+            bytes: bytes.slice(),
+            filename,
+            pageCount,
+            sourceToolId: currentToolId,
+        });
+        router.push('/tools/pdf');
+    };
+
+    return (
+        <div
+            className="mt-4 pt-4 border-t border-border-subtle text-right space-y-2.5"
+            dir="rtl"
+            data-testid="pdf-pipeline-action-bar"
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-black font-cairo text-text-primary">
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-brand-primary shrink-0" aria-hidden="true" />
+                    <span>متابعة بأداة أخرى</span>
+                </div>
+                <span className="text-[11px] text-text-muted font-cairo">
+                    يمرّر الملف مباشرة في الذاكرة دون إعادة رفع
+                </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+                {quickTargets.map((slug) => (
+                    <button
+                        key={slug}
+                        type="button"
+                        data-pipeline-target={slug}
+                        onClick={() => handleContinue(slug)}
+                        className="px-2.5 py-1.5 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary hover:bg-brand-primary/10 text-text-primary text-[11px] font-bold font-cairo transition-colors cursor-pointer"
+                    >
+                        {getPipelineToolLabel(slug)}
+                    </button>
+                ))}
+                <button
+                    type="button"
+                    data-pipeline-target="pdf"
+                    onClick={handleOpenStudioHub}
+                    className="px-2.5 py-1.5 rounded-xl bg-brand-primary/10 border border-brand-primary/30 hover:bg-brand-primary/20 text-brand-primary text-[11px] font-bold font-cairo transition-colors cursor-pointer"
+                >
+                    استوديو PDF
+                </button>
+            </div>
+
+            {remainingTargets.length > 0 && (
+                <div>
+                    <select
+                        aria-label="اختر أداة PDF أخرى للمتابعة"
+                        value={selectedMore}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedMore('');
+                            if (val) handleContinue(val);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-surface-base border border-border-subtle text-xs font-bold font-cairo text-text-secondary focus:outline-none focus:border-brand-primary cursor-pointer"
+                    >
+                        <option value="">أداة أخرى من استوديو PDF ({remainingTargets.length})...</option>
+                        {remainingTargets.map((slug) => (
+                            <option key={slug} value={slug}>
+                                {getPipelineToolLabel(slug)}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export interface PdfPipelineIncomingBannerProps {
+    message: string | null;
+    onDismiss?: () => void;
+}
+
+export function PdfPipelineIncomingBanner({ message, onDismiss }: PdfPipelineIncomingBannerProps) {
+    if (!message) return null;
+
+    return (
+        <div
+            role="status"
+            data-testid="pdf-pipeline-incoming-banner"
+            dir="rtl"
+            className="rounded-xl bg-brand-primary/10 border border-brand-primary/25 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs font-bold font-cairo text-text-primary"
+        >
+            <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-brand-primary shrink-0" aria-hidden="true" />
+                <span className="truncate">{message}</span>
+            </div>
+            {onDismiss && (
+                <button
+                    type="button"
+                    onClick={onDismiss}
+                    aria-label="إغلاق الإشعار"
+                    className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised/60 transition-colors cursor-pointer shrink-0"
+                >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+            )}
+        </div>
+    );
+}
+

@@ -82,7 +82,7 @@ export default function HomePortalClient() {
                   setActiveCategory('all');
                 }
               }}
-              placeholder="ابحث في 131 أداة... زاتكا، نهاية الخدمة، دمج PDF، ضغط صور، JSON"
+              placeholder={`ابحث في ${visibleTools.length} أداة... زاتكا، نهاية الخدمة، دمج PDF، ضغط صور، JSON`}
               aria-label="ابحث في أدوات Ri88"
               className="w-full h-12 sm:h-13 pr-11 pl-20 rounded-2xl bg-surface-raised border border-border-strong text-text-primary placeholder:text-text-muted text-sm font-cairo shadow-sm focus:border-brand-primary transition-colors"
             />

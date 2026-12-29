@@ -4,6 +4,7 @@ import { detectImageMagicMime } from './pdf';
 
 export const PDFJS_WORKER_SRC = '/pdfjs/pdf.worker.min.js';
 export const PDFJS_CMAP_URL = '/pdfjs/cmaps/';
+export const PDFJS_STANDARD_FONT_DATA_URL = '/pdfjs/standard_fonts/';
 
 export interface PdfThumbnail {
     pageNumber: number;
@@ -32,7 +33,7 @@ export interface ExtractedPdfTextResult {
 }
 
 type PdfJsModule = typeof import('pdfjs-dist');
-type PdfJsDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
+export type PdfJsDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
 
 let pdfJsPromise: Promise<PdfJsModule> | null = null;
 
@@ -69,16 +70,21 @@ async function getPdfJs(): Promise<PdfJsModule> {
 }
 
 /**
- * Loads a PDFDocumentProxy via local worker & CMaps, ALWAYS slicing bytes so the
- * caller's Uint8Array buffer is never detached by Web Worker transfer.
+ * Loads a PDFDocumentProxy via local worker, CMaps & standard fonts, ALWAYS slicing
+ * bytes so the caller's Uint8Array buffer is never detached by Web Worker transfer.
  */
-export async function loadPdfJsDocument(bytes: Uint8Array): Promise<PdfJsDocumentProxy> {
+export async function loadPdfJsDocument(
+    bytes: Uint8Array,
+    opts?: { password?: string }
+): Promise<PdfJsDocumentProxy> {
     const pdfjsLib = await getPdfJs();
     const loadingTask = pdfjsLib.getDocument({
         data: bytes.slice(),
         cMapUrl: PDFJS_CMAP_URL,
         cMapPacked: true,
+        standardFontDataUrl: PDFJS_STANDARD_FONT_DATA_URL,
         useSystemFonts: true,
+        ...(opts?.password !== undefined ? { password: opts.password } : {}),
     });
     return loadingTask.promise;
 }
@@ -210,23 +216,28 @@ export async function renderPdfPagesToImages(
         for (let i = 0; i < targets.length; i++) {
             const pageNumber = targets[i];
             const canvas = await renderPdfPageToCanvas(pdfDoc, pageNumber, { scale: opts.scale });
-            const blob = await canvasToBlob(
-                canvas,
-                opts.format,
-                opts.format === 'image/png' ? undefined : opts.quality
-            );
-            const buf = new Uint8Array(await blob.arrayBuffer());
-            const previewUrl = URL.createObjectURL(blob);
+            try {
+                const blob = await canvasToBlob(
+                    canvas,
+                    opts.format,
+                    opts.format === 'image/png' ? undefined : opts.quality
+                );
+                const buf = new Uint8Array(await blob.arrayBuffer());
+                const previewUrl = URL.createObjectURL(blob);
 
-            results.push({
-                pageNumber,
-                blob,
-                bytes: buf,
-                previewUrl,
-                width: canvas.width,
-                height: canvas.height,
-                extension,
-            });
+                results.push({
+                    pageNumber,
+                    blob,
+                    bytes: buf,
+                    previewUrl,
+                    width: canvas.width,
+                    height: canvas.height,
+                    extension,
+                });
+            } finally {
+                canvas.width = 0;
+                canvas.height = 0;
+            }
             opts.onProgress?.(i + 1, targets.length);
         }
     } finally {
@@ -250,9 +261,14 @@ export async function rasterizePdfToJpegPages(
         const total = pdfDoc.numPages;
         for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
             const canvas = await renderPdfPageToCanvas(pdfDoc, pageNumber, { scale: opts.scale });
-            const blob = await canvasToBlob(canvas, 'image/jpeg', opts.quality);
-            const jpegBytes = new Uint8Array(await blob.arrayBuffer());
-            pages.push({ bytes: jpegBytes, mime: 'image/jpeg' });
+            try {
+                const blob = await canvasToBlob(canvas, 'image/jpeg', opts.quality);
+                const jpegBytes = new Uint8Array(await blob.arrayBuffer());
+                pages.push({ bytes: jpegBytes, mime: 'image/jpeg' });
+            } finally {
+                canvas.width = 0;
+                canvas.height = 0;
+            }
             opts.onProgress?.(pageNumber, total);
         }
     } finally {

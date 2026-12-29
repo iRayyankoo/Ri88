@@ -62,6 +62,11 @@ export default async function ToolDetailPage({
     }
 
     const category = getCategoryById(tool.cat);
+    const categoryHref = category
+        ? category.id === 'pdf'
+            ? '/tools/pdf'
+            : `/tools?cat=${category.id}`
+        : '/tools';
     const seo = getToolSeo(tool);
     const relatedTools = getRelatedTools(tool, 6);
     const jsonLd = buildToolJsonLd(tool, seo);
@@ -94,7 +99,7 @@ export default async function ToolDetailPage({
                     {category && (
                         <>
                             <ChevronLeft className="w-3.5 h-3.5 opacity-60" />
-                            <Link href={`/tools?cat=${category.id}`} className="hover:text-brand-primary">
+                            <Link href={categoryHref} className="hover:text-brand-primary">
                                 {category.nameAr}
                             </Link>
                         </>
@@ -126,7 +131,7 @@ export default async function ToolDetailPage({
                             </h1>
                             {category && (
                                 <Link
-                                    href={`/tools?cat=${category.id}`}
+                                    href={categoryHref}
                                     className="px-2.5 py-1 rounded-lg bg-surface-raised border border-border-subtle text-xs font-bold font-cairo text-text-muted hover:text-brand-primary"
                                 >
                                     {category.nameAr}

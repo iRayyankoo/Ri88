@@ -1,4 +1,14 @@
-import { test as base, expect, type Locator, type Page, type Route } from '@playwright/test';
+import fs from 'node:fs/promises';
+import {
+  test as base,
+  expect,
+  type Download,
+  type ElementHandle,
+  type JSHandle,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { decodeZatcaTlvSpec } from './fixtures';
 
 const DEFAULT_PORT = 3188;
@@ -355,6 +365,856 @@ export async function extractZatcaBase64Tlv(
       return false;
     }
   });
+}
+
+export async function readDownloadBuffer(download: {
+  path(): Promise<string | null>;
+}): Promise<Buffer> {
+  const filePath = await download.path();
+  expect(filePath, 'Expected Playwright download path to exist').toBeTruthy();
+  return fs.readFile(filePath as string);
+}
+
+export const DEFAULT_DOWNLOAD_FALLBACK_REGEX = /تحميل|تنزيل|تحميل الكل|تنزيل الكل|تصدير.*ZIP/i;
+
+const DOWNLOAD_BUTTON_EXCLUDE_REGEX =
+  /مفضلة|نسخ الرابط|متابعة بأداة أخرى|إزالة الملف|حذف الملف|اختر|اسحب|رفع/;
+
+const PIPELINE_BAR_SELECTOR = '[data-testid="pdf-pipeline-action-bar"], [data-pipeline-bar]';
+
+const PIPELINE_TARGET_EXCLUDE_REGEX =
+  /اختر أو اسحب|مفضلة|نسخ الرابط|تحميل|تنزيل|إزالة الملف|حذف الملف/;
+
+const PIPELINE_BANNER_TEXT_REGEX =
+  /(?:تم استلام|مستلم من|جاهز من|ملف جاهز من|تم تمرير|ملف وارد)/;
+
+const PIPELINE_FILENAME_REGEX = /[A-Za-z0-9_\-\u0600-\u06FF]+\.pdf\b/i;
+
+const PIPELINE_PAGE_SUMMARY_REGEX = /(?:•\s*\d+\s*صفح(?:ة|ات)|صفحة\s+\d+\s+من\s+\d+)/;
+
+export const DEFAULT_ERROR_FEEDBACK_REGEX =
+  /خطأ|غير صحيح|خاطئ|غير صالح|تالف|تعذّ?ر|فشل|فارغ|مطلوب|لا يمكن|غير مدعوم|يرجى إدخال|يرجى تحديد|يرجى رسم|لا توجد مناطق|لم يتم تحديد/i;
+
+interface PreClickDownloadSnapshot {
+  preExisting: Set<Element>;
+  initialText: Map<Element, string>;
+  seenDisabled: Set<Element>;
+  clicked: Set<Element>;
+  triggerSawDisabled: boolean;
+  triggerReEnabledAt: number | null;
+  observer: MutationObserver | null;
+}
+
+/**
+ * Clicks a primary action button and captures a file download whether the tool
+ * auto-downloads upon completion OR renders an explicit `<button>`/`<a>` Download control.
+ *
+ * Strictly ignores `div[role="button"]` dropzones, `<PdfPipelineActionBar>` target buttons,
+ * page chrome, and stale pre-existing download buttons while processing is in flight.
+ */
+export async function clickAndCaptureDownload(
+  page: Page,
+  area: Locator,
+  triggerBtn: Locator,
+  fallbackDownloadRegex: RegExp = DEFAULT_DOWNLOAD_FALLBACK_REGEX,
+  timeoutMs = 25_000
+): Promise<Download> {
+  let captured: Download | null = null;
+  const onDownload = (dl: Download): void => {
+    if (!captured) {
+      captured = dl;
+    }
+  };
+  page.on('download', onDownload);
+
+  let triggerHandle: ElementHandle<SVGElement | HTMLElement> | null = null;
+  let snapshotHandle: JSHandle<PreClickDownloadSnapshot> | null = null;
+
+  try {
+    const candidates = area
+      .locator('button:not([data-pipeline-target]), a:not([data-pipeline-target])')
+      .filter({ hasText: fallbackDownloadRegex })
+      .filter({ hasNotText: DOWNLOAD_BUTTON_EXCLUDE_REGEX });
+
+    triggerHandle = await triggerBtn.elementHandle();
+
+    // Snapshot pre-existing matching download buttons BEFORE clicking triggerBtn
+    const initialHandles = await candidates.elementHandles();
+    try {
+      snapshotHandle = await page.evaluateHandle(
+        ({ els, orig, pipelineSel }): PreClickDownloadSnapshot => {
+          const preExisting = new Set<Element>();
+          const initialText = new Map<Element, string>();
+          const seenDisabled = new Set<Element>();
+          for (const el of els) {
+            if (!(el instanceof Element)) continue;
+            if (el.closest(pipelineSel)) continue;
+            preExisting.add(el);
+            initialText.set(el, (el.textContent ?? '').trim());
+            const disabled =
+              (el instanceof HTMLButtonElement && el.disabled) ||
+              el.hasAttribute('disabled') ||
+              el.getAttribute('aria-disabled') === 'true';
+            if (disabled) {
+              seenDisabled.add(el);
+            }
+          }
+          const snap: PreClickDownloadSnapshot = {
+            preExisting,
+            initialText,
+            seenDisabled,
+            clicked: new Set<Element>(),
+            triggerSawDisabled: false,
+            triggerReEnabledAt: null,
+            observer: null,
+          };
+          if (orig instanceof Element) {
+            const isElementDisabled = (): boolean =>
+              (orig instanceof HTMLButtonElement && orig.disabled) ||
+              orig.hasAttribute('disabled') ||
+              orig.getAttribute('aria-disabled') === 'true';
+            const observer = new MutationObserver((mutations) => {
+              const nowDisabled = isElementDisabled();
+              const sawDisabledMutation = mutations.some(
+                (m) =>
+                  (m.attributeName === 'disabled' && (m.oldValue !== null || nowDisabled)) ||
+                  (m.attributeName === 'aria-disabled' && (m.oldValue === 'true' || nowDisabled))
+              );
+              if (nowDisabled || sawDisabledMutation) {
+                snap.triggerSawDisabled = true;
+              }
+              if (nowDisabled) {
+                snap.triggerReEnabledAt = null;
+              } else if (snap.triggerSawDisabled && snap.triggerReEnabledAt === null) {
+                snap.triggerReEnabledAt = Date.now();
+              }
+            });
+            observer.observe(orig, {
+              attributes: true,
+              attributeFilter: ['disabled', 'aria-disabled'],
+              attributeOldValue: true,
+            });
+            snap.observer = observer;
+          }
+          return snap;
+        },
+        { els: initialHandles, orig: triggerHandle, pipelineSel: PIPELINE_BAR_SELECTOR }
+      );
+    } finally {
+      await Promise.all(initialHandles.map((h) => h.dispose().catch(() => {})));
+    }
+
+    await triggerBtn.click();
+    const clickedAt = Date.now();
+
+    const deadline = Date.now() + timeoutMs;
+    let triggerSawDisabled = false;
+    let triggerReEnabledAt: number | null = null;
+
+    while (Date.now() < deadline) {
+      if (captured) {
+        return captured;
+      }
+
+      const triggerState = await page
+        .evaluate(
+          ({ snap, orig }) => {
+            const domDisabled =
+              orig instanceof Element &&
+              ((orig instanceof HTMLButtonElement && orig.disabled) ||
+                orig.hasAttribute('disabled') ||
+                orig.getAttribute('aria-disabled') === 'true');
+            if (domDisabled) {
+              snap.triggerSawDisabled = true;
+              snap.triggerReEnabledAt = null;
+            } else if (snap.triggerSawDisabled && snap.triggerReEnabledAt === null) {
+              snap.triggerReEnabledAt = Date.now();
+            }
+            return {
+              sawDisabled: snap.triggerSawDisabled,
+              reEnabledElapsedMs:
+                snap.triggerReEnabledAt !== null
+                  ? Math.max(0, Date.now() - snap.triggerReEnabledAt)
+                  : null,
+              domDisabled,
+            };
+          },
+          { snap: snapshotHandle, orig: triggerHandle }
+        )
+        .catch(() => ({ sawDisabled: false, reEnabledElapsedMs: null, domDisabled: false }));
+
+      const locatorDisabled =
+        (await triggerBtn.count().catch(() => 0)) > 0
+          ? await triggerBtn.isDisabled({ timeout: 150 }).catch(() => false)
+          : false;
+      const triggerIsDisabled = locatorDisabled || triggerState.domDisabled;
+      if (triggerIsDisabled) {
+        triggerSawDisabled = true;
+        triggerReEnabledAt = null;
+      } else {
+        if (triggerState.sawDisabled) {
+          triggerSawDisabled = true;
+        }
+        if (triggerSawDisabled && triggerReEnabledAt === null) {
+          triggerReEnabledAt = Date.now();
+        }
+      }
+
+      const reEnabledSettled =
+        triggerSawDisabled &&
+        !triggerIsDisabled &&
+        ((triggerState.reEnabledElapsedMs !== null && triggerState.reEnabledElapsedMs >= 500) ||
+          (triggerReEnabledAt !== null && Date.now() - triggerReEnabledAt >= 500));
+
+      const noDisableSettled =
+        !triggerSawDisabled && !triggerIsDisabled && Date.now() - clickedAt >= 2_000;
+
+      const allowReusedUnchangedFallback = reEnabledSettled || noDisableSettled;
+
+      // Update disabled state tracking for pre-existing buttons and inspect live candidates
+      const count = await candidates.count();
+      let candidateToClick: {
+        locator: Locator;
+        handle: ElementHandle<SVGElement | HTMLElement>;
+      } | null = null;
+
+      for (let i = 0; i < count; i += 1) {
+        if (captured) {
+          return captured;
+        }
+        const cand = candidates.nth(i);
+        const visible = await cand.isVisible().catch(() => false);
+        if (!visible) continue;
+
+        const enabled = await cand.isEnabled({ timeout: 150 }).catch(() => false);
+        const candHandle = await cand.elementHandle({ timeout: 150 }).catch(() => null);
+        if (!candHandle) continue;
+
+        try {
+          const decision = await page.evaluate(
+            ({
+              el,
+              orig,
+              snap,
+              pipelineSel,
+              isEnabledNow,
+              allowUnchanged,
+            }): 'click' | 'skip' => {
+              if (orig && el === orig) return 'skip';
+              if (el.closest(pipelineSel)) return 'skip';
+              const titleOrLabel = `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`;
+              if (/إزالة الملف|حذف الملف/.test(titleOrLabel)) return 'skip';
+
+              if (!isEnabledNow) {
+                if (snap.preExisting.has(el)) {
+                  snap.seenDisabled.add(el);
+                }
+                return 'skip';
+              }
+
+              if (snap.clicked.has(el)) return 'skip';
+
+              const isNewNode = !snap.preExisting.has(el);
+              const transitionedEnabled = snap.seenDisabled.has(el);
+              const textChanged =
+                snap.preExisting.has(el) &&
+                (el.textContent ?? '').trim() !== (snap.initialText.get(el) ?? '');
+
+              if (isNewNode || transitionedEnabled || textChanged || allowUnchanged) {
+                return 'click';
+              }
+              return 'skip';
+            },
+            {
+              el: candHandle,
+              orig: triggerHandle,
+              snap: snapshotHandle,
+              pipelineSel: PIPELINE_BAR_SELECTOR,
+              isEnabledNow: enabled,
+              allowUnchanged: allowReusedUnchangedFallback,
+            }
+          );
+
+          if (decision === 'click') {
+            candidateToClick = { locator: cand, handle: candHandle };
+            break;
+          }
+          await candHandle.dispose().catch(() => {});
+        } catch {
+          await candHandle.dispose().catch(() => {});
+        }
+      }
+
+      if (candidateToClick) {
+        try {
+          // Give auto-download a brief settle window before clicking an explicit download button
+          await page.waitForTimeout(450);
+          if (captured) {
+            return captured;
+          }
+          await page.evaluate(
+            ({ el, snap }) => {
+              snap.clicked.add(el);
+            },
+            { el: candidateToClick.handle, snap: snapshotHandle }
+          );
+          if (
+            !captured &&
+            (await candidateToClick.locator.isVisible().catch(() => false)) &&
+            (await candidateToClick.locator.isEnabled({ timeout: 150 }).catch(() => false))
+          ) {
+            await candidateToClick.locator.click({ timeout: 2_500 }).catch(() => {});
+          }
+        } finally {
+          await candidateToClick.handle.dispose().catch(() => {});
+        }
+      }
+
+      await page.waitForTimeout(200);
+    }
+
+    if (captured) {
+      return captured;
+    }
+    throw new Error(
+      `Timed out after ${timeoutMs}ms waiting for file download (fallback regex: ${fallbackDownloadRegex})`
+    );
+  } finally {
+    page.off('download', onDownload);
+    if (triggerHandle) {
+      await triggerHandle.dispose().catch(() => {});
+    }
+    if (snapshotHandle) {
+      await page
+        .evaluate((snap) => {
+          snap.observer?.disconnect();
+          snap.observer = null;
+        }, snapshotHandle)
+        .catch(() => {});
+      await snapshotHandle.dispose().catch(() => {});
+    }
+  }
+}
+
+/**
+ * Waits for a `<canvas>` locator to become visible and have rendered non-trivial dimensions.
+ */
+export async function waitForCanvasReady(
+  locator: Locator,
+  minSize = 100,
+  timeoutMs = 20_000
+): Promise<void> {
+  await expect(locator, 'Expected canvas element to be visible').toBeVisible({
+    timeout: timeoutMs,
+  });
+  await expect
+    .poll(
+      async () =>
+        locator.evaluate((el, min) => {
+          if (!(el instanceof HTMLCanvasElement)) return false;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+          const rect = el.getBoundingClientRect();
+          return (
+            el.width >= min &&
+            el.height >= min &&
+            rect.width >= Math.min(min, 60) &&
+            rect.height >= Math.min(min, 60)
+          );
+        }, minSize),
+      {
+        timeout: timeoutMs,
+        message: `Expected canvas dimensions to be >= ${minSize}x${minSize}px`,
+      }
+    )
+    .toBe(true);
+}
+
+/**
+ * Waits for a visual page/diff preview rendered either via `<canvas>` or `<img src="data:image/...">` / `blob:`.
+ */
+export async function waitForVisualPreviewReady(
+  area: Locator,
+  minSize = 100,
+  timeoutMs = 25_000
+): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        area.evaluate((root, min) => {
+          const canvases = Array.from(root.querySelectorAll('canvas'));
+          for (const el of canvases) {
+            const style = window.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            const rect = el.getBoundingClientRect();
+            if (
+              el.width >= min &&
+              el.height >= min &&
+              rect.width >= Math.min(min, 60) &&
+              rect.height >= Math.min(min, 60)
+            ) {
+              return true;
+            }
+          }
+          const imgs = Array.from(
+            root.querySelectorAll('img[src^="data:image/"], img[src^="blob:"]')
+          );
+          for (const img of imgs) {
+            if (!(img instanceof HTMLImageElement)) continue;
+            const style = window.getComputedStyle(img);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            const rect = img.getBoundingClientRect();
+            if (
+              img.complete &&
+              img.naturalWidth >= min &&
+              img.naturalHeight >= min &&
+              rect.width >= Math.min(min, 60) &&
+              rect.height >= Math.min(min, 60)
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }, minSize),
+      {
+        timeout: timeoutMs,
+        message: `Expected visual preview (<canvas> or rendered <img>) with dimensions >= ${minSize}x${minSize}px`,
+      }
+    )
+    .toBe(true);
+}
+
+export interface CanvasBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Centers a `<canvas>` inside the viewport synchronously before reading `boundingBox()`,
+ * ensuring raw viewport `page.mouse.*` coordinates land cleanly on-screen.
+ */
+export async function getCenteredCanvasBox(
+  canvas: Locator,
+  minWidth = 50,
+  minHeight = 50
+): Promise<CanvasBox> {
+  await expect(
+    canvas,
+    'Expected target <canvas> to be visible before centering and reading boundingBox()'
+  ).toBeVisible();
+
+  await canvas.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  });
+  await canvas.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  );
+
+  const box = await canvas.boundingBox();
+  expect(box, 'Expected non-null boundingBox() for centered <canvas>').not.toBeNull();
+  const resolved = box as CanvasBox;
+  expect(
+    resolved.width,
+    `Expected centered <canvas> width >= ${minWidth}px (got ${resolved.width})`
+  ).toBeGreaterThanOrEqual(minWidth);
+  expect(
+    resolved.height,
+    `Expected centered <canvas> height >= ${minHeight}px (got ${resolved.height})`
+  ).toBeGreaterThanOrEqual(minHeight);
+  return resolved;
+}
+
+/**
+ * Toggles a genuine checkbox (`ToolCheckbox`, native `<input type="checkbox">`,
+ * `role="checkbox"`, `role="switch"`, or `button[aria-pressed]`) matching `labelRegex`
+ * and strictly verifies the resulting state change (never silently returning `true`).
+ */
+export async function toggleToolCheckbox(
+  area: Locator,
+  labelRegex: RegExp,
+  desiredState?: boolean
+): Promise<boolean> {
+  // 1. <label> controlling an actual <input type="checkbox"> (both wrapped ToolCheckbox and htmlFor)
+  const labels = area.locator('label').filter({ hasText: labelRegex });
+  const labelCount = await labels.count();
+  for (let i = 0; i < labelCount; i += 1) {
+    const label = labels.nth(i);
+    if (!(await label.isVisible().catch(() => false))) continue;
+
+    const checkboxInfo = await label.evaluate((el) => {
+      if (!(el instanceof HTMLLabelElement)) return null;
+      const ctrl = el.control ?? el.querySelector('input[type="checkbox"]');
+      if (ctrl instanceof HTMLInputElement && ctrl.type === 'checkbox') {
+        return { checked: ctrl.checked };
+      }
+      return null;
+    });
+
+    if (checkboxInfo !== null) {
+      const current = checkboxInfo.checked;
+      if (desiredState !== undefined && current === desiredState) {
+        return current;
+      }
+      const target = desiredState ?? !current;
+      await label.click();
+      await expect
+        .poll(
+          async () =>
+            label.evaluate((el) => {
+              if (!(el instanceof HTMLLabelElement)) return null;
+              const ctrl = el.control ?? el.querySelector('input[type="checkbox"]');
+              return ctrl instanceof HTMLInputElement && ctrl.type === 'checkbox'
+                ? ctrl.checked
+                : null;
+            }),
+          {
+            message: `Expected checkbox label matching ${labelRegex} to become ${String(target)}`,
+          }
+        )
+        .toBe(target);
+      return target;
+    }
+  }
+
+  // 2. Native/ARIA checkbox, switch, or aria-pressed toggle button
+  const toggleLocator = area
+    .locator('[role="checkbox"], [role="switch"], button[aria-pressed]')
+    .filter({ hasText: labelRegex })
+    .or(area.getByRole('checkbox', { name: labelRegex }))
+    .or(area.getByRole('switch', { name: labelRegex }))
+    .first();
+
+  await expect(
+    toggleLocator,
+    `Expected a real checkbox, switch, or aria-pressed toggle matching ${labelRegex}`
+  ).toBeVisible();
+
+  const readToggleState = async (): Promise<boolean | null> =>
+    toggleLocator.evaluate((el) => {
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+        return el.checked;
+      }
+      const ariaChecked = el.getAttribute('aria-checked');
+      if (ariaChecked === 'true' || ariaChecked === 'false') {
+        return ariaChecked === 'true';
+      }
+      const ariaPressed = el.getAttribute('aria-pressed');
+      if (ariaPressed === 'true' || ariaPressed === 'false') {
+        return ariaPressed === 'true';
+      }
+      return null;
+    });
+
+  const current = await readToggleState();
+  expect(
+    current,
+    `Expected toggle matching ${labelRegex} to expose checked, aria-checked, or aria-pressed state`
+  ).not.toBeNull();
+
+  if (desiredState !== undefined && current === desiredState) {
+    return current as boolean;
+  }
+
+  const target = desiredState ?? !(current as boolean);
+  await toggleLocator.click();
+  await expect
+    .poll(readToggleState, {
+      message: `Expected toggle matching ${labelRegex} to become ${String(target)}`,
+    })
+    .toBe(target);
+  return target;
+}
+
+const GLOBAL_ERROR_SURFACE_SELECTOR = [
+  '[data-sonner-toast]:not([data-type="success"]):not([data-type="loading"]):not([data-removed="true"])',
+  '[role="alert"]',
+  '[aria-live="assertive"]',
+].join(', ');
+
+const INLINE_ERROR_SURFACE_SELECTOR = [
+  '[data-testid*="error"]',
+  '[data-error]',
+  '.text-red-500',
+  '.text-red-600',
+  '.text-red-400',
+  '.text-rose-500',
+  '.text-rose-600',
+  '.text-destructive',
+].join(', ');
+
+function subtractMultiset(current: string[], before: string[]): string[] {
+  if (before.length === 0) return current;
+  const counts = new Map<string, number>();
+  for (const item of before) {
+    counts.set(item, (counts.get(item) ?? 0) + 1);
+  }
+  const delta: string[] = [];
+  for (const item of current) {
+    const remaining = counts.get(item) ?? 0;
+    if (remaining > 0) {
+      counts.set(item, remaining - 1);
+    } else {
+      delta.push(item);
+    }
+  }
+  return delta;
+}
+
+/**
+ * Collects visible text exclusively from genuine error/feedback surfaces:
+ * active error/warning Sonner toasts, ARIA alert/assertive regions, and non-interactive
+ * inline error nodes inside `area`. NEVER reads full static `area.innerText()`.
+ */
+export async function collectErrorFeedbackTexts(
+  page: Page,
+  area: Locator
+): Promise<string[]> {
+  const [globalTexts, inlineTexts] = await Promise.all([
+    page
+      .locator(GLOBAL_ERROR_SURFACE_SELECTOR)
+      .evaluateAll((els) =>
+        els
+          .filter((el) => {
+            const style = window.getComputedStyle(el);
+            if (
+              style.display === 'none' ||
+              style.visibility === 'hidden' ||
+              Number.parseFloat(style.opacity || '1') <= 0
+            ) {
+              return false;
+            }
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          })
+          .map((el) => (el.textContent ?? '').trim())
+          .filter(Boolean)
+      )
+      .catch(() => [] as string[]),
+    area
+      .locator(INLINE_ERROR_SURFACE_SELECTOR)
+      .evaluateAll((els) =>
+        els
+          .filter((el) => {
+            if (el.closest('button, a')) return false;
+            const style = window.getComputedStyle(el);
+            if (
+              style.display === 'none' ||
+              style.visibility === 'hidden' ||
+              Number.parseFloat(style.opacity || '1') <= 0
+            ) {
+              return false;
+            }
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          })
+          .map((el) => (el.textContent ?? '').trim())
+          .filter(Boolean)
+      )
+      .catch(() => [] as string[]),
+  ]);
+
+  return [...globalTexts, ...inlineTexts];
+}
+
+export interface AssertErrorFeedbackOptions {
+  /** Pre-action snapshot from `collectErrorFeedbackTexts(page, area)` to match only newly rendered errors. */
+  beforeErrorTexts?: string[];
+  /** Optional pre-action `area.innerText()` snapshot to also include strictly newly-added lines in `area`. */
+  beforeAreaText?: string;
+  timeoutMs?: number;
+}
+
+/**
+ * Verifies unambiguous Arabic error feedback appears in genuine error/feedback surfaces
+ * (or strictly newly-added delta lines if `opts.beforeAreaText` is supplied).
+ * NEVER matches against static workspace `area.innerText()`.
+ */
+export async function assertErrorFeedback(
+  page: Page,
+  area: Locator,
+  expectedRegex: RegExp = DEFAULT_ERROR_FEEDBACK_REGEX,
+  opts: AssertErrorFeedbackOptions = {}
+): Promise<void> {
+  const beforeErrors = opts.beforeErrorTexts ?? [];
+  const beforeAreaLines =
+    opts.beforeAreaText !== undefined
+      ? opts.beforeAreaText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : null;
+
+  await expect
+    .poll(
+      async () => {
+        const currentErrors = await collectErrorFeedbackTexts(page, area);
+        const activeErrors = subtractMultiset(currentErrors, beforeErrors);
+
+        if (beforeAreaLines !== null) {
+          const afterAreaText = await area.innerText().catch(() => '');
+          const afterAreaLines = afterAreaText
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+          const addedLines = subtractMultiset(afterAreaLines, beforeAreaLines);
+          return [...activeErrors, ...addedLines].join('\n');
+        }
+
+        return activeErrors.join('\n');
+      },
+      {
+        timeout: opts.timeoutMs ?? 12_000,
+        message: `Expected visible Arabic error feedback on genuine error surfaces matching ${expectedRegex}`,
+      }
+    )
+    .toMatch(expectedRegex);
+}
+
+/**
+ * Triggers the Stirling-style «متابعة بأداة أخرى» pipeline action bar to hand off the
+ * staged in-memory PDF to `targetSlug` via Next.js client navigation with zero re-upload,
+ * then strictly verifies non-vacuous auto-load inside the destination tool.
+ */
+export async function triggerPipelineTo(
+  page: Page,
+  area: Locator,
+  targetSlug: string,
+  targetLabelRegex: RegExp
+): Promise<Locator> {
+  const pipelineHeading = area.getByText(/متابعة بأداة أخرى/).first();
+  await expect(
+    pipelineHeading,
+    `Expected «متابعة بأداة أخرى» pipeline bar before navigating to ${targetSlug}`
+  ).toBeVisible({ timeout: 20_000 });
+
+  const tryClickTarget = async (scope: Locator): Promise<boolean> => {
+    const byAttr = scope
+      .locator(`a[href="/tools/${targetSlug}"], [data-pipeline-target="${targetSlug}"]`)
+      .first();
+    if ((await byAttr.count()) > 0 && (await byAttr.isVisible().catch(() => false))) {
+      await byAttr.click();
+      return true;
+    }
+
+    const byBtn = scope
+      .locator(
+        'button:not([title*="إزالة الملف"]):not([title*="حذف الملف"]):not([aria-label*="إزالة الملف"]):not([aria-label*="حذف الملف"]), a'
+      )
+      .filter({ hasText: targetLabelRegex })
+      .filter({ hasNotText: PIPELINE_TARGET_EXCLUDE_REGEX })
+      .first();
+    if ((await byBtn.count()) > 0 && (await byBtn.isVisible().catch(() => false))) {
+      await byBtn.click();
+      return true;
+    }
+    return false;
+  };
+
+  // Prefer explicit pipeline bar container; fallback requires interactive descendants so it NEVER selects the empty heading <div>
+  const explicitBar = area.locator(PIPELINE_BAR_SELECTOR).last();
+  const pipelineContainer =
+    (await explicitBar.count()) > 0
+      ? explicitBar
+      : area
+          .locator('div, section, aside')
+          .filter({ hasText: /متابعة بأداة أخرى/ })
+          .filter({ has: page.locator('button, a, select') })
+          .last();
+
+  let clicked = await tryClickTarget(pipelineContainer);
+
+  if (!clicked) {
+    // Check for a <select> containing <option value="targetSlug"> inside pipelineContainer (then area)
+    const selectInBar = pipelineContainer
+      .locator('select')
+      .filter({ has: page.locator(`option[value="${targetSlug}"]`) })
+      .first();
+    const selectInArea = area
+      .locator('select')
+      .filter({ has: page.locator(`option[value="${targetSlug}"]`) })
+      .first();
+    const selectEl = (await selectInBar.count()) > 0 ? selectInBar : selectInArea;
+
+    if ((await selectEl.count()) > 0) {
+      await selectEl.selectOption(targetSlug);
+      // PdfPipelineActionBar triggers router.push immediately onChange; only click an explicit Go button if still on old URL
+      if (!page.url().includes(`/tools/${targetSlug}`)) {
+        const goBtn = pipelineContainer
+          .locator('button:not([data-pipeline-target])')
+          .filter({ hasText: /متابعة|انتقال|فتح|تطبيق/ })
+          .filter({ hasNotText: PIPELINE_TARGET_EXCLUDE_REGEX })
+          .first();
+        if ((await goBtn.count().catch(() => 0)) > 0 && (await goBtn.isVisible().catch(() => false))) {
+          await goBtn.click().catch(() => {});
+        }
+      }
+      clicked = true;
+    }
+  }
+
+  if (!clicked) {
+    // Check for an overflow / "more tools" toggle inside the pipeline bar (then area)
+    const moreInBar = pipelineContainer
+      .locator('button:not([data-pipeline-target])')
+      .filter({ hasText: /المزيد|كل الأدوات|أداة أخرى|أدوات أخرى|عرض الكل/ })
+      .filter({ hasNotText: PIPELINE_TARGET_EXCLUDE_REGEX })
+      .first();
+    const moreInArea = area
+      .locator('button:not([data-pipeline-target])')
+      .filter({ hasText: /المزيد|كل الأدوات|أداة أخرى|أدوات أخرى|عرض الكل/ })
+      .filter({ hasNotText: PIPELINE_TARGET_EXCLUDE_REGEX })
+      .first();
+    const moreBtn = (await moreInBar.count()) > 0 ? moreInBar : moreInArea;
+
+    if ((await moreBtn.count()) > 0 && (await moreBtn.isVisible().catch(() => false))) {
+      await moreBtn.click();
+      clicked = (await tryClickTarget(pipelineContainer)) || (await tryClickTarget(area));
+    }
+  }
+
+  if (!clicked) {
+    clicked = await tryClickTarget(area);
+  }
+
+  expect(
+    clicked,
+    `Could not locate pipeline target "${targetSlug}" (${targetLabelRegex}) inside «متابعة بأداة أخرى»`
+  ).toBe(true);
+
+  await page.waitForURL(`**/tools/${targetSlug}`, { timeout: 25_000 });
+  const nextArea = await waitForToolReady(page);
+
+  // Strictly verify staged PDF auto-loaded in the target tool with ZERO re-upload (no bare صفح/صفحات/ملف/متابعة)
+  await expect
+    .poll(
+      async () => {
+        const hasIncomingBannerEl = await nextArea
+          .locator('[data-testid="pdf-pipeline-incoming-banner"]')
+          .isVisible()
+          .catch(() => false);
+        if (hasIncomingBannerEl) return true;
+
+        const hasClearFileBtn =
+          (await nextArea.locator('button[title="إزالة الملف"]').count().catch(() => 0)) > 0;
+        if (hasClearFileBtn) return true;
+
+        const text = await nextArea.innerText().catch(() => '');
+        return (
+          PIPELINE_BANNER_TEXT_REGEX.test(text) ||
+          PIPELINE_FILENAME_REGEX.test(text) ||
+          PIPELINE_PAGE_SUMMARY_REGEX.test(text)
+        );
+      },
+      {
+        timeout: 15_000,
+        message: `Expected staged PDF to auto-load inside /tools/${targetSlug} without manual re-upload`,
+      }
+    )
+    .toBe(true);
+
+  return nextArea;
 }
 
 export async function setMockAdminState(patch: Record<string, unknown>): Promise<void> {

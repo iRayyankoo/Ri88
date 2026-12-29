@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
     DndContext,
     KeyboardSensor,
@@ -27,7 +27,15 @@ import {
     rotatePdfPages,
 } from '@/lib/tools/pdf';
 import { renderPdfThumbnails, type PdfThumbnail } from '@/lib/tools/pdfClient';
-import { FileDropzone, LocalPrivacyBadge, downloadUint8Array, formatBytes } from './shared';
+import { usePipelineIncoming } from '@/context/PdfPipelineContext';
+import {
+    FileDropzone,
+    LocalPrivacyBadge,
+    PdfPipelineActionBar,
+    PdfPipelineIncomingBanner,
+    downloadUint8Array,
+    formatBytes,
+} from './shared';
 import {
     ArrowLeft,
     ArrowRight,
@@ -208,7 +216,20 @@ function SortablePageCard({
     );
 }
 
+const MODE_TOOL_ID: Record<'rotate' | 'reorder' | 'remove', string> = {
+    rotate: 'pdf-rotate',
+    reorder: 'pdf-ord',
+    remove: 'pdf-rem',
+};
+
+const MODE_SUGGESTED_TARGETS: Record<'rotate' | 'reorder' | 'remove', string[]> = {
+    rotate: ['pdf-ord', 'pdf-crop', 'pdf-compress', 'pdf-sign', 'pdf-protect'],
+    reorder: ['pdf-page-num', 'pdf-compress', 'pdf-sign', 'pdf-protect', 'pdf-split'],
+    remove: ['pdf-ord', 'pdf-page-num', 'pdf-compress', 'pdf-sign', 'pdf-protect'],
+};
+
 export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'remove' }) {
+    const currentToolId = MODE_TOOL_ID[mode];
     const [fileName, setFileName] = useState('');
     const [fileBytes, setFileBytes] = useState<Uint8Array | null>(null);
     const [cards, setCards] = useState<PageCardState[]>([]);
@@ -216,22 +237,22 @@ export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'rem
     const [saving, setSaving] = useState(false);
     const [removeRangeInput, setRemoveRangeInput] = useState('');
     const [result, setResult] = useState<{ bytes: Uint8Array; filename: string; pageCount: number } | null>(null);
+    const loadSeqRef = useRef(0);
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     );
 
-    const handleUpload = async (files: File[]) => {
-        const file = files[0];
-        if (!file) return;
+    const loadPdfBytes = async (bytes: Uint8Array, name: string) => {
+        const seq = ++loadSeqRef.current;
         setLoading(true);
         setResult(null);
         setRemoveRangeInput('');
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
             const info = await getPdfInfo(bytes);
-            setFileName(file.name);
+            if (seq !== loadSeqRef.current) return;
+            setFileName(name);
             setFileBytes(bytes);
 
             let thumbs: PdfThumbnail[] = [];
@@ -249,6 +270,7 @@ export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'rem
                 }));
             }
 
+            if (seq !== loadSeqRef.current) return;
             setCards(
                 thumbs.map((t) => ({
                     id: `page-${t.pageIndex}`,
@@ -260,9 +282,29 @@ export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'rem
                 }))
             );
         } catch {
-            toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            if (seq === loadSeqRef.current) {
+                toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
+            }
+            throw new Error('INVALID_PDF');
         } finally {
-            setLoading(false);
+            if (seq === loadSeqRef.current) {
+                setLoading(false);
+            }
+        }
+    };
+
+    const { incomingBanner, dismissBanner } = usePipelineIncoming(currentToolId, (incoming) =>
+        loadPdfBytes(incoming.bytes, incoming.filename)
+    );
+
+    const handleUpload = async (files: File[]) => {
+        const file = files[0];
+        if (!file) return;
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await loadPdfBytes(bytes, file.name);
+        } catch {
+            // Toast already shown in loadPdfBytes
         }
     };
 
@@ -438,12 +480,20 @@ export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'rem
                             <Download className="w-4 h-4" />
                             <span>تحميل الملف مجدداً</span>
                         </ToolButton>
+                        <PdfPipelineActionBar
+                            bytes={result.bytes}
+                            filename={result.filename}
+                            pageCount={result.pageCount}
+                            currentToolId={currentToolId}
+                            suggestedTargets={MODE_SUGGESTED_TARGETS[mode]}
+                        />
                     </div>
                 ) : null
             }
         >
             <div className="space-y-5">
                 <LocalPrivacyBadge />
+                <PdfPipelineIncomingBanner message={incomingBanner} onDismiss={dismissBanner} />
 
                 <FileDropzone
                     accept="application/pdf,.pdf"
@@ -454,9 +504,11 @@ export function PDFVisualOrganizer({ mode }: { mode: 'rotate' | 'reorder' | 'rem
                         fileBytes ? { name: fileName, size: fileBytes.byteLength, pages: cards.length } : null
                     }
                     onClear={() => {
+                        loadSeqRef.current++;
                         setFileBytes(null);
                         setFileName('');
                         setCards([]);
+                        setLoading(false);
                         setRemoveRangeInput('');
                         setResult(null);
                     }}
