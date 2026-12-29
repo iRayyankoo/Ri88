@@ -90,6 +90,25 @@ export default async function middleware(
   request: NextRequest,
   event: NextFetchEvent
 ): Promise<Response> {
+  const reqHost = (
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    request.nextUrl.hostname ||
+    ""
+  )
+    .toLowerCase()
+    .split(",")[0]
+    .trim()
+    .split(":")[0];
+
+  if (reqHost === "ri88.info" || reqHost === "www.ri88.info") {
+    const target = new URL(
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      "https://www.ri88.org"
+    );
+    return NextResponse.redirect(target, 308);
+  }
+
   const pathname = request.nextUrl.pathname;
   const ownerToken = extractOwnerSessionCookie(request.headers.get("cookie"));
 

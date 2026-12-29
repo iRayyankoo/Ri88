@@ -392,5 +392,25 @@ describe('Ri88 Edge middleware', () => {
     expect(rGoodFirst.status).toBe(200);
     expect(rGoodFirst.headers.get('X-Ri88-Owner-Bypass')).toBe('1');
   });
+
+  it('308-redirects legacy ri88.info and www.ri88.info requests to https://www.ri88.org preserving path and query', async () => {
+    const rWww = await middleware(
+      new NextRequest('https://www.ri88.info/tools/saudi-zatca-qr?ref=old', {
+        headers: { host: 'www.ri88.info' },
+      }),
+      FAKE_EVENT
+    );
+    expect(rWww.status).toBe(308);
+    expect(rWww.headers.get('location')).toBe('https://www.ri88.org/tools/saudi-zatca-qr?ref=old');
+
+    const rApex = await middleware(
+      new NextRequest('https://ri88.info/', {
+        headers: { 'x-forwarded-host': 'ri88.info' },
+      }),
+      FAKE_EVENT
+    );
+    expect(rApex.status).toBe(308);
+    expect(rApex.headers.get('location')).toBe('https://www.ri88.org/');
+  });
 });
 
