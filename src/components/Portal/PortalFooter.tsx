@@ -62,7 +62,7 @@ export default function PortalFooter() {
           <span dir="ltr" className="font-mono">
             © 2026 Ri88 · www.ri88.org
           </span>
-          <span>تطوير وتشغيل ريان الضحيان — منظومة Ri88 الرقمية</span>
+          <span>منظومة Ri88 الرقمية</span>
         </div>
       </div>
     </footer>

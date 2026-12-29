@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           <p className="text-sm text-text-muted leading-relaxed">
             تشمل هذه السياسة بوابة الأدوات <strong className="text-text-primary">https://www.ri88.org</strong> والمنصات
             المرتبطة ضمن نطاق <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-surface-base" dir="ltr">*.ri88.org</code>،
-            وهي مبادرة رقمية عربية يديرها ريان الضحيان. عند انتقالك عبر روابط خارجية إلى مواقع أخرى، تطبق سياسات الخصوصية
+            وهي مبادرة رقمية عربية مستقلة ضمن منظومة Ri88. عند انتقالك عبر روابط خارجية إلى مواقع أخرى، تطبق سياسات الخصوصية
             الخاصة بتلك المواقع.
           </p>
         </section>

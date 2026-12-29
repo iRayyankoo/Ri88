@@ -113,7 +113,7 @@ const ECOSYSTEM_PLATFORMS = [
   { name: 'جهة العميل', desc: 'قصص وتجارب تجربة العميل والتحول الخدمي', url: 'https://cx.ri88.org/' },
   { name: 'كيف انبنى؟', desc: 'دراسات هندسة البرمجيات وقرارات البناء التقني', url: 'https://build.ri88.org/' },
   { name: 'مختبر التصميم', desc: 'موسوعة أنظمة التصميم والمصادر والمعاينات التفاعلية', url: 'https://design.ri88.org/home' },
-  { name: 'ريان الضحيان', desc: 'الصفحة الشخصية والتواصل المباشر', url: 'https://me.ri88.org/' },
+  { name: 'التواصل المباشر', desc: 'ملف الأعمال وقنوات التواصل', url: 'https://me.ri88.org/' },
 ] as const;
 
 export default function AboutPage() {
