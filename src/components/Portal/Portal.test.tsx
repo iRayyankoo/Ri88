@@ -280,9 +280,11 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
     expect(container.querySelector('[data-testid="browse-all-tools-cta"]')).not.toBeNull();
 
-    // Verify 4 lightweight quick search chips
-    const quickChips = container.querySelector('[data-testid="hero-quick-chips"]')!;
-    expect(quickChips.querySelectorAll('button[data-quick-chip]').length).toBe(4);
+    // Verify no duplicate quick-search chips under search; starter strip has all 6 concise tools
+    expect(container.querySelector('[data-testid="hero-quick-chips"]')).toBeNull();
+    const starterStrip = container.querySelector('[data-quick-strip="starter"]')!;
+    expect(starterStrip).not.toBeNull();
+    expect(starterStrip.querySelectorAll('a[href^="/tools/"]').length).toBe(6);
 
     // Live search with normalized Arabic ('نهايه الخدمه' without dots/hamza) opens inline drawer
     const searchInput = container.querySelector(

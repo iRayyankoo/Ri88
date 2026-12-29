@@ -8,13 +8,13 @@ import { ToolIcon } from '@/components/tools/IconMap';
 import { useFavorites } from '@/context/FavoritesContext';
 import { useRecentTools } from '@/context/RecentToolsContext';
 
-const STARTER_SLUGS = [
-  'saudi-zatca-qr',
-  'saudi-eos',
-  'pdf-merge',
-  'img-compress',
-  'cleaner',
-  'dev-json',
+const STARTER_ITEMS = [
+  { slug: 'saudi-zatca-qr', shortLabel: 'فاتورة زاتكا QR' },
+  { slug: 'saudi-eos', shortLabel: 'نهاية الخدمة' },
+  { slug: 'pdf-merge', shortLabel: 'دمج PDF' },
+  { slug: 'img-compress', shortLabel: 'ضغط الصور' },
+  { slug: 'cleaner', shortLabel: 'تنظيف النص العربي' },
+  { slug: 'dev-json', shortLabel: 'منسّق JSON' },
 ] as const;
 
 export default function FavoritesRecentBar() {
@@ -37,13 +37,16 @@ export default function FavoritesRecentBar() {
     [recentSlugs]
   );
 
-  const starterTools = useMemo(
-    () =>
-      STARTER_SLUGS.map((slug) => getToolBySlug(slug)).filter((t): t is Tool =>
-        Boolean(t && !t.hidden)
-      ),
-    []
-  );
+  const starterTools = useMemo(() => {
+    const list: Array<{ tool: Tool; shortLabel: string }> = [];
+    for (const item of STARTER_ITEMS) {
+      const tool = getToolBySlug(item.slug);
+      if (tool && !tool.hidden) {
+        list.push({ tool, shortLabel: item.shortLabel });
+      }
+    }
+    return list;
+  }, []);
 
   const hasPersonalHistory = favoriteTools.length > 0 || recentTools.length > 0;
 
@@ -54,11 +57,11 @@ export default function FavoritesRecentBar() {
       className="max-w-7xl mx-auto px-4 sm:px-6"
       dir="rtl"
     >
-      <div className="rounded-2xl bg-surface-raised border border-border-subtle p-4 sm:p-5 space-y-4 shadow-xs">
+      <div className="rounded-2xl bg-surface-raised/85 border border-border-subtle px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 shadow-xs">
         {hasPersonalHistory ? (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {favoriteTools.length > 0 && (
-              <div data-quick-strip="favorites" className="space-y-2.5">
+              <div data-quick-strip="favorites" className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="inline-flex items-center gap-2 text-xs sm:text-sm font-black font-cairo text-text-primary">
                     <Star className="w-4 h-4 text-amber-500 fill-amber-400" aria-hidden="true" />
@@ -68,15 +71,15 @@ export default function FavoritesRecentBar() {
                     </span>
                   </h2>
                 </div>
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex flex-wrap items-center gap-2">
                   {favoriteTools.map((tool) => (
                     <Link
                       key={tool.id}
                       href={`/tools/${tool.id}`}
-                      className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs sm:text-sm font-bold font-cairo text-text-primary hover:text-brand-primary whitespace-nowrap transition-colors shrink-0"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs font-bold font-cairo text-text-primary hover:text-brand-primary transition-colors"
                     >
-                      <span className="w-7 h-7 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
-                        <ToolIcon name={tool.icon} className="w-4 h-4" />
+                      <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
+                        <ToolIcon name={tool.icon} className="w-3.5 h-3.5" />
                       </span>
                       <span>{tool.titleAr}</span>
                     </Link>
@@ -88,7 +91,7 @@ export default function FavoritesRecentBar() {
             {recentTools.length > 0 && (
               <div
                 data-quick-strip="recent"
-                className={`space-y-2.5 ${
+                className={`space-y-2 ${
                   favoriteTools.length > 0 ? 'pt-3 border-t border-border-subtle/70' : ''
                 }`}
               >
@@ -109,15 +112,15 @@ export default function FavoritesRecentBar() {
                     <span>مسح السجل</span>
                   </button>
                 </div>
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex flex-wrap items-center gap-2">
                   {recentTools.map((tool) => (
                     <Link
                       key={tool.id}
                       href={`/tools/${tool.id}`}
-                      className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs sm:text-sm font-bold font-cairo text-text-primary hover:text-brand-primary whitespace-nowrap transition-colors shrink-0"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs font-bold font-cairo text-text-primary hover:text-brand-primary transition-colors"
                     >
-                      <span className="w-7 h-7 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
-                        <ToolIcon name={tool.icon} className="w-4 h-4" />
+                      <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
+                        <ToolIcon name={tool.icon} className="w-3.5 h-3.5" />
                       </span>
                       <span>{tool.titleAr}</span>
                     </Link>
@@ -127,27 +130,25 @@ export default function FavoritesRecentBar() {
             )}
           </div>
         ) : (
-          <div data-quick-strip="starter" className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="inline-flex items-center gap-2 text-xs sm:text-sm font-black font-cairo text-text-primary">
+          <div data-quick-strip="starter" className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center justify-between lg:justify-start gap-2 shrink-0">
+              <h2 className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black font-cairo text-text-primary">
                 <Sparkles className="w-4 h-4 text-brand-primary" aria-hidden="true" />
-                <span>وصول سريع — الأكثر استخداماً</span>
+                <span>الأكثر استخداماً</span>
               </h2>
-              <span className="text-[11px] sm:text-xs font-cairo text-text-muted">
-                احفظ أدواتك المفضلة بنجمة للوصول إليها فوراً من هنا
-              </span>
             </div>
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-              {starterTools.map((tool) => (
+            <div className="flex flex-wrap items-center gap-2">
+              {starterTools.map(({ tool, shortLabel }) => (
                 <Link
                   key={tool.id}
                   href={`/tools/${tool.id}`}
-                  className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs sm:text-sm font-bold font-cairo text-text-primary hover:text-brand-primary whitespace-nowrap transition-colors shrink-0"
+                  title={tool.titleAr}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-base border border-border-subtle hover:border-brand-primary/50 text-xs font-bold font-cairo text-text-primary hover:text-brand-primary transition-colors"
                 >
-                  <span className="w-7 h-7 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
-                    <ToolIcon name={tool.icon} className="w-4 h-4" />
+                  <span className="w-6 h-6 rounded-lg bg-brand-primary/10 text-brand-primary flex items-center justify-center shrink-0">
+                    <ToolIcon name={tool.icon} className="w-3.5 h-3.5" />
                   </span>
-                  <span>{tool.titleAr}</span>
+                  <span>{shortLabel}</span>
                 </Link>
               ))}
             </div>

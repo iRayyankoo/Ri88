@@ -10,13 +10,6 @@ import BentoSuitesShowcase, { type BentoHubId } from '@/components/Portal/BentoS
 import CategorizedToolsGrid from '@/components/Portal/CategorizedToolsGrid';
 import Ri88LiveHub from '@/components/Pages/Ri88LiveHub';
 
-const QUICK_SEARCH_CHIPS = [
-  { label: 'زاتكا QR', query: 'زاتكا' },
-  { label: 'دمج PDF', query: 'دمج PDF' },
-  { label: 'ضغط صور', query: 'ضغط الصور' },
-  { label: 'JSON', query: 'JSON' },
-] as const;
-
 export default function HomePortalClient() {
   const { openPalette } = usePortalCommand();
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,16 +33,6 @@ export default function HomePortalClient() {
     });
   };
 
-  const handleQuickChip = (query: string) => {
-    setSelectedHub(null);
-    setActiveCategory('all');
-    setSearchQuery(query);
-    requestAnimationFrame(() => {
-      const panelEl = document.getElementById('hub-tools-panel');
-      panelEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    });
-  };
-
   const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
   };
@@ -63,32 +46,30 @@ export default function HomePortalClient() {
   const showToolsPanel = Boolean(searchQuery.trim() || selectedHub || activeCategory !== 'all');
 
   return (
-    <div className="space-y-8 sm:space-y-10" dir="rtl">
-      {/* Section 1: Focused Hero + Smart Live Search + ⌘K + 4 Quick Search Chips */}
+    <div className="space-y-6 sm:space-y-7" dir="rtl">
+      {/* Section 1: Compact Focused Hero + Smart Live Search + ⌘K */}
       <section
         data-portal-section="hero"
-        className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-2"
+        className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-0"
       >
-        <div className="max-w-3xl mx-auto text-center space-y-5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-bold font-cairo">
-            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              {visibleTools.length} أداة عربية مجانية 100% · تعمل محلياً في متصفحك — ملفاتك لا تغادر جهازك
-            </span>
+        <div className="max-w-2xl mx-auto text-center space-y-3.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-bold font-cairo">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{visibleTools.length} أداة عربية مجانية · تعمل محلياً بخصوصية تامة</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black font-cairo tracking-tight text-text-primary leading-tight">
+          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-black font-cairo tracking-tight text-text-primary leading-tight">
             بوابة أدوات <span className="text-brand-primary">Ri88</span> العربية
           </h1>
 
-          <p className="text-sm sm:text-base text-text-muted font-cairo leading-relaxed max-w-2xl mx-auto">
-            أدوات سعودية وزاتكا، معالجة PDF والملفات، ضغط الصور والتصميم، تنظيف النصوص العربية وSEO، وأدوات المطورين — فورية، مجانية بالكامل، وبدون تسجيل دخول.
+          <p className="text-xs sm:text-sm text-text-muted font-cairo leading-relaxed max-w-xl mx-auto">
+            أدوات سعودية وPDF وصور ونصوص وبرمجة — فورية، مجانية 100%، وبدون تسجيل دخول.
           </p>
 
           {/* Smart Live Search + ⌘K Command Palette Trigger */}
-          <div className="relative max-w-2xl mx-auto pt-1">
+          <div className="relative max-w-xl mx-auto pt-0.5">
             <Search
-              className="w-5 h-5 text-text-muted absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 sm:w-5 sm:h-5 text-text-muted absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -101,12 +82,12 @@ export default function HomePortalClient() {
                   setActiveCategory('all');
                 }
               }}
-              placeholder="ابحث في 131 أداة... مثل: زاتكا، نهاية الخدمة، دمج PDF، ضغط صور، JSON"
+              placeholder="ابحث في 131 أداة... زاتكا، نهاية الخدمة، دمج PDF، ضغط صور، JSON"
               aria-label="ابحث في أدوات Ri88"
-              className="w-full h-14 pr-12 pl-24 rounded-2xl bg-surface-raised border border-border-strong text-text-primary placeholder:text-text-muted text-sm sm:text-base font-cairo shadow-sm focus:border-brand-primary transition-colors"
+              className="w-full h-12 sm:h-13 pr-11 pl-20 rounded-2xl bg-surface-raised border border-border-strong text-text-primary placeholder:text-text-muted text-sm font-cairo shadow-sm focus:border-brand-primary transition-colors"
             />
 
-            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+            <div className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {searchQuery && (
                 <button
                   type="button"
@@ -122,38 +103,12 @@ export default function HomePortalClient() {
                 data-testid="hero-command-trigger"
                 onClick={openPalette}
                 aria-label="فتح لوحة البحث السريع (⌘K)"
-                className="h-9 px-2.5 rounded-xl bg-surface-base border border-border-subtle text-xs font-mono font-bold text-text-muted hover:text-brand-primary hover:border-brand-primary/60 inline-flex items-center gap-1 transition-colors"
+                className="h-8 px-2.5 rounded-xl bg-surface-base border border-border-subtle text-xs font-mono font-bold text-text-muted hover:text-brand-primary hover:border-brand-primary/60 inline-flex items-center gap-1 transition-colors"
                 dir="ltr"
               >
                 ⌘K
               </button>
             </div>
-          </div>
-
-          {/* 4 Lightweight Quick Search Chips */}
-          <div
-            data-testid="hero-quick-chips"
-            className="flex flex-wrap items-center justify-center gap-2 pt-1"
-          >
-            <span className="text-xs font-cairo text-text-muted ml-1">بحث سريع:</span>
-            {QUICK_SEARCH_CHIPS.map((chip) => {
-              const isActive = searchQuery.trim() === chip.query;
-              return (
-                <button
-                  key={chip.label}
-                  type="button"
-                  data-quick-chip={chip.label}
-                  onClick={() => handleQuickChip(chip.query)}
-                  className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold font-cairo border transition-colors ${
-                    isActive
-                      ? 'bg-brand-primary text-white border-brand-primary'
-                      : 'bg-surface-raised text-text-muted border-border-subtle hover:text-brand-primary hover:border-brand-primary/50'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
           </div>
         </div>
       </section>
