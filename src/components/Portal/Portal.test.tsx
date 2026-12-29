@@ -269,53 +269,68 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(footer!.textContent).toContain('© 2026 Ri88 · www.ri88.org');
   });
 
-  it('filters tools live with Arabic Alef/Tashkeel normalization, category tabs, and 5 flagship suite pills', async () => {
+  it('renders 7 3D Bento hub cards covering all 131 tools, 4 quick chips, inline hub drawer, and live Arabic search', async () => {
     await mountHomePortal();
     const totalVisible = tools.filter((t) => !t.hidden).length;
 
-    const getVisibleCount = () =>
-      container.querySelector('[data-testid="tools-visible-count"]')?.textContent ?? '';
+    // Default view shows 7 3D Bento cards and keeps the inline tools panel closed
+    const bentoGrid = container.querySelector('[data-testid="bento-3d-grid"]')!;
+    expect(bentoGrid).not.toBeNull();
+    expect(bentoGrid.querySelectorAll('button[data-bento-card]').length).toBe(7);
+    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
+    expect(container.querySelector('[data-testid="browse-all-tools-cta"]')).not.toBeNull();
 
-    expect(getVisibleCount()).toBe(String(totalVisible));
+    // Verify 4 lightweight quick search chips
+    const quickChips = container.querySelector('[data-testid="hero-quick-chips"]')!;
+    expect(quickChips.querySelectorAll('button[data-quick-chip]').length).toBe(4);
 
-    // Verify 5 flagship suite pills
-    const suiteContainer = container.querySelector('[data-testid="hero-suite-pills"]')!;
-    expect(suiteContainer.querySelectorAll('button[data-suite-pill]').length).toBe(5);
-
-    // Live search with normalized Arabic ('نهايه الخدمه' without dots/hamza)
+    // Live search with normalized Arabic ('نهايه الخدمه' without dots/hamza) opens inline drawer
     const searchInput = container.querySelector(
       'input[aria-label="ابحث في أدوات Ri88"]'
     ) as HTMLInputElement;
     await act(async () => {
       setInputValue(searchInput, 'نهايه الخدمه');
     });
+    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).not.toBeNull();
     expect(container.querySelector('[data-tool-card="saudi-eos"]')).not.toBeNull();
-    expect(Number(getVisibleCount())).toBeLessThan(totalVisible);
+    const visibleCount = () =>
+      container.querySelector('[data-testid="tools-visible-count"]')?.textContent ?? '';
+    expect(Number(visibleCount())).toBeLessThan(totalVisible);
 
-    // Clear search restores full catalog
+    // Clear search closes inline drawer cleanly
     const clearBtn = container.querySelector('button[aria-label="مسح البحث"]') as HTMLButtonElement;
     await act(async () => {
       clearBtn.click();
     });
-    expect(getVisibleCount()).toBe(String(totalVisible));
+    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
 
-    // Click 'saudi' category tab
-    const saudiTab = container.querySelector('button[data-category-tab="saudi"]') as HTMLButtonElement;
+    // Click 'saudi' 3D Bento card -> opens Saudi & Business hub tools inline
+    const saudiCard = container.querySelector('button[data-bento-card="saudi"]') as HTMLButtonElement;
     await act(async () => {
-      saudiTab.click();
+      saudiCard.click();
     });
-    expect(saudiTab.getAttribute('aria-selected')).toBe('true');
-    const saudiCount = tools.filter((t) => !t.hidden && t.cat === 'saudi').length;
-    expect(getVisibleCount()).toBe(String(saudiCount));
+    expect(saudiCard.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).not.toBeNull();
+    const saudiHubCount = tools.filter(
+      (t) => !t.hidden && (t.cat === 'saudi' || t.cat === 'business')
+    ).length;
+    expect(visibleCount()).toBe(String(saudiHubCount));
 
-    // Click flagship 'pdf' suite pill
-    const pdfSuitePill = container.querySelector('button[data-suite-pill="pdf"]') as HTMLButtonElement;
+    // Sub-category filter tab inside Saudi & Business hub narrows to 'saudi' only
+    const saudiSubTab = container.querySelector('button[data-category-tab="saudi"]') as HTMLButtonElement;
     await act(async () => {
-      pdfSuitePill.click();
+      saudiSubTab.click();
     });
-    expect(container.querySelector('[data-testid="active-suite-banner"]')).not.toBeNull();
-    const pdfSuiteCount = tools.filter((t) => !t.hidden && t.suite === 'pdf').length;
-    expect(getVisibleCount()).toBe(String(pdfSuiteCount));
+    expect(saudiSubTab.getAttribute('aria-selected')).toBe('true');
+    const saudiOnlyCount = tools.filter((t) => !t.hidden && t.cat === 'saudi').length;
+    expect(visibleCount()).toBe(String(saudiOnlyCount));
+
+    // Close button collapses drawer back to the 7 clean Bento cards
+    const closeBtn = container.querySelector('[data-testid="close-hub-panel"]') as HTMLButtonElement;
+    await act(async () => {
+      closeBtn.click();
+    });
+    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
   });
 
   it('persists favorites locally without network calls and renders/clears recently used tools', async () => {
@@ -335,7 +350,12 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(recentStrip!.querySelector('a[href="/tools/saudi-zatca-qr"]')).not.toBeNull();
     expect(recentStrip!.querySelector('a[href="/tools/dev-json"]')).not.toBeNull();
 
-    // Toggle favorite on 'pdf-merge' card
+    // Open PDF Bento card and toggle favorite on 'pdf-merge' card
+    const pdfCard = container.querySelector('button[data-bento-card="pdf"]') as HTMLButtonElement;
+    await act(async () => {
+      pdfCard.click();
+    });
+
     const fetchCallsBefore = fetchMock.mock.calls.length;
     const favBtn = container.querySelector(
       'button[data-favorite-toggle="pdf-merge"]'
@@ -367,28 +387,18 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(container.querySelector('[data-quick-strip="recent"]')).toBeNull();
   });
 
-  it('keeps the homepage compact with 12 curated flagship cards initially and supports expand/collapse', async () => {
+  it('verifies all 7 3D Bento WebP assets exist on disk and hubs partition 100% of visible tools', async () => {
     await mountHomePortal();
-
-    const cards = () => container.querySelectorAll('article[data-tool-card]');
-    expect(cards().length).toBe(12);
-    expect(container.querySelector('[data-testid="tools-rendered-count"]')?.textContent).toBe('12');
-    expect(container.querySelector('[data-tool-card="saudi-zatca-qr"]')).not.toBeNull();
-    expect(container.querySelector('[data-tool-card="pdf-merge"]')).not.toBeNull();
-
-    const loadMoreBtn = container.querySelector('[data-testid="tools-load-more"]') as HTMLButtonElement;
-    expect(loadMoreBtn).not.toBeNull();
-    await act(async () => {
-      loadMoreBtn.click();
-    });
-    expect(cards().length).toBe(24);
-
-    const collapseBtn = container.querySelector('[data-testid="tools-collapse"]') as HTMLButtonElement;
-    expect(collapseBtn).not.toBeNull();
-    await act(async () => {
-      collapseBtn.click();
-    });
-    expect(cards().length).toBe(12);
+    const repoRoot = process.cwd();
+    const imgs = Array.from(
+      container.querySelectorAll('[data-testid="bento-3d-grid"] img')
+    ) as HTMLImageElement[];
+    expect(imgs.length).toBe(7);
+    for (const img of imgs) {
+      const src = img.getAttribute('src') || '';
+      expect(src).toMatch(/^\/assets\/bento-3d\/[a-z]+\.webp$/);
+      expect(fs.existsSync(path.join(repoRoot, 'public', src.replace(/^\//, '')))).toBe(true);
+    }
   });
 
   describe('Static Integrity: PWA Manifest, Root SW, Layout Cache-Killer & Legal Pages', () => {

@@ -1,58 +1,70 @@
 "use client";
 
 import React, { useMemo, useState } from 'react';
-import { Search, ShieldCheck, X } from 'lucide-react';
-import { tools, type ToolSuiteId } from '@/data/tools';
-import { ToolIcon } from '@/components/tools/IconMap';
+import Link from 'next/link';
+import { Search, ShieldCheck, X, ArrowUpLeft, LayoutGrid } from 'lucide-react';
+import { tools } from '@/data/tools';
 import { usePortalCommand } from '@/components/Portal/PortalCommandContext';
-import { SUITE_META } from '@/components/Portal/search';
 import FavoritesRecentBar from '@/components/Portal/FavoritesRecentBar';
+import BentoSuitesShowcase, { type BentoHubId } from '@/components/Portal/BentoSuitesShowcase';
 import CategorizedToolsGrid from '@/components/Portal/CategorizedToolsGrid';
 import Ri88LiveHub from '@/components/Pages/Ri88LiveHub';
+
+const QUICK_SEARCH_CHIPS = [
+  { label: 'زاتكا QR', query: 'زاتكا' },
+  { label: 'دمج PDF', query: 'دمج PDF' },
+  { label: 'ضغط صور', query: 'ضغط الصور' },
+  { label: 'JSON', query: 'JSON' },
+] as const;
 
 export default function HomePortalClient() {
   const { openPalette } = usePortalCommand();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSuite, setSelectedSuite] = useState<ToolSuiteId | null>(null);
+  const [selectedHub, setSelectedHub] = useState<BentoHubId | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
   const visibleTools = useMemo(() => tools.filter((t) => !t.hidden), []);
 
-  const suiteCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const tool of visibleTools) {
-      if (tool.suite) {
-        map[tool.suite] = (map[tool.suite] ?? 0) + 1;
-      }
-    }
-    return map;
-  }, [visibleTools]);
-
-  const handleSuiteClick = (suiteId: ToolSuiteId) => {
-    if (selectedSuite === suiteId) {
-      setSelectedSuite(null);
+  const handleSelectHub = (hubId: BentoHubId) => {
+    if (selectedHub === hubId) {
+      setSelectedHub(null);
+      setActiveCategory('all');
       return;
     }
-    setSelectedSuite(suiteId);
+    setSelectedHub(hubId);
     setActiveCategory('all');
-    const gridEl = document.getElementById('tools-grid');
-    gridEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    setSearchQuery('');
+    requestAnimationFrame(() => {
+      const panelEl = document.getElementById('hub-tools-panel');
+      panelEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleQuickChip = (query: string) => {
+    setSelectedHub(null);
+    setActiveCategory('all');
+    setSearchQuery(query);
+    requestAnimationFrame(() => {
+      const panelEl = document.getElementById('hub-tools-panel');
+      panelEl?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   const handleCategoryChange = (cat: string) => {
-    setSelectedSuite(null);
     setActiveCategory(cat);
   };
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setSelectedSuite(null);
+    setSelectedHub(null);
     setActiveCategory('all');
   };
 
+  const showToolsPanel = Boolean(searchQuery.trim() || selectedHub || activeCategory !== 'all');
+
   return (
     <div className="space-y-8 sm:space-y-10" dir="rtl">
-      {/* Section 1: Focused Hero + Smart Live Search + ⌘K + 5 Flagship Suite Pills */}
+      {/* Section 1: Focused Hero + Smart Live Search + ⌘K + 4 Quick Search Chips */}
       <section
         data-portal-section="hero"
         className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-2"
@@ -82,7 +94,13 @@ export default function HomePortalClient() {
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (e.target.value.trim()) {
+                  setSelectedHub(null);
+                  setActiveCategory('all');
+                }
+              }}
               placeholder="ابحث في 131 أداة... مثل: زاتكا، نهاية الخدمة، دمج PDF، ضغط صور، JSON"
               aria-label="ابحث في أدوات Ri88"
               className="w-full h-14 pr-12 pl-24 rounded-2xl bg-surface-raised border border-border-strong text-text-primary placeholder:text-text-muted text-sm sm:text-base font-cairo shadow-sm focus:border-brand-primary transition-colors"
@@ -112,37 +130,27 @@ export default function HomePortalClient() {
             </div>
           </div>
 
-          {/* 5 Flagship Suite Pills */}
+          {/* 4 Lightweight Quick Search Chips */}
           <div
-            data-testid="hero-suite-pills"
-            className="flex flex-wrap items-center justify-center gap-2 pt-2"
+            data-testid="hero-quick-chips"
+            className="flex flex-wrap items-center justify-center gap-2 pt-1"
           >
-            {SUITE_META.map((suite) => {
-              const isSelected = selectedSuite === suite.id;
-              const count = suiteCounts[suite.id] ?? 0;
-
+            <span className="text-xs font-cairo text-text-muted ml-1">بحث سريع:</span>
+            {QUICK_SEARCH_CHIPS.map((chip) => {
+              const isActive = searchQuery.trim() === chip.query;
               return (
                 <button
-                  key={suite.id}
+                  key={chip.label}
                   type="button"
-                  data-suite-pill={suite.id}
-                  aria-pressed={isSelected}
-                  onClick={() => handleSuiteClick(suite.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold font-cairo border transition-all ${
-                    isSelected
-                      ? 'bg-brand-primary text-white border-brand-primary shadow-xs'
-                      : 'bg-surface-raised text-text-primary border-border-subtle hover:border-brand-primary/50 hover:text-brand-primary'
+                  data-quick-chip={chip.label}
+                  onClick={() => handleQuickChip(chip.query)}
+                  className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold font-cairo border transition-colors ${
+                    isActive
+                      ? 'bg-brand-primary text-white border-brand-primary'
+                      : 'bg-surface-raised text-text-muted border-border-subtle hover:text-brand-primary hover:border-brand-primary/50'
                   }`}
                 >
-                  <ToolIcon name={suite.icon} className="w-4 h-4" />
-                  <span>{suite.labelAr}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
-                      isSelected ? 'bg-white/20 text-white' : 'bg-surface-base text-text-muted'
-                    }`}
-                  >
-                    {count}
-                  </span>
+                  {chip.label}
                 </button>
               );
             })}
@@ -153,14 +161,34 @@ export default function HomePortalClient() {
       {/* Section 2: Favorites & Recently Used Bar */}
       <FavoritesRecentBar />
 
-      {/* Section 3: Categorized Tools Grid */}
-      <CategorizedToolsGrid
-        searchQuery={searchQuery}
-        selectedSuite={selectedSuite}
-        activeCategory={activeCategory}
-        onCategoryChange={handleCategoryChange}
-        onResetFilters={handleResetFilters}
-      />
+      {/* Section 3: 7-Card 3D Pop-Out Bento Showcase + Inline Expandable Tools Panel */}
+      <div id="tools-grid" data-portal-section="tools-grid" className="space-y-8">
+        <BentoSuitesShowcase selectedHub={selectedHub} onSelectHub={handleSelectHub} />
+
+        {showToolsPanel ? (
+          <div id="hub-tools-panel">
+            <CategorizedToolsGrid
+              searchQuery={searchQuery}
+              selectedHub={selectedHub}
+              activeCategory={activeCategory}
+              onCategoryChange={handleCategoryChange}
+              onResetFilters={handleResetFilters}
+            />
+          </div>
+        ) : (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-center">
+            <Link
+              href="/tools"
+              data-testid="browse-all-tools-cta"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-surface-raised border border-border-strong text-xs sm:text-sm font-bold font-cairo text-text-primary hover:border-brand-primary hover:text-brand-primary transition-colors shadow-xs"
+            >
+              <LayoutGrid className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+              <span>أو استعرض الدليل الكامل ({visibleTools.length} أداة في صفحة واحدة)</span>
+              <ArrowUpLeft className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+      </div>
 
       {/* Section 4: Refined Ri88 Live Platforms Hub (Preserves 100% of Ri88LiveHub.test.tsx contracts) */}
       <div className="border-t border-border-subtle/80 mt-6">
