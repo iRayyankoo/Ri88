@@ -12,6 +12,7 @@ import {
   getToolsForBentoHub,
   type BentoHubId,
 } from '@/components/Portal/BentoSuitesShowcase';
+import { getStudioByHubId } from '@/data/studios';
 
 export interface CategorizedToolsGridProps {
   searchQuery: string;
@@ -32,6 +33,7 @@ export default function CategorizedToolsGrid({
 
   const visibleTools = useMemo(() => tools.filter((t) => !t.hidden), []);
   const activeHubMeta = useMemo(() => getBentoHubById(selectedHub), [selectedHub]);
+  const activeStudio = useMemo(() => getStudioByHubId(selectedHub), [selectedHub]);
 
   const hubBaseTools = useMemo(() => {
     if (selectedHub) {
@@ -114,13 +116,13 @@ export default function CategorizedToolsGrid({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {selectedHub === 'pdf' && (
+            {activeStudio && (
               <Link
-                href="/tools/pdf"
-                data-testid="drawer-pdf-studio-link"
+                href={activeStudio.href}
+                data-testid={activeStudio.drawerTestId}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-primary text-white text-xs font-black font-cairo hover:opacity-95 transition-opacity shadow-xs"
               >
-                <span>فتح استوديو PDF الموحّد ({hubBaseTools.length})</span>
+                <span>{activeStudio.drawerCtaAr} ({hubBaseTools.length})</span>
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             )}

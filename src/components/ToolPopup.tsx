@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Maximize2, Minimize2, Star, Share2, Check, ArrowRight } from 'lucide-react';
@@ -10,20 +10,18 @@ import { ToolIcon } from './tools/IconMap';
 import ToolWorkspace from './Pages/ToolWorkspace';
 import { toast } from 'sonner';
 
+const emptySubscribe = () => () => {};
+
 const ToolPopup = () => {
     const { showToolPopup, setShowToolPopup, activeToolId, activeDbTool } = useNavigation();
     const { isFavorite, toggleFavorite } = useFavorites();
-    const [mounted, setMounted] = useState(false);
+    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
     const [isFullScreen, setIsFullScreen] = useState(false);
     const [linkCopied, setLinkCopied] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const tool = resolveActiveTool(activeToolId, activeDbTool);
     const isFav = isFavorite(tool.id);
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     // Keyboard Hotkeys: ESC to close, F to fullscreen (when not focused in inputs)
     const handleKeyDown = useCallback((e: KeyboardEvent) => {

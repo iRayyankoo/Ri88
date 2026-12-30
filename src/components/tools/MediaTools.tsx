@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { ToolButton, ToolCheckbox, ToolInput } from './ToolUi';
 import { ImageDropzone } from './images/ImageDropzone';
 import { BatchImageStudio } from './images/BatchImageStudio';
@@ -10,7 +11,7 @@ import {
     pickSupportedAudioMime,
     pickSupportedVideoMime,
 } from '@/lib/tools/media';
-import { Download, Mic, Monitor, ShieldCheck, Square } from 'lucide-react';
+import { Download, Loader2, Mic, Monitor, ShieldCheck, Square } from 'lucide-react';
 import { toast } from 'sonner';
 
 function formatTimer(seconds: number): string {
@@ -1020,8 +1021,24 @@ function MemeGenerator() {
     );
 }
 
+const MediaModuleLoader = () => (
+    <div className="flex flex-col items-center justify-center py-20 h-full w-full" dir="rtl">
+        <Loader2 className="w-10 h-10 text-brand-primary animate-spin mb-4" aria-hidden="true" />
+        <p className="text-text-muted font-cairo animate-pulse">جاري تحميل الأداة...</p>
+    </div>
+);
+
+const ImageStudioV3 = dynamic(
+    () => import('./images/ImageStudioV3').then((m) => m.ImageStudioV3),
+    { loading: () => <MediaModuleLoader /> }
+);
+const MediaStudioV3 = dynamic(
+    () => import('./media/MediaStudioV3').then((m) => m.MediaStudioV3),
+    { loading: () => <MediaModuleLoader /> }
+);
+
 // ============================================================================
-// Main MediaTools Switch Barrel (Exact 11 Surviving Slugs)
+// Main MediaTools Switch Barrel (Exact 17 Surviving Slugs: 11 Existing + 4 Image v3 + 2 Media v3)
 // ============================================================================
 
 export default function MediaTools({ toolId }: { toolId: string }) {
@@ -1048,6 +1065,18 @@ export default function MediaTools({ toolId }: { toolId: string }) {
             return <ImageBorder />;
         case 'img-meme':
             return <MemeGenerator />;
+        case 'img-bg-remove':
+            return <ImageStudioV3 toolId="img-bg-remove" />;
+        case 'img-mockup':
+            return <ImageStudioV3 toolId="img-mockup" />;
+        case 'img-watermark':
+            return <ImageStudioV3 toolId="img-watermark" />;
+        case 'img-collage':
+            return <ImageStudioV3 toolId="img-collage" />;
+        case 'audio-trimmer':
+            return <MediaStudioV3 toolId="audio-trimmer" />;
+        case 'video-to-gif':
+            return <MediaStudioV3 toolId="video-to-gif" />;
         default:
             return null;
     }

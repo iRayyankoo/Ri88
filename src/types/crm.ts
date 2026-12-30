@@ -1,3 +1,26 @@
+export interface CustomFieldDefinition {
+    label: string;
+    type: string;
+}
+
+export interface WorkspaceBranding {
+    primaryColor?: string;
+    companyName?: string;
+    logoUrl?: string;
+}
+
+export interface WorkspaceCustomFieldsDefinition {
+    Client?: CustomFieldDefinition[];
+}
+
+export interface CRMAttachment {
+    id?: string;
+    name: string;
+    url: string;
+    type: string;
+    size: number;
+}
+
 export interface Client {
     id: string;
     name: string;
@@ -10,7 +33,7 @@ export interface Client {
     propertyType?: string | null;
     financialCapacity?: string | null;
     source?: string | null;
-    metadata?: any;
+    metadata?: Record<string, string>;
     createdAt: string;
     invoices?: {
         totalAmount: number;
@@ -35,13 +58,9 @@ export interface Opportunity {
     stageId?: string | null;
     requiresApproval?: boolean;
     approvalDept?: string | null;
-    attachments?: {
-        id: string;
-        name: string;
-        url: string;
-        type: string;
-        size: number;
-    }[];
+    approvalStatus?: string | null;
+    createdAt?: string;
+    attachments?: CRMAttachment[];
 }
 
 export interface CRMTask {
@@ -53,9 +72,11 @@ export interface CRMTask {
     priority: string;
     date: string;
     dueDate?: string | null;
+    createdAt?: string;
     group: string;
     requiresApproval?: boolean;
     approvalDept?: string | null;
+    approvalStatus?: string | null;
     clientId?: string | null;
     opportunity?: { id: string; title: string } | null;
 }

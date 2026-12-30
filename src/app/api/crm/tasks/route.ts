@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
+interface AttachmentPayload {
+    name: string;
+    url: string;
+    type: string;
+    size: number;
+}
+
 export async function GET(req: Request) {
     try {
         const session = await auth();
@@ -81,7 +88,7 @@ export async function POST(req: Request) {
                 requiresApproval: requiresApproval || false,
                 approvalDept: approvalDept || null,
                 attachments: attachments ? {
-                    create: attachments.map((a: any) => ({
+                    create: (attachments as AttachmentPayload[]).map((a: AttachmentPayload) => ({
                         workspaceId: workspaceId,
                         name: a.name,
                         url: a.url,
@@ -158,7 +165,7 @@ export async function PUT(req: Request) {
         if (approvalDept !== undefined) dataToUpdate.approvalDept = approvalDept || null;
         if (body.attachments) {
             dataToUpdate.attachments = {
-                create: body.attachments.map((a: any) => ({
+                create: (body.attachments as AttachmentPayload[]).map((a: AttachmentPayload) => ({
                     workspaceId: workspaceId,
                     name: a.name,
                     url: a.url,

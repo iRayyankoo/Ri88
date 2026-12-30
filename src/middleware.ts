@@ -102,10 +102,10 @@ export default async function middleware(
     .split(":")[0];
 
   if (reqHost === "ri88.info" || reqHost === "www.ri88.info") {
-    const target = new URL(
-      `${request.nextUrl.pathname}${request.nextUrl.search}`,
-      "https://www.ri88.org"
-    );
+    const safePath = `/${request.nextUrl.pathname.replace(/^[/\\]+/, "")}`;
+    const target = new URL("https://www.ri88.org");
+    target.pathname = safePath;
+    target.search = request.nextUrl.search;
     return NextResponse.redirect(target, 308);
   }
 
@@ -179,6 +179,6 @@ export default async function middleware(
 
 export const config = {
   matcher: [
-    "/((?!api(?:/|$)|_next/static/|_next/image|favicon[.]ico$|ads[.]txt$|robots[.]txt$|sitemap[.]xml$|manifest[.]webmanifest$|sw[.]js$|service-worker[.]js$|ri88-app(?:/|$)|pdfjs/|ocr/|wasm/|avatars/|uploads/|mockup/|privacy[.]html$|privacy[.]css$|.*[.](?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?|ttf|pfb|eot|apk|mp4|txt|xml|json|webmanifest|wasm|bcmap|gz)$).*)",
+    "/((?!api(?:/|$)|_next/static/|_next/image|favicon[.]ico$|ads[.]txt$|robots[.]txt$|sitemap[.]xml$|manifest[.]webmanifest$|sw[.]js$|service-worker[.]js$|ri88-app(?:/|$)|pdfjs/|ocr/|bg-remove/|wasm/|avatars/|uploads/|mockup/|privacy[.]html$|privacy[.]css$|.*[.](?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs|map|woff2?|ttf|pfb|eot|apk|mp4|txt|xml|json|webmanifest|wasm|onnx|bcmap|gz)$).*)",
   ],
 };

@@ -68,7 +68,6 @@ export function ImageDropzone({
             }
             if (pastedImages.length > 0) {
                 onFiles(multiple ? pastedImages : [pastedImages[0]]);
-                toast.success('تم لصق الصورة من الحافظة بنجاح');
             }
         };
         window.addEventListener('paste', handlePaste);

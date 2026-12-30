@@ -14,7 +14,7 @@ import { tools, categories } from '@/data/tools';
 import PortalShell from '@/components/Portal/PortalShell';
 
 export const metadata: Metadata = {
-  title: 'عن بوابة Ri88 — أكثر من 140 أداة عربية مجانية تعمل محلياً | Ri88',
+  title: 'عن بوابة Ri88 — أكثر من 155 أداة عربية مجانية تعمل محلياً | Ri88',
   description:
     'تعرف على بوابة Ri88 للأدوات العربية المجانية: أدوات سعودية (زاتكا، نهاية الخدمة، الزكاة، الهجري)، PDF، صور، نصوص عربية، ومطورين — 100% محلياً داخل متصفحك بدون تسجيل أو رفع ملفات.',
   alternates: {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'عن بوابة Ri88 — أدوات عربية مجانية 100%',
     description:
-      'بوابة عربية تجمع أكثر من 140 أداة فورية تعمل محلياً في المتصفح بدون تسجيل أو اشتراك.',
+      'بوابة عربية تجمع أكثر من 155 أداة فورية تعمل محلياً في المتصفح بدون تسجيل أو اشتراك.',
     url: 'https://www.ri88.org/about',
     siteName: 'Ri88',
     locale: 'ar_SA',
@@ -57,7 +57,7 @@ const CORE_VALUES = [
 const FLAGSHIP_GROUPS = [
   {
     title: 'الأدوات السعودية والأعمال',
-    categoryHref: '/tools?cat=saudi',
+    categoryHref: '/tools/saudi',
     links: [
       { label: 'مولّد رمز QR زاتكا', href: '/tools/saudi-zatca-qr' },
       { label: 'حاسبة نهاية الخدمة', href: '/tools/saudi-eos' },
@@ -77,12 +77,22 @@ const FLAGSHIP_GROUPS = [
   },
   {
     title: 'الصور والتصميم',
-    categoryHref: '/tools?cat=image',
+    categoryHref: '/tools/images',
     links: [
       { label: 'ضغط الصور دفعة واحدة', href: '/tools/img-compress' },
       { label: 'مقاسات السوشيال ميديا', href: '/tools/img-social' },
       { label: 'مولّد QR والباركود', href: '/tools/qr' },
       { label: 'فاحص تباين WCAG', href: '/tools/design-contrast' },
+    ],
+  },
+  {
+    title: 'المال والحاسبات والصحة',
+    categoryHref: '/tools/finance',
+    links: [
+      { label: 'حاسبة الزكاة الشاملة', href: '/tools/zakat' },
+      { label: 'ضريبة القيمة المضافة 15%', href: '/tools/vat-calc' },
+      { label: 'حاسبة صافي الراتب والتأمينات', href: '/tools/net-salary' },
+      { label: 'حاسبة التمويل العقاري', href: '/tools/saudi-mortgage' },
     ],
   },
   {
@@ -97,7 +107,7 @@ const FLAGSHIP_GROUPS = [
   },
   {
     title: 'أدوات المطورين',
-    categoryHref: '/tools?cat=developer',
+    categoryHref: '/tools/dev',
     links: [
       { label: 'منسق وفاحص JSON', href: '/tools/dev-json' },
       { label: 'مختبر التعابير Regex', href: '/tools/dev-regex' },
@@ -204,7 +214,7 @@ export default function AboutPage() {
       <section aria-labelledby="suites-heading" className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 id="suites-heading" className="text-xl sm:text-2xl font-black font-cairo text-text-primary">
-            المجموعات الخمس الرئيسية
+            الاستوديوهات والمجموعات الرئيسية
           </h2>
           <Link href="/tools" className="text-xs font-bold font-cairo text-brand-primary hover:underline">
             عرض الكل ({totalTools})

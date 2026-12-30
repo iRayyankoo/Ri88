@@ -2,14 +2,15 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { useSession } from "next-auth/react";
+import type { WorkspaceBranding, WorkspaceCustomFieldsDefinition } from "@/types/crm";
 
 interface Workspace {
     id: string;
     name: string;
     slug: string;
     logoUrl: string | null;
-    branding?: any;
-    customFieldsDefinition?: any;
+    branding?: WorkspaceBranding;
+    customFieldsDefinition?: WorkspaceCustomFieldsDefinition;
 }
 
 interface WorkspaceContextType {

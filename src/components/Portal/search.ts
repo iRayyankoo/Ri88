@@ -1,5 +1,4 @@
 import { tools, getCategoryById, type Tool, type ToolSuiteId } from '@/data/tools';
-import { getToolSeo } from '@/data/tool-seo';
 
 export interface SuiteMeta {
   id: ToolSuiteId;
@@ -99,6 +98,8 @@ const ARABIC_TOKEN_EQUIVALENTS = new Map<string, readonly string[]>([
   ['منسق', ['تنسيق', 'تجميل', 'format']],
   ['تنظيف', ['منظف', 'ازاله']],
   ['منظف', ['تنظيف', 'ازاله']],
+  ['امان', ['حمايه', 'تشفير', 'security']],
+  ['حذف', ['ازاله', 'مسح']],
 ]);
 
 interface NormalizedToolIndex {
@@ -113,8 +114,6 @@ interface NormalizedToolIndex {
   descAr: string;
   desc: string;
   coreText: string;
-  seoText: string;
-  fullHaystack: string;
 }
 
 const TOOL_INDEX_CACHE = new WeakMap<Tool, NormalizedToolIndex>();
@@ -124,16 +123,13 @@ function getNormalizedToolIndex(tool: Tool): NormalizedToolIndex {
   if (cached) return cached;
 
   const catMeta = getCategoryById(tool.cat);
-  const seo = getToolSeo(tool);
 
   const titleAr = normalizeArabicSearch(tool.titleAr);
   const title = normalizeArabicSearch(tool.title);
   const id = normalizeArabicSearch(tool.id);
   const titleAndId = `${titleAr} ${title} ${id}`;
 
-  const keywords = normalizeArabicSearch(
-    [...(tool.keywords ?? []), ...(seo.keywords ?? [])].join(' ')
-  );
+  const keywords = normalizeArabicSearch((tool.keywords ?? []).join(' '));
   const catNameAr = normalizeArabicSearch(catMeta?.nameAr ?? '');
   const catName = normalizeArabicSearch(catMeta?.name ?? '');
   const keywordsAndCat = `${keywords} ${catNameAr} ${catName}`;
@@ -141,16 +137,6 @@ function getNormalizedToolIndex(tool: Tool): NormalizedToolIndex {
   const descAr = normalizeArabicSearch(tool.descAr);
   const desc = normalizeArabicSearch(tool.desc);
   const coreText = `${titleAndId} ${keywordsAndCat} ${descAr} ${desc}`;
-
-  const seoParts: string[] = [
-    ...(seo.guideAr ?? []),
-    ...(seo.featuresAr ?? []),
-  ];
-  for (const faq of seo.faqs ?? []) {
-    seoParts.push(faq.q, faq.a);
-  }
-  const seoText = normalizeArabicSearch(seoParts.join(' '));
-  const fullHaystack = `${coreText} ${seoText}`;
 
   const entry: NormalizedToolIndex = {
     titleAr,
@@ -164,8 +150,6 @@ function getNormalizedToolIndex(tool: Tool): NormalizedToolIndex {
     descAr,
     desc,
     coreText,
-    seoText,
-    fullHaystack,
   };
 
   TOOL_INDEX_CACHE.set(tool, entry);
@@ -205,8 +189,8 @@ function matchesField(variants: readonly string[], field: string): boolean {
 
 /**
  * Searches tools using memoized, normalized multi-token matching across Arabic & English
- * titles, slugs, category names, descriptions, keywords, and SEO guides/FAQs, ranking
- * exact/prefix/title matches highest and SEO guide/FAQ matches in a lower tier.
+ * titles, slugs, category names, keywords, and descriptions, ranking exact/prefix/title
+ * matches highest and keyword/description matches in lower tiers.
  */
 export function searchTools(query: string, list?: Tool[]): Tool[] {
   const source = list ?? tools.filter((t) => !t.hidden);
@@ -227,7 +211,7 @@ export function searchTools(query: string, list?: Tool[]): Tool[] {
 
     let allMatched = true;
     for (let i = 0; i < tokenVariantSets.length; i++) {
-      if (!matchesField(tokenVariantSets[i], idx.fullHaystack)) {
+      if (!matchesField(tokenVariantSets[i], idx.coreText)) {
         allMatched = false;
         break;
       }
@@ -261,10 +245,8 @@ export function searchTools(query: string, list?: Tool[]): Tool[] {
       )
     ) {
       score = 45;
-    } else if (tokenVariantSets.every((v) => matchesField(v, idx.coreText))) {
-      score = 32;
     } else {
-      // Matched via SEO guide/FAQ text: reward tools where additional tokens hit title/keywords directly
+      // Matched via description/core text: reward tools where additional tokens hit title/keywords directly
       let primaryHits = 0;
       for (let i = 0; i < tokenVariantSets.length; i++) {
         if (matchesField(tokenVariantSets[i], idx.titleAndId)) {
@@ -273,7 +255,7 @@ export function searchTools(query: string, list?: Tool[]): Tool[] {
           primaryHits += 2;
         }
       }
-      score = 20 + Math.min(primaryHits, 10);
+      score = 32 + Math.min(primaryHits, 10);
     }
 
     if (tool.featured) {

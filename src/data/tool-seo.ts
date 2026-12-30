@@ -1,4 +1,8 @@
 import { tools, getCategoryById, type Tool, type ToolCategoryId, type ToolFaq } from './tools';
+import { getCategoryStudioHref } from './studios';
+import { CUSTOM_SEO_FINANCE_SAUDI } from './tool-seo-finance-saudi';
+import { CUSTOM_SEO_MEDIA_DEV } from './tool-seo-media-dev';
+import { CUSTOM_SEO_LIFE_V3 } from './tool-seo-life-v3';
 
 export interface ToolSeoContent {
     guideAr: string[];
@@ -12,7 +16,7 @@ const BASE_URL = 'https://www.ri88.org';
 /**
  * Bespoke Arabic SEO guides & FAQs for all flagship tools across Suites 1–5.
  */
-const CUSTOM_TOOL_SEO: Record<string, ToolSeoContent> = {
+const CORE_CUSTOM_TOOL_SEO: Record<string, ToolSeoContent> = {
     'saudi-zatca-qr': {
         guideAr: [
             'أدخل بيانات الفاتورة الخمسة المعتمدة من هيئة الزكاة والضريبة والجمارك (ZATCA) للمرحلة الأولى: اسم المنشأة، الرقم الضريبي المكون من 15 رقماً، تاريخ ووقت الفاتورة، الإجمالي شامل الضريبة، ومبلغ ضريبة القيمة المضافة.',
@@ -1016,6 +1020,17 @@ const CUSTOM_TOOL_SEO: Record<string, ToolSeoContent> = {
     },
 };
 
+export const CUSTOM_TOOL_SEO: Record<string, ToolSeoContent> = {
+    ...CORE_CUSTOM_TOOL_SEO,
+    ...CUSTOM_SEO_FINANCE_SAUDI,
+    ...CUSTOM_SEO_MEDIA_DEV,
+    ...CUSTOM_SEO_LIFE_V3,
+};
+
+export function hasCustomToolSeo(slug: string): boolean {
+    return Object.prototype.hasOwnProperty.call(CUSTOM_TOOL_SEO, slug);
+}
+
 const CATEGORY_GUIDE_CONTEXT: Record<ToolCategoryId, {
     step1: string;
     step2: string;
@@ -1238,10 +1253,7 @@ export function buildToolJsonLd(tool: Tool, seo: ToolSeoContent): ToolJsonLdBund
                           '@type': 'ListItem',
                           position: 3,
                           name: catMeta.nameAr,
-                          item:
-                              catMeta.id === 'pdf'
-                                  ? `${BASE_URL}/tools/pdf`
-                                  : `${BASE_URL}/tools?cat=${catMeta.id}`,
+                          item: `${BASE_URL}${getCategoryStudioHref(catMeta.id)}`,
                       },
                       {
                           '@type': 'ListItem',

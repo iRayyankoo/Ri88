@@ -3,7 +3,7 @@ import { MoreHorizontal } from 'lucide-react';
 
 export default function UsersView() {
     const mockUsers = [
-        { name: 'Rayan Aldohian', email: 'admin@ri88.org', role: 'Owner', status: 'Online', avatar: 'R' },
+        { name: 'Ri88 Admin', email: 'admin@ri88.org', role: 'Owner', status: 'Online', avatar: 'R' },
         { name: 'Sarah Ahmed', email: 'sarah.designer@gmail.com', role: 'Editor', status: 'Offline', avatar: 'S' },
         { name: 'Mohammed Ali', email: 'moe.dev@hotmail.com', role: 'User', status: 'Active', avatar: 'M' },
         { name: 'Khaled Omar', email: 'ko.business@outlook.sa', role: 'User', status: 'Active', avatar: 'K' },

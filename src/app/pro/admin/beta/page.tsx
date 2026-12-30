@@ -50,7 +50,7 @@ export default function BetaDashboard() {
                 <header style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '40px', alignItems: 'center', gap: '30px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
                         <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontWeight: 'bold' }}>Rayan Aldohian</div>
+                            <div style={{ fontWeight: 'bold' }}>Ri88 Admin</div>
                             <div style={{ fontSize: '12px', color: '#888' }}>Super Admin</div>
                         </div>
                         <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: '#333', overflow: 'hidden', border: '2px solid #333' }}>

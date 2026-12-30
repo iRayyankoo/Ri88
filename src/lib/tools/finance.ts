@@ -1,5 +1,7 @@
 import { tafqeet } from './saudi';
 
+const MAX_FINANCE_AMOUNT = 1e15;
+
 function round2(n: number): number {
     return Math.round(n * 100) / 100;
 }
@@ -228,6 +230,8 @@ export interface SaudiVatResult {
     vat: number;
     gross: number;
     tafqeetAr: string;
+    valid?: boolean;
+    error?: string;
 }
 
 export function calculateSaudiVat(input: {
@@ -238,7 +242,26 @@ export function calculateSaudiVat(input: {
 }): SaudiVatResult {
     const amount = safeNonNeg(input.amount);
     const rate = safeNonNeg(input.rate ?? 15);
-    const quantity = Number.isFinite(input.quantity) && (input.quantity ?? 1) >= 1 ? Math.floor(input.quantity!) : 1;
+    const rawQty = Number.isFinite(input.quantity) && (input.quantity ?? 1) >= 1 ? Math.floor(input.quantity!) : 1;
+    const quantity = rawQty;
+
+    if (amount > MAX_FINANCE_AMOUNT || quantity > MAX_FINANCE_AMOUNT || rate > 10_000) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            unitNet: 0,
+            unitVat: 0,
+            unitGross: 0,
+            quantity: 1,
+            rate: Math.min(rate, 10_000),
+            mode: input.mode,
+            net: 0,
+            vat: 0,
+            gross: 0,
+            tafqeetAr: '',
+        };
+    }
+
     const r = rate / 100;
 
     let unitNet: number;
@@ -259,7 +282,30 @@ export function calculateSaudiVat(input: {
     const vat = round2(unitVat * quantity);
     const gross = round2(unitGross * quantity);
 
+    if (
+        !Number.isFinite(net) ||
+        !Number.isFinite(vat) ||
+        !Number.isFinite(gross) ||
+        gross > MAX_FINANCE_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            unitNet: 0,
+            unitVat: 0,
+            unitGross: 0,
+            quantity: 1,
+            rate,
+            mode: input.mode,
+            net: 0,
+            vat: 0,
+            gross: 0,
+            tafqeetAr: '',
+        };
+    }
+
     return {
+        valid: true,
         unitNet: round2(unitNet),
         unitVat: round2(unitVat),
         unitGross: round2(unitGross),
@@ -301,6 +347,8 @@ export interface ComprehensiveZakatResult {
     zakatRatePct: number;
     zakatDue: number;
     tafqeetAr: string;
+    valid?: boolean;
+    error?: string;
 }
 
 export function calculateComprehensiveZakat(input: ComprehensiveZakatInput): ComprehensiveZakatResult {
@@ -314,6 +362,38 @@ export function calculateComprehensiveZakat(input: ComprehensiveZakatInput): Com
     const debts = safeNonNeg(input.debts);
     const goldPrice24K = safeNonNeg(input.goldPrice24K);
     const silverPrice = safeNonNeg(input.silverPrice);
+    const zakatRate = input.calendar === 'hijri' ? ZAKAT_RATE_HIJRI : ZAKAT_RATE_GREGORIAN;
+    const zakatRatePct = Math.round(zakatRate * 100000) / 1000;
+
+    if (
+        cash > MAX_FINANCE_AMOUNT ||
+        gold24g > MAX_FINANCE_AMOUNT ||
+        gold21g > MAX_FINANCE_AMOUNT ||
+        gold18g > MAX_FINANCE_AMOUNT ||
+        silverGrams > MAX_FINANCE_AMOUNT ||
+        inventory > MAX_FINANCE_AMOUNT ||
+        shares > MAX_FINANCE_AMOUNT ||
+        debts > MAX_FINANCE_AMOUNT ||
+        goldPrice24K > MAX_FINANCE_AMOUNT ||
+        silverPrice > MAX_FINANCE_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            pureGold24g: 0,
+            goldValue: 0,
+            silverValue: 0,
+            grossAssets: 0,
+            debts: 0,
+            netWealth: 0,
+            nisabValue: 0,
+            isEligible: false,
+            zakatRate,
+            zakatRatePct,
+            zakatDue: 0,
+            tafqeetAr: '',
+        };
+    }
 
     const rawPureGold24g =
         gold24g + gold21g * GOLD_KARAT_PURITY[21] + gold18g * GOLD_KARAT_PURITY[18];
@@ -330,10 +410,37 @@ export function calculateComprehensiveZakat(input: ComprehensiveZakatInput): Com
     );
 
     const isEligible = nisabValue > 0 && netWealth >= nisabValue;
-    const zakatRate = input.calendar === 'hijri' ? ZAKAT_RATE_HIJRI : ZAKAT_RATE_GREGORIAN;
     const zakatDue = isEligible ? round2(netWealth * zakatRate) : 0;
 
+    if (
+        !Number.isFinite(goldValue) ||
+        !Number.isFinite(silverValue) ||
+        !Number.isFinite(grossAssets) ||
+        !Number.isFinite(netWealth) ||
+        !Number.isFinite(nisabValue) ||
+        !Number.isFinite(zakatDue) ||
+        grossAssets > MAX_FINANCE_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            pureGold24g: 0,
+            goldValue: 0,
+            silverValue: 0,
+            grossAssets: 0,
+            debts: 0,
+            netWealth: 0,
+            nisabValue: 0,
+            isEligible: false,
+            zakatRate,
+            zakatRatePct,
+            zakatDue: 0,
+            tafqeetAr: '',
+        };
+    }
+
     return {
+        valid: true,
         pureGold24g,
         goldValue,
         silverValue,
@@ -343,13 +450,15 @@ export function calculateComprehensiveZakat(input: ComprehensiveZakatInput): Com
         nisabValue,
         isEligible,
         zakatRate,
-        zakatRatePct: Math.round(zakatRate * 100000) / 1000,
+        zakatRatePct,
         zakatDue,
         tafqeetAr: tafqeet(zakatDue),
     };
 }
 
 export interface GoldZakatResult {
+    valid?: boolean;
+    error?: string;
     grams: number;
     karat: GoldKarat;
     purity: number;
@@ -375,22 +484,58 @@ export function calculateGoldZakat(input: {
     const purity = GOLD_KARAT_PURITY[input.karat] ?? 1;
     const price24 = safeNonNeg(input.pricePerGram24K);
     const rate = input.calendar === 'gregorian' ? ZAKAT_RATE_GREGORIAN : ZAKAT_RATE_HIJRI;
-
-    const pure24kGrams = grams * purity;
     const nisabGramsForKarat = round2(GOLD_NISAB_24K_GRAMS / purity);
+
+    const overflowRes = (): GoldZakatResult => ({
+        valid: false,
+        error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+        grams: 0,
+        karat: input.karat,
+        purity,
+        pure24kGrams: 0,
+        nisabGramsForKarat,
+        karatGramPrice: 0,
+        totalValue: 0,
+        nisabValueSar: 0,
+        isEligible: false,
+        zakatRate: rate,
+        zakatGrams: 0,
+        zakatAmount: 0,
+        tafqeetAr: '',
+    });
+
+    if (grams > MAX_FINANCE_AMOUNT || price24 > MAX_FINANCE_AMOUNT) {
+        return overflowRes();
+    }
+
+    const pure24kGramsRaw = grams * purity;
+    const pure24kGrams = round2(pure24kGramsRaw);
     const karatGramPrice = round2(price24 * purity);
-    const totalValue = round2(pure24kGrams * price24);
+    const totalValue = round2(pure24kGramsRaw * price24);
     const nisabValueSar = round2(GOLD_NISAB_24K_GRAMS * price24);
     // Tiny floating tolerance (1e-6) so exact boundary 97.142857...g of 21K matches 85g pure 24K cleanly
-    const isEligible = pure24kGrams + 1e-6 >= GOLD_NISAB_24K_GRAMS;
+    const isEligible = pure24kGramsRaw + 1e-6 >= GOLD_NISAB_24K_GRAMS;
     const zakatGrams = isEligible ? round2(grams * rate) : 0;
     const zakatAmount = isEligible ? round2(totalValue * rate) : 0;
 
+    if (
+        !Number.isFinite(pure24kGrams) ||
+        !Number.isFinite(karatGramPrice) ||
+        !Number.isFinite(totalValue) ||
+        !Number.isFinite(nisabValueSar) ||
+        !Number.isFinite(zakatGrams) ||
+        !Number.isFinite(zakatAmount) ||
+        totalValue > MAX_FINANCE_AMOUNT * 100
+    ) {
+        return overflowRes();
+    }
+
     return {
+        valid: true,
         grams,
         karat: input.karat,
         purity,
-        pure24kGrams: round2(pure24kGrams),
+        pure24kGrams,
         nisabGramsForKarat,
         karatGramPrice,
         totalValue,
@@ -404,6 +549,8 @@ export function calculateGoldZakat(input: {
 }
 
 export interface StockZakatResult {
+    valid?: boolean;
+    error?: string;
     portfolioValue: number;
     zakatBase: number;
     zakatablePercentage: number;
@@ -423,18 +570,47 @@ export function calculateStockZakat(input: {
     applyNisabCheck?: boolean;
 }): StockZakatResult {
     const portfolioValue = safeNonNeg(input.portfolioValue);
+    const goldPrice24K = safeNonNeg(input.goldPrice24K ?? 340);
     const pct =
         input.investmentType === 'speculation'
             ? 100
             : Math.min(100, Math.max(0, Number.isFinite(input.zakatablePercentage) ? input.zakatablePercentage! : 20));
+    const zakatRate = input.calendar === 'hijri' ? ZAKAT_RATE_HIJRI : ZAKAT_RATE_GREGORIAN;
+
+    const overflowRes = (): StockZakatResult => ({
+        valid: false,
+        error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+        portfolioValue: 0,
+        zakatBase: 0,
+        zakatablePercentage: pct,
+        nisabValue: 0,
+        isEligible: false,
+        zakatRate,
+        zakatDue: 0,
+        tafqeetAr: '',
+    });
+
+    if (portfolioValue > MAX_FINANCE_AMOUNT || goldPrice24K > MAX_FINANCE_AMOUNT) {
+        return overflowRes();
+    }
+
     const zakatBase = round2(portfolioValue * (pct / 100));
-    const nisabValue = round2(GOLD_NISAB_24K_GRAMS * safeNonNeg(input.goldPrice24K ?? 340));
+    const nisabValue = round2(GOLD_NISAB_24K_GRAMS * goldPrice24K);
     const applyNisab = input.applyNisabCheck ?? false;
     const isEligible = applyNisab ? nisabValue > 0 && zakatBase >= nisabValue : zakatBase > 0;
-    const zakatRate = input.calendar === 'hijri' ? ZAKAT_RATE_HIJRI : ZAKAT_RATE_GREGORIAN;
     const zakatDue = isEligible ? round2(zakatBase * zakatRate) : 0;
 
+    if (
+        !Number.isFinite(zakatBase) ||
+        !Number.isFinite(nisabValue) ||
+        !Number.isFinite(zakatDue) ||
+        zakatBase > MAX_FINANCE_AMOUNT * 100
+    ) {
+        return overflowRes();
+    }
+
     return {
+        valid: true,
         portfolioValue,
         zakatBase,
         zakatablePercentage: pct,
@@ -458,6 +634,7 @@ export interface CompoundInterestRow {
 }
 
 export interface CompoundInterestResult {
+    valid?: boolean;
     futureValue: number;
     totalDeposited: number;
     totalInterest: number;
@@ -487,10 +664,30 @@ export function calculateCompoundInterest(input: {
             ? input.compoundingPerYear
             : 12;
 
+    const roundedPrincipal = round2(principal);
+    const roundedMonthly = round2(monthly);
+    if (
+        principal > MAX_FINANCE_AMOUNT ||
+        monthly > MAX_FINANCE_AMOUNT ||
+        !Number.isFinite(roundedPrincipal) ||
+        !Number.isFinite(roundedMonthly)
+    ) {
+        return {
+            valid: false,
+            futureValue: 0,
+            totalDeposited: 0,
+            totalInterest: 0,
+            yearlyBreakdown: [],
+            overflow: true,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+        };
+    }
+
     if (years === 0) {
         return {
-            futureValue: round2(principal),
-            totalDeposited: round2(principal),
+            valid: true,
+            futureValue: roundedPrincipal,
+            totalDeposited: roundedPrincipal,
             totalInterest: 0,
             yearlyBreakdown: [],
         };
@@ -522,6 +719,7 @@ export function calculateCompoundInterest(input: {
         if (!Number.isFinite(roundedDeposited) || !Number.isFinite(roundedInterest) || !Number.isFinite(roundedBal)) {
             const totalDepositedAll = round2(principal + monthly * 12 * years);
             return {
+                valid: false,
                 futureValue: 0,
                 totalDeposited: Number.isFinite(totalDepositedAll) ? totalDepositedAll : 0,
                 totalInterest: 0,
@@ -540,11 +738,19 @@ export function calculateCompoundInterest(input: {
 
     const last = yearlyBreakdown[yearlyBreakdown.length - 1];
     return {
+        valid: true,
         futureValue: last.balance,
         totalDeposited: last.totalDeposited,
         totalInterest: last.totalInterest,
         yearlyBreakdown,
     };
+}
+
+export interface FireTrajectoryPoint {
+    year: number;
+    calendarYear: number;
+    balance: number;
+    target: number;
 }
 
 export interface FirePlanResult {
@@ -559,6 +765,7 @@ export interface FirePlanResult {
     yearsToFire: number | null;
     remainingMonths: number;
     projectedYear: number | null;
+    yearlyTrajectory: FireTrajectoryPoint[];
 }
 
 /**
@@ -575,28 +782,47 @@ export function calculateFirePlan(input: {
     const monthlyExpenses = safeNonNeg(input.monthlyExpenses);
     const monthlySavings = safeNonNeg(input.monthlySavings);
     const currentPortfolio = safeNonNeg(input.currentPortfolio ?? 0);
-    const annualReturnRate = safeNonNeg(input.annualReturnRate ?? 7);
+    const annualReturnRate = Math.min(1000, safeNonNeg(input.annualReturnRate ?? 7));
     const swr = Number.isFinite(input.safeWithdrawalRate) && (input.safeWithdrawalRate ?? 4) > 0 ? input.safeWithdrawalRate! : 4;
     const baseYear = input.currentYear ?? new Date().getFullYear();
 
+    const invalidFire = (error: string): FirePlanResult => ({
+        valid: false,
+        error,
+        fireNumber: 0,
+        annualExpenses: 0,
+        progressPct: 0,
+        achieved: false,
+        reachable: false,
+        monthsToFire: null,
+        yearsToFire: null,
+        remainingMonths: 0,
+        projectedYear: null,
+        yearlyTrajectory: [],
+    });
+
     if (monthlyExpenses <= 0) {
-        return {
-            valid: false,
-            error: 'يرجى إدخال المصاريف الشهرية بقيمة أكبر من صفر',
-            fireNumber: 0,
-            annualExpenses: 0,
-            progressPct: 0,
-            achieved: false,
-            reachable: false,
-            monthsToFire: null,
-            yearsToFire: null,
-            remainingMonths: 0,
-            projectedYear: null,
-        };
+        return invalidFire('يرجى إدخال المصاريف الشهرية بقيمة أكبر من صفر');
+    }
+
+    if (
+        monthlyExpenses > MAX_FINANCE_AMOUNT ||
+        monthlySavings > MAX_FINANCE_AMOUNT ||
+        currentPortfolio > MAX_FINANCE_AMOUNT
+    ) {
+        return invalidFire('القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)');
     }
 
     const annualExpenses = round2(monthlyExpenses * 12);
     const fireNumber = round2(annualExpenses / (swr / 100));
+    if (
+        !Number.isFinite(annualExpenses) ||
+        !Number.isFinite(fireNumber) ||
+        fireNumber <= 0 ||
+        fireNumber > MAX_FINANCE_AMOUNT * 100
+    ) {
+        return invalidFire('القيم المدخلة (أو نسبة السحب الآمن) تتجاوز النطاق الرياضي المدعوم للحساب');
+    }
     const progressPct = Math.min(100, round2((currentPortfolio / fireNumber) * 100));
 
     if (currentPortfolio >= fireNumber) {
@@ -611,6 +837,14 @@ export function calculateFirePlan(input: {
             yearsToFire: 0,
             remainingMonths: 0,
             projectedYear: baseYear,
+            yearlyTrajectory: [
+                {
+                    year: 0,
+                    calendarYear: baseYear,
+                    balance: round2(currentPortfolio),
+                    target: fireNumber,
+                },
+            ],
         };
     }
 
@@ -626,6 +860,14 @@ export function calculateFirePlan(input: {
             yearsToFire: null,
             remainingMonths: 0,
             projectedYear: null,
+            yearlyTrajectory: [
+                {
+                    year: 0,
+                    calendarYear: baseYear,
+                    balance: round2(currentPortfolio),
+                    target: fireNumber,
+                },
+            ],
         };
     }
 
@@ -633,10 +875,33 @@ export function calculateFirePlan(input: {
     let balance = currentPortfolio;
     let months = 0;
     const MAX_MONTHS = 1200; // 100 years cap
+    const rawTrajectory: FireTrajectoryPoint[] = [
+        {
+            year: 0,
+            calendarYear: baseYear,
+            balance: round2(currentPortfolio),
+            target: fireNumber,
+        },
+    ];
 
     while (balance < fireNumber && months < MAX_MONTHS) {
-        balance = balance * (1 + rMonthly) + monthlySavings;
+        const nextBalance = balance * (1 + rMonthly) + monthlySavings;
+        if (!Number.isFinite(nextBalance)) {
+            balance = fireNumber;
+            months++;
+            break;
+        }
+        balance = nextBalance;
         months++;
+        if (months % 12 === 0) {
+            const yr = months / 12;
+            rawTrajectory.push({
+                year: yr,
+                calendarYear: baseYear + yr,
+                balance: round2(balance),
+                target: fireNumber,
+            });
+        }
     }
 
     if (balance < fireNumber) {
@@ -651,7 +916,17 @@ export function calculateFirePlan(input: {
             yearsToFire: null,
             remainingMonths: 0,
             projectedYear: null,
+            yearlyTrajectory: rawTrajectory.slice(0, 31),
         };
+    }
+
+    if (months % 12 !== 0) {
+        rawTrajectory.push({
+            year: Math.round((months / 12) * 10) / 10,
+            calendarYear: baseYear + Math.ceil(months / 12),
+            balance: round2(balance),
+            target: fireNumber,
+        });
     }
 
     const yearsWhole = Math.floor(months / 12);
@@ -668,6 +943,7 @@ export function calculateFirePlan(input: {
         yearsToFire: Math.round((months / 12) * 10) / 10,
         remainingMonths: remMonths,
         projectedYear: baseYear + yearsWhole + (remMonths > 0 ? 1 : 0),
+        yearlyTrajectory: rawTrajectory,
     };
 }
 
@@ -793,6 +1069,20 @@ export function calculateLoanAmortization(input: {
     };
 }
 
+export type SaudiGosiSystem = 'legacy' | 'progressive';
+export type SaudiGosiProgressiveYear = 2025 | 2026 | 2027 | 2028;
+
+export const SAUDI_GOSI_MAX_WAGE = 45_000;
+export const SAUDI_GOSI_LEGACY_ANNUITIES = 9.0;
+export const SAUDI_GOSI_SANED_RATE = 0.75;
+export const SAUDI_GOSI_HAZARDS_RATE = 2.0;
+export const SAUDI_GOSI_PROGRESSIVE_ANNUITIES: Record<SaudiGosiProgressiveYear, number> = {
+    2025: 9.5,
+    2026: 10.0,
+    2027: 10.5,
+    2028: 11.0,
+};
+
 export interface SaudiNetSalaryResult {
     basicSalary: number;
     housingAllowance: number;
@@ -805,13 +1095,26 @@ export interface SaudiNetSalaryResult {
     totalGosi: number;
     netSalary: number;
     nationality: 'saudi' | 'expat';
+    gosiSystem: SaudiGosiSystem;
+    gosiYear: SaudiGosiProgressiveYear | null;
+    annuitiesRatePct: number;
+    sanedRatePct: number;
+    totalEmployeeRatePct: number;
+    employerAnnuities: number;
+    employerSaned: number;
+    employerHazards: number;
+    totalEmployerGosi: number;
+    totalCompanyCost: number;
+    tafqeetNetAr: string;
+    valid?: boolean;
+    error?: string;
 }
-
-export const SAUDI_GOSI_MAX_WAGE = 45_000;
 
 /**
  * Saudi Net Salary calculator implementing statutory 45,000 SAR GOSI cap (basic + housing),
- * 9% Annuities + 0.75% SANED for Saudis, and 0% employee deduction for Expats.
+ * Legacy GOSI (9% Annuities + 0.75% SANED = 9.75%) vs New Progressive GOSI (post-July 2024:
+ * 2025: 10.25%, 2026: 10.75%, 2027: 11.25%, 2028+: 11.75%), employer cost breakdown,
+ * and 0% employee deduction for Expats (2% occupational hazards on employer).
  */
 export function calculateSaudiNetSalary(input: {
     basicSalary: number;
@@ -820,13 +1123,65 @@ export function calculateSaudiNetSalary(input: {
     nationality?: 'saudi' | 'expat';
     gosiAnnuitiesRate?: number;
     sanedRate?: number;
+    gosiSystem?: SaudiGosiSystem;
+    gosiYear?: SaudiGosiProgressiveYear;
 }): SaudiNetSalaryResult {
     const basicSalary = safeNonNeg(input.basicSalary);
     const housingAllowance = safeNonNeg(input.housingAllowance ?? 0);
     const otherAllowances = safeNonNeg(input.otherAllowances ?? 0);
     const nationality = input.nationality ?? 'saudi';
-    const annuitiesRate = safeNonNeg(input.gosiAnnuitiesRate ?? 9);
-    const sanedRate = safeNonNeg(input.sanedRate ?? 0.75);
+    const gosiSystem: SaudiGosiSystem = input.gosiSystem === 'progressive' ? 'progressive' : 'legacy';
+    const resolvedYear: SaudiGosiProgressiveYear | null =
+        gosiSystem === 'progressive'
+            ? input.gosiYear && input.gosiYear in SAUDI_GOSI_PROGRESSIVE_ANNUITIES
+                ? input.gosiYear
+                : 2027
+            : null;
+    const defaultAnnuities =
+        gosiSystem === 'progressive' && resolvedYear
+            ? SAUDI_GOSI_PROGRESSIVE_ANNUITIES[resolvedYear]
+            : SAUDI_GOSI_LEGACY_ANNUITIES;
+    const annuitiesRate =
+        input.gosiAnnuitiesRate !== undefined ? safeNonNeg(input.gosiAnnuitiesRate) : defaultAnnuities;
+    const sanedRate =
+        input.sanedRate !== undefined ? safeNonNeg(input.sanedRate) : SAUDI_GOSI_SANED_RATE;
+
+    const annuitiesRatePct = nationality === 'saudi' ? annuitiesRate : 0;
+    const sanedRatePct = nationality === 'saudi' ? sanedRate : 0;
+    const totalEmployeeRatePct = nationality === 'saudi' ? round2(annuitiesRate + sanedRate) : 0;
+
+    if (
+        basicSalary > MAX_FINANCE_AMOUNT ||
+        housingAllowance > MAX_FINANCE_AMOUNT ||
+        otherAllowances > MAX_FINANCE_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة للراتب تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            basicSalary: 0,
+            housingAllowance: 0,
+            otherAllowances: 0,
+            grossSalary: 0,
+            gosiWageBase: 0,
+            isCapped: false,
+            annuities: 0,
+            saned: 0,
+            totalGosi: 0,
+            netSalary: 0,
+            nationality,
+            gosiSystem,
+            gosiYear: resolvedYear,
+            annuitiesRatePct,
+            sanedRatePct,
+            totalEmployeeRatePct,
+            employerAnnuities: 0,
+            employerSaned: 0,
+            employerHazards: 0,
+            totalEmployerGosi: 0,
+            totalCompanyCost: 0,
+            tafqeetNetAr: '',
+        };
+    }
 
     const rawGosiEligible = basicSalary + housingAllowance;
     const isCapped = rawGosiEligible > SAUDI_GOSI_MAX_WAGE;
@@ -836,10 +1191,51 @@ export function calculateSaudiNetSalary(input: {
     const saned = nationality === 'saudi' ? round2(gosiWageBase * (sanedRate / 100)) : 0;
     const totalGosi = round2(annuities + saned);
 
+    const employerAnnuities = nationality === 'saudi' ? annuities : 0;
+    const employerSaned = nationality === 'saudi' ? saned : 0;
+    const employerHazards = round2(gosiWageBase * (SAUDI_GOSI_HAZARDS_RATE / 100));
+    const totalEmployerGosi = round2(employerAnnuities + employerSaned + employerHazards);
+
     const grossSalary = round2(basicSalary + housingAllowance + otherAllowances);
     const netSalary = round2(Math.max(0, grossSalary - totalGosi));
+    const totalCompanyCost = round2(grossSalary + totalEmployerGosi);
+
+    if (
+        !Number.isFinite(grossSalary) ||
+        !Number.isFinite(netSalary) ||
+        !Number.isFinite(totalCompanyCost) ||
+        grossSalary > MAX_FINANCE_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة للراتب تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            basicSalary: 0,
+            housingAllowance: 0,
+            otherAllowances: 0,
+            grossSalary: 0,
+            gosiWageBase: 0,
+            isCapped: false,
+            annuities: 0,
+            saned: 0,
+            totalGosi: 0,
+            netSalary: 0,
+            nationality,
+            gosiSystem,
+            gosiYear: resolvedYear,
+            annuitiesRatePct,
+            sanedRatePct,
+            totalEmployeeRatePct,
+            employerAnnuities: 0,
+            employerSaned: 0,
+            employerHazards: 0,
+            totalEmployerGosi: 0,
+            totalCompanyCost: 0,
+            tafqeetNetAr: '',
+        };
+    }
 
     return {
+        valid: true,
         basicSalary,
         housingAllowance,
         otherAllowances,
@@ -851,6 +1247,152 @@ export function calculateSaudiNetSalary(input: {
         totalGosi,
         netSalary,
         nationality,
+        gosiSystem,
+        gosiYear: resolvedYear,
+        annuitiesRatePct,
+        sanedRatePct,
+        totalEmployeeRatePct,
+        employerAnnuities,
+        employerSaned,
+        employerHazards,
+        totalEmployerGosi,
+        totalCompanyCost,
+        tafqeetNetAr: tafqeet(netSalary),
+    };
+}
+
+export interface SaudiMortgageInput {
+    monthlySalary: number;
+    monthlyObligations?: number;
+    years: number;
+    annualProfitRate: number;
+    dbrLimitPct?: number;
+    downPaymentPct?: number;
+}
+
+export interface SaudiMortgageResult {
+    valid: boolean;
+    error?: string;
+    monthlySalary: number;
+    monthlyObligations: number;
+    years: number;
+    annualProfitRate: number;
+    dbrLimitPct: number;
+    downPaymentPct: number;
+    maxMonthlyPmt: number;
+    remainingSalary: number;
+    maxLoan: number;
+    downPaymentAmount: number;
+    maxPropertyPrice: number;
+    totalRepayment: number;
+    totalProfit: number;
+    tafqeetLoanAr: string;
+    tafqeetPropertyAr: string;
+}
+
+/**
+ * Saudi Mortgage Affordability Calculator following SAMA DBR limits (up to 65%)
+ * and standard reducing-balance mortgage annuity present-value formula.
+ */
+export function calculateSaudiMortgage(input: SaudiMortgageInput): SaudiMortgageResult {
+    const monthlySalary = safeNonNeg(input.monthlySalary);
+    const monthlyObligations = safeNonNeg(input.monthlyObligations ?? 0);
+    const years = Math.min(30, Math.max(1, Number.isFinite(input.years) && input.years > 0 ? input.years : 20));
+    const annualProfitRate = safeNonNeg(input.annualProfitRate);
+    const dbrLimitPct = Math.min(
+        65,
+        Math.max(1, Number.isFinite(input.dbrLimitPct) && (input.dbrLimitPct ?? 0) > 0 ? input.dbrLimitPct! : 55)
+    );
+    const downPaymentPct = Math.min(
+        90,
+        Math.max(0, Number.isFinite(input.downPaymentPct) ? input.downPaymentPct! : 10)
+    );
+
+    const invalidRes = (error: string): SaudiMortgageResult => ({
+        valid: false,
+        error,
+        monthlySalary: 0,
+        monthlyObligations: 0,
+        years,
+        annualProfitRate,
+        dbrLimitPct,
+        downPaymentPct,
+        maxMonthlyPmt: 0,
+        remainingSalary: 0,
+        maxLoan: 0,
+        downPaymentAmount: 0,
+        maxPropertyPrice: 0,
+        totalRepayment: 0,
+        totalProfit: 0,
+        tafqeetLoanAr: '',
+        tafqeetPropertyAr: '',
+    });
+
+    if (monthlySalary <= 0) {
+        return invalidRes('يرجى إدخال صافي الراتب الشهري بقيمة أكبر من صفر');
+    }
+
+    if (monthlySalary > MAX_FINANCE_AMOUNT || monthlyObligations > MAX_FINANCE_AMOUNT) {
+        return invalidRes('القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)');
+    }
+
+    const maxMonthlyPmtRaw = Math.max(0, (monthlySalary * dbrLimitPct) / 100 - monthlyObligations);
+    const n = years * 12;
+    const r = annualProfitRate / 100 / 12;
+
+    const maxLoanRaw =
+        maxMonthlyPmtRaw <= 0
+            ? 0
+            : r === 0
+              ? maxMonthlyPmtRaw * n
+              : maxMonthlyPmtRaw * ((1 - Math.pow(1 + r, -n)) / r);
+
+    const dpRatio = downPaymentPct / 100;
+    const maxPropertyPriceRaw = dpRatio < 1 ? maxLoanRaw / (1 - dpRatio) : maxLoanRaw;
+    const downPaymentAmountRaw = Math.max(0, maxPropertyPriceRaw - maxLoanRaw);
+    const totalRepaymentRaw = maxMonthlyPmtRaw * n;
+    const totalProfitRaw = Math.max(0, totalRepaymentRaw - maxLoanRaw);
+    const remainingSalaryRaw = Math.max(0, monthlySalary - monthlyObligations - maxMonthlyPmtRaw);
+
+    const maxMonthlyPmt = round2(maxMonthlyPmtRaw);
+    const remainingSalary = round2(remainingSalaryRaw);
+    const maxLoan = round2(maxLoanRaw);
+    const downPaymentAmount = round2(downPaymentAmountRaw);
+    const maxPropertyPrice = round2(maxPropertyPriceRaw);
+    const totalRepayment = round2(totalRepaymentRaw);
+    const totalProfit = round2(totalProfitRaw);
+
+    if (
+        !Number.isFinite(maxMonthlyPmt) ||
+        !Number.isFinite(remainingSalary) ||
+        !Number.isFinite(maxLoan) ||
+        !Number.isFinite(downPaymentAmount) ||
+        !Number.isFinite(maxPropertyPrice) ||
+        !Number.isFinite(totalRepayment) ||
+        !Number.isFinite(totalProfit) ||
+        maxPropertyPrice > MAX_FINANCE_AMOUNT * 100 ||
+        totalRepayment > MAX_FINANCE_AMOUNT * 100
+    ) {
+        return invalidRes('القيم المدخلة تتجاوز النطاق الرياضي المدعوم');
+    }
+
+    return {
+        valid: true,
+        monthlySalary,
+        monthlyObligations,
+        years,
+        annualProfitRate,
+        dbrLimitPct,
+        downPaymentPct,
+        maxMonthlyPmt,
+        remainingSalary,
+        maxLoan,
+        downPaymentAmount,
+        maxPropertyPrice,
+        totalRepayment,
+        totalProfit,
+        tafqeetLoanAr: tafqeet(maxLoan),
+        tafqeetPropertyAr: tafqeet(maxPropertyPrice),
     };
 }
 
@@ -932,9 +1474,33 @@ export function calculateProfitMargin(revenue: number, cost: number): {
         };
     }
 
+    if (revenue > MAX_FINANCE_AMOUNT || cost > MAX_FINANCE_AMOUNT) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            profit: 0,
+            marginPct: 0,
+            impliedMarkupPct: null,
+        };
+    }
+
     const profit = round2(revenue - cost);
     const marginPct = round2((profit / revenue) * 100);
     const impliedMarkupPct = cost > 0 ? round2((profit / cost) * 100) : null;
+
+    if (
+        !Number.isFinite(profit) ||
+        !Number.isFinite(marginPct) ||
+        (impliedMarkupPct !== null && !Number.isFinite(impliedMarkupPct))
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم',
+            profit: 0,
+            marginPct: 0,
+            impliedMarkupPct: null,
+        };
+    }
 
     return { valid: true, profit, marginPct, impliedMarkupPct };
 }
@@ -956,9 +1522,34 @@ export function calculateMarkup(cost: number, markupPct: number): {
         };
     }
 
+    if (cost > MAX_FINANCE_AMOUNT || markupPct > MAX_FINANCE_AMOUNT) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            sellingPrice: 0,
+            unitProfit: 0,
+            impliedMarginPct: 0,
+        };
+    }
+
     const unitProfit = round2(cost * (markupPct / 100));
     const sellingPrice = round2(cost + unitProfit);
     const impliedMarginPct = sellingPrice > 0 ? round2((unitProfit / sellingPrice) * 100) : 0;
+
+    if (
+        !Number.isFinite(unitProfit) ||
+        !Number.isFinite(sellingPrice) ||
+        !Number.isFinite(impliedMarginPct) ||
+        sellingPrice > MAX_FINANCE_AMOUNT * 100
+    ) {
+        return {
+            valid: false,
+            error: 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم',
+            sellingPrice: 0,
+            unitProfit: 0,
+            impliedMarginPct: 0,
+        };
+    }
 
     return { valid: true, sellingPrice, unitProfit, impliedMarginPct };
 }

@@ -1,7 +1,7 @@
 /**
  * Utility to convert an array of objects to a CSV string and trigger a download.
  */
-export const exportToCSV = (data: any[], filename: string) => {
+export const exportToCSV = (data: Record<string, unknown>[], filename: string) => {
     if (data.length === 0) return;
 
     // Extract headers from the first object
@@ -12,8 +12,8 @@ export const exportToCSV = (data: any[], filename: string) => {
         headers.join(','), // header row
         ...data.map(row => 
             headers.map(fieldName => {
-                const value = row[fieldName];
-                const escaped = ('' + value).replace(/"/g, '""'); // escape double quotes
+                const value = row[fieldName] ?? '';
+                const escaped = String(value).replace(/"/g, '""'); // escape double quotes
                 return `"${escaped}"`;
             }).join(',')
         )

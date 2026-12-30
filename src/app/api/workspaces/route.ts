@@ -2,6 +2,26 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
+function extractPrismaErrorInfo(err: unknown): {
+    message: string;
+    code?: string;
+    meta?: unknown;
+    stack?: string;
+} {
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : undefined;
+    if (err && typeof err === 'object') {
+        const rec = err as Record<string, unknown>;
+        return {
+            message,
+            stack,
+            code: typeof rec.code === 'string' ? rec.code : undefined,
+            meta: rec.meta,
+        };
+    }
+    return { message, stack };
+}
+
 export async function GET() {
     try {
         const session = await auth();
@@ -70,10 +90,10 @@ export async function GET() {
                 });
                 return NextResponse.json({ workspaces: [newWorkspace] });
             } catch (createError: unknown) {
-                const message = createError instanceof Error ? createError.message : String(createError);
+                const errInfo = extractPrismaErrorInfo(createError);
                 console.error("[API/WORKSPACES] Failed to auto-create workspace:", {
-                    message,
-                    code: (createError as any).code
+                    message: errInfo.message,
+                    code: errInfo.code
                 });
                 // Continue to return empty workspaces so UI can show manual creation
                 return NextResponse.json({ workspaces: [], error: "Auto-creation failed" });
@@ -82,18 +102,18 @@ export async function GET() {
 
         return NextResponse.json({ workspaces });
     } catch (error: unknown) {
-        const prismaError = error as any;
+        const errInfo = extractPrismaErrorInfo(error);
         console.error("[API/WORKSPACES] Detailed error fetching workspaces:", {
-            message: prismaError.message,
-            code: prismaError.code,
-            meta: prismaError.meta,
-            stack: prismaError.stack
+            message: errInfo.message,
+            code: errInfo.code,
+            meta: errInfo.meta,
+            stack: errInfo.stack
         });
         
         return NextResponse.json({ 
             error: "فشل تحميل مساحات العمل", 
-            details: prismaError.message,
-            code: prismaError.code 
+            details: errInfo.message,
+            code: errInfo.code 
         }, { status: 500 });
     }
 }
@@ -163,18 +183,17 @@ export async function POST(req: Request) {
 
         return NextResponse.json({ workspace: newWorkspace, success: true });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        const stack = error instanceof Error ? error.stack : undefined;
+        const errInfo = extractPrismaErrorInfo(error);
         console.error("[API/WORKSPACES] Detailed error creating workspace:", {
-            message,
-            stack,
-            code: (error as any).code,
-            meta: (error as any).meta
+            message: errInfo.message,
+            stack: errInfo.stack,
+            code: errInfo.code,
+            meta: errInfo.meta
         });
         return NextResponse.json({ 
             error: "فشل إنشاء مساحة العمل", 
-            details: message,
-            code: (error as any).code 
+            details: errInfo.message,
+            code: errInfo.code 
         }, { status: 500 });
     }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useCallback, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 
 export const FAVORITES_STORAGE_KEY = 'ri88_favorites';
@@ -13,6 +13,23 @@ interface FavoritesContextType {
 }
 
 const FavoritesContext = createContext<FavoritesContextType | undefined>(undefined);
+
+const EMPTY_FAVORITES: string[] = [];
+const emptySubscribe = () => () => {};
+const favoritesListeners = new Set<() => void>();
+let cachedFavRaw: string | null | undefined = undefined;
+let cachedFavSnapshot: string[] = EMPTY_FAVORITES;
+let hasFavMemoryFallback = false;
+let favMemoryFallback: string[] = EMPTY_FAVORITES;
+let favFailedStorageRaw: string | null | undefined = undefined;
+let favFailedStorageReadThrew = false;
+
+function clearFavMemoryFallback(): void {
+    hasFavMemoryFallback = false;
+    favMemoryFallback = EMPTY_FAVORITES;
+    favFailedStorageRaw = undefined;
+    favFailedStorageReadThrew = false;
+}
 
 export function parseFavorites(raw: string | null): string[] {
     if (!raw) return [];
@@ -36,41 +53,80 @@ export function parseFavorites(raw: string | null): string[] {
     }
 }
 
-function readLocalFavorites(): string[] {
-    if (typeof window === 'undefined') return [];
+function getFavoritesSnapshot(): string[] {
+    if (typeof window === 'undefined') return EMPTY_FAVORITES;
+    if (hasFavMemoryFallback) {
+        try {
+            const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+            if (!favFailedStorageReadThrew && raw === favFailedStorageRaw) {
+                return favMemoryFallback;
+            }
+            clearFavMemoryFallback();
+            cachedFavRaw = raw;
+            cachedFavSnapshot = parseFavorites(raw);
+            return cachedFavSnapshot;
+        } catch {
+            return favMemoryFallback;
+        }
+    }
     try {
-        return parseFavorites(window.localStorage.getItem(FAVORITES_STORAGE_KEY));
+        const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+        if (raw !== cachedFavRaw) {
+            cachedFavRaw = raw;
+            cachedFavSnapshot = parseFavorites(raw);
+        }
+        return cachedFavSnapshot;
     } catch {
-        return [];
+        return EMPTY_FAVORITES;
     }
 }
 
-function writeLocalFavorites(items: string[]): void {
+function notifyFavoritesListeners(): void {
+    favoritesListeners.forEach((listener) => listener());
+}
+
+function subscribeFavorites(callback: () => void): () => void {
+    favoritesListeners.add(callback);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === FAVORITES_STORAGE_KEY) {
+            clearFavMemoryFallback();
+            cachedFavRaw = undefined;
+            callback();
+        }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        favoritesListeners.delete(callback);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function commitLocalFavorites(items: string[]): void {
     if (typeof window === 'undefined') return;
     try {
-        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(items));
+        const serialized = JSON.stringify(items);
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, serialized);
+        clearFavMemoryFallback();
+        cachedFavRaw = serialized;
+        cachedFavSnapshot = items;
     } catch {
-        // Ignore storage quota or private mode errors
+        try {
+            favFailedStorageRaw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+            favFailedStorageReadThrew = false;
+        } catch {
+            favFailedStorageRaw = undefined;
+            favFailedStorageReadThrew = true;
+        }
+        hasFavMemoryFallback = true;
+        favMemoryFallback = items;
+        cachedFavSnapshot = items;
     }
+    notifyFavoritesListeners();
 }
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
-    const [favorites, setFavorites] = useState<string[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-
-    useEffect(() => {
-        setFavorites(readLocalFavorites());
-        setIsLoading(false);
-
-        const handleStorage = (event: StorageEvent) => {
-            if (event.key === FAVORITES_STORAGE_KEY) {
-                setFavorites(parseFavorites(event.newValue));
-            }
-        };
-
-        window.addEventListener('storage', handleStorage);
-        return () => window.removeEventListener('storage', handleStorage);
-    }, []);
+    const favorites = useSyncExternalStore(subscribeFavorites, getFavoritesSnapshot, () => EMPTY_FAVORITES);
+    const isLoading = useSyncExternalStore(emptySubscribe, () => false, () => true);
 
     const isFavorite = useCallback((toolId: string) => {
         return favorites.includes(toolId);
@@ -80,15 +136,14 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
         const normalizedId = toolId.trim();
         if (!normalizedId) return false;
 
-        const current = readLocalFavorites();
+        const current = getFavoritesSnapshot();
         const exists = current.includes(normalizedId);
         const willBeFav = !exists;
         const next = exists
             ? current.filter((id) => id !== normalizedId)
             : [...current, normalizedId];
 
-        writeLocalFavorites(next);
-        setFavorites(next);
+        commitLocalFavorites(next);
 
         const name = toolTitle ? `"${toolTitle}"` : 'الأداة';
         if (willBeFav) {

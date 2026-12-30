@@ -65,7 +65,7 @@ export function isToolCategoryId(value: string): value is ToolCategoryId {
 
 export const tools: Tool[] = [
     // =========================================================================
-    // Saudi & ZATCA (8 tools)
+    // Saudi & ZATCA (13 tools)
     // =========================================================================
     {
         id: 'saudi-zatca-qr',
@@ -104,7 +104,7 @@ export const tools: Tool[] = [
         titleAr: 'صانع الفواتير الضريبية وعروض الأسعار',
         desc: 'Create Arabic RTL tax invoices with 15% VAT and ZATCA TLV QR code.',
         descAr: 'إنشاء فواتير ضريبية وعروض أسعار عربية مع ضريبة 15% وباركود زاتكا جاهزة للطباعة.',
-        keywords: ['فاتورة', 'ضريبة', 'عرض سعر', 'زاتكا', 'invoice', 'vat'],
+        keywords: ['فاتورة', 'ضريبة', 'عرض سعر', 'زاتكا', 'invoice', 'vat', 'pdf'],
     },
     {
         id: 'prod-iban',
@@ -165,6 +165,70 @@ export const tools: Tool[] = [
         desc: 'Calculate 5% RETT tax with first-home buyer exemption.',
         descAr: 'حساب ضريبة التصرفات العقارية 5% مع إعفاء المسكن الأول للمواطن وعمولة السعي.',
         keywords: ['التصرفات العقارية', 'المسكن الأول', 'ضريبة العقار', 'سعي', 'rett'],
+    },
+    {
+        id: 'cv-builder',
+        cat: 'saudi',
+        icon: 'file-text',
+        status: 'new',
+        suite: 'saudi',
+        featured: true,
+        title: 'ATS CV Builder',
+        titleAr: 'منشئ السيرة الذاتية الاحترافية (ATS)',
+        desc: 'Build Arabic RTL or English LTR ATS-friendly CVs with live preview, local draft saving, and watermark-free PDF export.',
+        descAr: 'تصميم سيرة ذاتية عربية RTL أو إنجليزية LTR متوافقة مع أنظمة ATS مع حفظ المسودة محلياً وتصدير PDF سليم الحروف بدون علامة مائية.',
+        keywords: ['سيرة ذاتية', 'cv', 'resume', 'ats', 'منشئ السيرة الذاتية', 'pdf'],
+    },
+    {
+        id: 'saudi-quote-receipt',
+        cat: 'saudi',
+        icon: 'receipt',
+        status: 'new',
+        suite: 'saudi',
+        featured: true,
+        title: 'Arabic Quotation & Receipt/Payment Vouchers',
+        titleAr: 'منشئ عروض الأسعار وسندات القبض والصرف',
+        desc: 'Create official Arabic quotations, receipt vouchers, and payment vouchers with automatic Tafqeet and RTL PDF export.',
+        descAr: 'إنشاء عروض الأسعار وسندات القبض وسندات الصرف العربية الرسمية مع تفقيط المبلغ تلقائياً وشعار المنشأة وتصدير PDF.',
+        keywords: ['عرض سعر', 'سند قبض', 'سند صرف', 'تفقيط', 'quotation', 'receipt voucher'],
+    },
+    {
+        id: 'saudi-car-lease',
+        cat: 'saudi',
+        icon: 'car',
+        status: 'new',
+        suite: 'saudi',
+        featured: true,
+        title: 'Saudi Car Lease Calculator (APR)',
+        titleAr: 'حاسبة التأجير التمويلي للسيارات',
+        desc: 'Calculate KSA car lease monthly installments, balloon payment, comprehensive insurance, SAMA fees, and effective APR.',
+        descAr: 'حساب قسط التأجير التمويلي للسيارات بالسعودية مع الدفعة الأولى والأخيرة (البالون) والتأمين الشامل ورسوم ساما والنسبة الفعلية APR.',
+        keywords: ['تأجير تمويلي', 'قسط سيارة', 'الدفعة الأخيرة', 'بالون', 'ساما', 'apr', 'car lease', 'auto lease'],
+    },
+    {
+        id: 'saudi-inheritance',
+        cat: 'saudi',
+        icon: 'scale',
+        status: 'new',
+        suite: 'saudi',
+        featured: true,
+        title: 'Sharia Inheritance Calculator',
+        titleAr: 'حاسبة تقسيم الميراث الشرعي',
+        desc: 'Exact rational Sharia Faraid calculator handling Fard, Asabah, Hajb, Awl, Radd, and Umariyyatan with share breakdown.',
+        descAr: 'حساب دقيق لتقسيم الميراث الشرعي والفروض والعصبات والحجب والعول والرد مع جدول الأنصبة وتنبيه استرشادي.',
+        keywords: ['ميراث', 'الميراث', 'المواريث', 'تقسيم التركة', 'الفرائض', 'العول', 'الرد', 'inheritance'],
+    },
+    {
+        id: 'saudi-pdpl-policy',
+        cat: 'saudi',
+        icon: 'shield',
+        status: 'new',
+        suite: 'saudi',
+        title: 'Saudi PDPL Privacy Policy & Terms Generator',
+        titleAr: 'مولّد سياسة الخصوصية وشروط الاستخدام (PDPL)',
+        desc: 'Generate Arabic Privacy Policy & Terms compliant with the Saudi Personal Data Protection Law (PDPL) in Markdown, HTML, and PDF.',
+        descAr: 'إنشاء وثيقة سياسة خصوصية وشروط استخدام عربية متوافقة مع نظام حماية البيانات الشخصية السعودي PDPL وتصديرها بصيغة Markdown وHTML وPDF.',
+        keywords: ['سياسة الخصوصية', 'شروط الاستخدام', 'pdpl', 'سدايا', 'حماية البيانات الشخصية'],
     },
 
     // =========================================================================
@@ -606,7 +670,7 @@ export const tools: Tool[] = [
         titleAr: 'حماية PDF وقفل الملف بكلمة مرور',
         desc: 'Encrypt PDF files locally with real AES-256 password protection and print, copy, and edit permissions.',
         descAr: 'تشفير ملفات PDF محلياً بحماية AES-256 حقيقية بكلمة مرور مع التحكم في صلاحيات الطباعة والنسخ والتعديل.',
-        keywords: ['قفل pdf', 'حماية pdf', 'تشفير pdf', 'كلمة مرور pdf', 'protect pdf', 'encrypt pdf'],
+        keywords: ['قفل pdf', 'حماية pdf', 'تشفير pdf', 'أمان pdf', 'كلمة مرور pdf', 'protect pdf', 'encrypt pdf'],
     },
     {
         id: 'pdf-unlock',
@@ -631,7 +695,7 @@ export const tools: Tool[] = [
         titleAr: 'تعتيم وحجب بيانات PDF نهائياً',
         desc: 'Permanently redact sensitive areas on PDF pages by rasterizing masked regions so hidden text cannot be copied.',
         descAr: 'حجب وتعتيم البيانات الحساسة في ملفات PDF بشكل نهائي لا يمكن نسخه أو استخراجه عبر إعادة تصيير الصفحات المعتمة محلياً.',
-        keywords: ['تعتيم pdf', 'حجب بيانات pdf', 'اخفاء نص pdf', 'redact pdf', 'sanitize pdf'],
+        keywords: ['تعتيم pdf', 'حجب بيانات pdf', 'اخفاء نص pdf', 'أمان pdf', 'redact pdf', 'sanitize pdf'],
     },
     {
         id: 'pdf-metadata',
@@ -721,7 +785,7 @@ export const tools: Tool[] = [
     },
 
     // =========================================================================
-    // Image Tools (9 tools)
+    // Image Tools (13 tools)
     // =========================================================================
     {
         id: 'img-compress',
@@ -829,9 +893,59 @@ export const tools: Tool[] = [
         descAr: 'إضافة نصوص علوية وسفلية للصور وتصديرها فوراً.',
         keywords: ['ميمز', 'كتابة على الصور', 'meme'],
     },
+    {
+        id: 'img-bg-remove',
+        cat: 'image',
+        icon: 'eraser',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'Local AI Background Remover',
+        titleAr: 'إزالة خلفية الصور بالذكاء الاصطناعي',
+        desc: 'Remove image backgrounds locally in-browser with lazy on-demand AI, instant Magic Wand/Chroma mode, and manual alpha brush.',
+        descAr: 'تفريغ وإزالة خلفية الصور محلياً بالذكاء الاصطناعي عند الطلب أو بالعصا السحرية الفورية مع فرشاة مسح واسترجاع وتصدير PNG شفاف.',
+        keywords: ['إزالة الخلفية', 'حذف الخلفية', 'تفريغ الصور', 'png شفاف', 'ذكاء اصطناعي', 'background remover'],
+    },
+    {
+        id: 'img-mockup',
+        cat: 'image',
+        icon: 'monitor',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'Screenshot Mockup Studio',
+        titleAr: 'استوديو لقطات الشاشة الاحترافية (Mockup)',
+        desc: 'Beautify screenshots with gradient backgrounds, macOS/Windows/Mobile frames, shadows, and social aspect ratios locally.',
+        descAr: 'تجميل لقطات الشاشة بخلفيات متدرجة وإطارات macOS وWindows والجوال وظلال ونسب أبعاد السوشيال مع تصدير PNG/WebP عالي الدقة.',
+        keywords: ['لقطات الشاشة', 'لقطة شاشة', 'موك أب', 'موك اب', 'موكب', 'mockup', 'إطار ماك', 'تجميل الصور', 'screenshot studio'],
+    },
+    {
+        id: 'img-watermark',
+        cat: 'image',
+        icon: 'stamp',
+        status: 'new',
+        suite: 'images',
+        title: 'Batch Image Watermark Studio',
+        titleAr: 'العلامة المائية الجماعية للصور',
+        desc: 'Add Arabic text or PNG logo watermarks to multiple images with opacity, angle, tiled pattern, and ZIP export locally.',
+        descAr: 'إضافة علامة مائية نصية عربية أو شعار PNG لعدة صور دفعة واحدة مع تحكم الشفافية والتكرار المبلّط وتنزيل فردي أو ZIP.',
+        keywords: ['علامة مائية', 'شعار على الصور', 'حماية الصور', 'watermark', 'zip'],
+    },
+    {
+        id: 'img-collage',
+        cat: 'image',
+        icon: 'grid',
+        status: 'new',
+        suite: 'images',
+        title: 'Image Collage & Before/After Compare',
+        titleAr: 'صانع الكولاج ومقارنة الصور قبل وبعد',
+        desc: 'Create 2–6 image grid collages or interactive Before/After comparison composites and export crisp PNG/WebP locally.',
+        descAr: 'دمج 2 إلى 6 صور في كولاج شبكي مرن أو إنشاء صورة مقارنة قبل وبعد مع شريط سحب وتصدير عالي الدقة محلياً.',
+        keywords: ['كولاج', 'الكولاج', 'دمج الصور', 'قبل وبعد', 'مقارنة صور', 'collage', 'before after'],
+    },
 
     // =========================================================================
-    // Design Tools (8 tools)
+    // Design Tools (9 tools)
     // =========================================================================
     {
         id: 'design-contrast',
@@ -923,6 +1037,19 @@ export const tools: Tool[] = [
         desc: 'Build keyframe CSS animations with live preview.',
         descAr: 'بناء ومعاينة حركات CSS Keyframes ونسخ الكود مباشرة.',
         keywords: ['انيميشن', 'حركات css', 'keyframes', 'animation'],
+    },
+    {
+        id: 'svg-optimizer',
+        cat: 'design',
+        icon: 'minimize-2',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'SVG Optimizer & Converter',
+        titleAr: 'مضغّط ومحوّل ملفات SVG',
+        desc: 'Minify and XSS-sanitize SVG code locally with byte savings, color/size controls, and 1x–4x PNG/WebP export.',
+        descAr: 'ضغط وتنظيف كود SVG محلياً مع تعقيم أمني ضد XSS وتعديل الأبعاد والألوان وتصدير SVG مضغوط أو PNG/WebP حتى 4x.',
+        keywords: ['svg', 'ضغط svg', 'تحسين svg', 'محسن svg', 'تحويل svg الى png', 'svg optimizer'],
     },
 
     // =========================================================================
@@ -1122,7 +1249,7 @@ export const tools: Tool[] = [
     },
 
     // =========================================================================
-    // Developer Utilities (15 tools)
+    // Developer Utilities (18 tools)
     // =========================================================================
     {
         id: 'dev-json',
@@ -1305,6 +1432,45 @@ export const tools: Tool[] = [
         desc: 'Preview Base64-encoded image data URIs safely in your browser.',
         descAr: 'معاينة الصور المشفرة بصيغة Base64 فوراً داخل المتصفح.',
         keywords: ['base64 image', 'معاينة صورة', 'data uri'],
+    },
+    {
+        id: 'ai-token-calc',
+        cat: 'developer',
+        icon: 'cpu',
+        status: 'new',
+        suite: 'developer',
+        featured: true,
+        title: 'AI Token & Cost Calculator',
+        titleAr: 'حاسبة رموز (Tokens) وتكلفة الذكاء الاصطناعي',
+        desc: 'Estimate Arabic, English, and code tokens and compare Input/Output API costs across Gemini, GPT, and Claude with monthly budgets.',
+        descAr: 'تقدير عدد الرموز للنصوص العربية والإنجليزية والكود ومقارنة تكلفة نماذج Gemini وGPT وClaude مع محاكي ميزانية شهرية.',
+        keywords: ['tokens', 'رموز الذكاء الاصطناعي', 'تكلفة api', 'gemini', 'gpt', 'claude', 'ai cost'],
+    },
+    {
+        id: 'dev-yaml-ts',
+        cat: 'developer',
+        icon: 'braces',
+        status: 'new',
+        suite: 'developer',
+        featured: true,
+        title: 'JSON ↔ YAML ↔ TypeScript Converter',
+        titleAr: 'محوّل JSON وYAML وTypeScript Interfaces',
+        desc: 'Convert bidirectionally between JSON, YAML, and TypeScript interfaces locally with readonly/optional options and syntax checks.',
+        descAr: 'تحويل فوري ثنائي الاتجاه بين JSON وYAML وتوليد واجهات TypeScript Interfaces مع خيارات readonly وoptional وفحص الصياغة.',
+        keywords: ['yaml', 'json', 'typescript', 'interfaces', 'تحويل yaml', 'ts'],
+    },
+    {
+        id: 'dev-mermaid',
+        cat: 'developer',
+        icon: 'git-compare',
+        status: 'new',
+        suite: 'developer',
+        featured: true,
+        title: 'Mermaid Diagram Studio',
+        titleAr: 'محرر ومعاين رسوم Mermaid التخطيطية',
+        desc: 'Create Flowchart, Sequence, ER, Class, and State diagrams with Arabic/English templates, strict-security SVG preview, and PNG export.',
+        descAr: 'محرر حي لمخططات Mermaid مع قوالب عربية وإنجليزية جاهزة ومعاينة SVG آمنة وتصدير SVG وPNG عالي الدقة محلياً.',
+        keywords: ['mermaid', 'مخططات', 'مخطط انسيابي', 'مخطط تسلسل', 'flowchart', 'sequence', 'er diagram', 'رسوم تخطيطية'],
     },
 
     // =========================================================================
@@ -1742,7 +1908,7 @@ export const tools: Tool[] = [
     },
 
     // =========================================================================
-    // Audio & Screen Media (2 tools)
+    // Audio & Screen Media (4 tools)
     // =========================================================================
     {
         id: 'media-rec',
@@ -1765,6 +1931,32 @@ export const tools: Tool[] = [
         desc: 'Capture and download screen recordings locally without software.',
         descAr: 'تسجيل شاشة الكمبيوتر مباشرة من المتصفح وحفظ الفيديو محلياً.',
         keywords: ['تسجيل الشاشة', 'screen recorder', 'فيديو شاشة'],
+    },
+    {
+        id: 'audio-trimmer',
+        cat: 'media',
+        icon: 'music',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'Browser Audio Trimmer, Merger & MP3/WAV',
+        titleAr: 'قص ودمج وتحويل الصوت محلياً',
+        desc: 'Trim, fade, and merge audio clips on an interactive WebAudio waveform and export WAV or MP3 locally with zero uploads.',
+        descAr: 'قص ودمج المقاطع الصوتية عبر الموجة التفاعلية WebAudio مع تلاشي الدخول والخروج وتصدير WAV وMP3 محلياً 100%.',
+        keywords: ['قص الصوت', 'دمج الصوت', 'mp3', 'wav', 'webaudio', 'audio trimmer'],
+    },
+    {
+        id: 'video-to-gif',
+        cat: 'media',
+        icon: 'monitor-play',
+        status: 'new',
+        suite: 'images',
+        featured: true,
+        title: 'Local Video to GIF, Frames & WebM Trim',
+        titleAr: 'تحويل الفيديو إلى GIF واستخراج اللقطات',
+        desc: 'Convert video clips to GIF89a, extract high-resolution PNG frames, or trim WebM videos 100% locally in your browser.',
+        descAr: 'تحويل مقاطع الفيديو إلى GIF متحرك أو استخراج لقطات PNG عالية الدقة أو قص الفيديو بصيغة WebM محلياً داخل متصفحك.',
+        keywords: ['فيديو الى gif', 'تحويل فيديو', 'استخراج صور من فيديو', 'قص فيديو', 'video to gif', 'webm'],
     },
 
     // =========================================================================

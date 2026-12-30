@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ToolButton, ToolCheckbox, ToolInput, ToolSelect, ToolTextarea } from '../ToolUi';
 import {
     computeAllHashes,
@@ -16,18 +16,35 @@ type HashTab = 'digest' | 'hmac' | 'uuid';
 
 const ALGOS: readonly HashAlgorithm[] = ['SHA-256', 'SHA-512', 'SHA-384', 'SHA-1'];
 
+const EMPTY_HASHES: Record<HashAlgorithm, string> = {
+    'SHA-256': '',
+    'SHA-512': '',
+    'SHA-384': '',
+    'SHA-1': '',
+};
+
+const emptySubscribe = () => () => {};
+const EMPTY_UUIDS: string[] = [];
+let cachedInitialUuids: string[] | null = null;
+
+function getInitialUuidsSnapshot(): string[] {
+    if (!cachedInitialUuids) {
+        cachedInitialUuids = generateBulkUuids(5);
+    }
+    return cachedInitialUuids;
+}
+
 export function HashGeneratorTool() {
     const [tab, setTab] = useState<HashTab>('digest');
 
     // Digest Tab
     const [inputText, setInputText] = useState('Ri88.org');
-    const [fileInfo, setFileInfo] = useState<{ name: string; size: number; bytes: Uint8Array } | null>(null);
+    const fileSeqRef = useRef(0);
+    const [fileInfo, setFileInfo] = useState<{ name: string; size: number; seq: number; bytes: Uint8Array } | null>(null);
     const [uppercase, setUppercase] = useState(false);
-    const [hashes, setHashes] = useState<Record<HashAlgorithm, string>>({
-        'SHA-256': '',
-        'SHA-512': '',
-        'SHA-384': '',
-        'SHA-1': '',
+    const [hashState, setHashState] = useState<{ key: string; values: Record<HashAlgorithm, string> }>({
+        key: '',
+        values: EMPTY_HASHES,
     });
     const [compareHash, setCompareHash] = useState('');
 
@@ -36,29 +53,34 @@ export function HashGeneratorTool() {
     const [hmacSecret, setHmacSecret] = useState('secret');
     const [showSecret, setShowSecret] = useState(false);
     const [hmacAlgo, setHmacAlgo] = useState<'SHA-256' | 'SHA-384' | 'SHA-512'>('SHA-256');
-    const [hmacHex, setHmacHex] = useState('');
-    const [hmacB64, setHmacB64] = useState('');
+    const [hmacState, setHmacState] = useState<{ key: string; hex: string; b64: string }>({
+        key: '',
+        hex: '',
+        b64: '',
+    });
 
     // UUID Tab
     const [uuidCount, setUuidCount] = useState(5);
     const [uuidUpper, setUuidUpper] = useState(false);
     const [uuidNoHyphens, setUuidNoHyphens] = useState(false);
-    const [uuids, setUuids] = useState<string[]>([]);
+    const defaultUuids = useSyncExternalStore(emptySubscribe, getInitialUuidsSnapshot, () => EMPTY_UUIDS);
+    const [customUuids, setCustomUuids] = useState<string[] | null>(null);
+    const uuids = customUuids ?? defaultUuids;
+
+    const digestKey = fileInfo
+        ? `file:${fileInfo.seq}:${fileInfo.name}:${fileInfo.size}:${uppercase}`
+        : inputText !== ''
+          ? `text:${inputText}:${uppercase}`
+          : '';
+    const hashes = digestKey && hashState.key === digestKey ? hashState.values : EMPTY_HASHES;
 
     useEffect(() => {
-        setUuids(generateBulkUuids(5));
-    }, []);
-
-    useEffect(() => {
+        if (!digestKey) return;
         let cancelled = false;
         const source: Uint8Array | string = fileInfo ? fileInfo.bytes : inputText;
-        if (!fileInfo && inputText === '') {
-            setHashes({ 'SHA-256': '', 'SHA-512': '', 'SHA-384': '', 'SHA-1': '' });
-            return;
-        }
         computeAllHashes(source, uppercase)
             .then((res) => {
-                if (!cancelled) setHashes(res);
+                if (!cancelled) setHashState({ key: digestKey, values: res });
             })
             .catch(() => {
                 // ignore
@@ -66,51 +88,51 @@ export function HashGeneratorTool() {
         return () => {
             cancelled = true;
         };
-    }, [fileInfo, inputText, uppercase]);
+    }, [digestKey, fileInfo, inputText, uppercase]);
+
+    const hmacKey = tab === 'hmac' && hmacSecret ? `${hmacAlgo}:${uppercase}:${hmacSecret}:${hmacMsg}` : '';
+    const hmacHex = hmacKey && hmacState.key === hmacKey ? hmacState.hex : '';
+    const hmacB64 = hmacKey && hmacState.key === hmacKey ? hmacState.b64 : '';
 
     useEffect(() => {
-        if (tab !== 'hmac') return;
+        if (!hmacKey) return;
         let cancelled = false;
-        if (!hmacSecret) {
-            setHmacHex('');
-            setHmacB64('');
-            return;
-        }
         Promise.all([
             computeHmacHex(hmacMsg, hmacSecret, hmacAlgo, uppercase),
             computeHmacBase64(hmacMsg, hmacSecret, hmacAlgo),
         ])
             .then(([hex, b64]) => {
                 if (!cancelled) {
-                    setHmacHex(hex);
-                    setHmacB64(b64);
+                    setHmacState({ key: hmacKey, hex, b64 });
                 }
             })
             .catch(() => {
                 if (!cancelled) {
-                    setHmacHex('');
-                    setHmacB64('');
+                    setHmacState({ key: hmacKey, hex: '', b64: '' });
                 }
             });
         return () => {
             cancelled = true;
         };
-    }, [hmacAlgo, hmacMsg, hmacSecret, tab, uppercase]);
+    }, [hmacAlgo, hmacKey, hmacMsg, hmacSecret, uppercase]);
 
     const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        const reqSeq = ++fileSeqRef.current;
         try {
             const buf = await file.arrayBuffer();
-            setFileInfo({ name: file.name, size: file.size, bytes: new Uint8Array(buf) });
+            if (reqSeq !== fileSeqRef.current) return;
+            setFileInfo({ name: file.name, size: file.size, seq: reqSeq, bytes: new Uint8Array(buf) });
             toast.success(`تم حساب البصمة الرقمية للملف ${file.name}`);
         } catch {
+            if (reqSeq !== fileSeqRef.current) return;
             toast.error('تعذر قراءة الملف');
         }
     };
 
     const regenerateUuids = (nextCount = uuidCount, nextUpper = uuidUpper, nextNoHyphens = uuidNoHyphens) => {
-        setUuids(generateBulkUuids(nextCount, { uppercase: nextUpper, noHyphens: nextNoHyphens }));
+        setCustomUuids(generateBulkUuids(nextCount, { uppercase: nextUpper, noHyphens: nextNoHyphens }));
     };
 
     const copyVal = async (val: string, label: string) => {
@@ -170,7 +192,10 @@ export function HashGeneratorTool() {
                                 {fileInfo && (
                                     <button
                                         type="button"
-                                        onClick={() => setFileInfo(null)}
+                                        onClick={() => {
+                                            fileSeqRef.current += 1;
+                                            setFileInfo(null);
+                                        }}
                                         className="text-xs font-bold text-red-500 hover:underline cursor-pointer"
                                     >
                                         العودة للنص

@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, ArrowRight, BookOpen, HelpCircle, ArrowUpLeft } from 'lucide-react';
 import { tools, getToolBySlug, getCategoryById, getRelatedTools } from '@/data/tools';
+import { getCategoryStudioHref } from '@/data/studios';
 import { getToolSeo, buildToolJsonLd, serializeJsonLd } from '@/data/tool-seo';
 import { ToolIcon } from '@/components/tools/IconMap';
 import PortalShell from '@/components/Portal/PortalShell';
@@ -62,11 +63,7 @@ export default async function ToolDetailPage({
     }
 
     const category = getCategoryById(tool.cat);
-    const categoryHref = category
-        ? category.id === 'pdf'
-            ? '/tools/pdf'
-            : `/tools?cat=${category.id}`
-        : '/tools';
+    const categoryHref = category ? getCategoryStudioHref(category.id) : '/tools';
     const seo = getToolSeo(tool);
     const relatedTools = getRelatedTools(tool, 6);
     const jsonLd = buildToolJsonLd(tool, seo);

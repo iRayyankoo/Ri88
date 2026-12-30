@@ -269,7 +269,7 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(footer!.textContent).toContain('© 2026 Ri88 · www.ri88.org');
   });
 
-  it('renders 7 3D Bento hub cards covering all 131 tools, 4 quick chips, inline hub drawer, and live Arabic search', async () => {
+  it('renders 7 3D Bento hub cards covering all 159 tools, 4 quick chips, inline hub drawer, and live Arabic search', async () => {
     await mountHomePortal();
     const totalVisible = tools.filter((t) => !t.hidden).length;
 
@@ -279,6 +279,20 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     expect(bentoGrid.querySelectorAll('button[data-bento-card]').length).toBe(7);
     expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
     expect(container.querySelector('[data-testid="browse-all-tools-cta"]')).not.toBeNull();
+
+    // Verify all 5 Hub Studio glass links exist on their respective 3D Bento cards
+    const expectedStudioLinks: ReadonlyArray<[string, string]> = [
+      ['bento-pdf-studio-link', '/tools/pdf'],
+      ['bento-saudi-studio-link', '/tools/saudi'],
+      ['bento-images-studio-link', '/tools/images'],
+      ['bento-finance-studio-link', '/tools/finance'],
+      ['bento-dev-studio-link', '/tools/dev'],
+    ];
+    for (const [testId, href] of expectedStudioLinks) {
+      const link = bentoGrid.querySelector(`a[data-testid="${testId}"]`);
+      expect(link, `Missing ${testId}`).not.toBeNull();
+      expect(link?.getAttribute('href')).toBe(href);
+    }
 
     // Verify no duplicate quick-search chips under search; starter strip has all 6 concise tools
     expect(container.querySelector('[data-testid="hero-quick-chips"]')).toBeNull();
@@ -306,13 +320,15 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
     });
     expect(container.querySelector('[data-testid="hub-tools-drawer"]')).toBeNull();
 
-    // Click 'saudi' 3D Bento card -> opens Saudi & Business hub tools inline
+    // Click 'saudi' 3D Bento card -> opens Saudi & Business hub tools inline with studio CTA
     const saudiCard = container.querySelector('button[data-bento-card="saudi"]') as HTMLButtonElement;
     await act(async () => {
       saudiCard.click();
     });
     expect(saudiCard.getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('[data-testid="hub-tools-drawer"]')).not.toBeNull();
+    const drawer = container.querySelector('[data-testid="hub-tools-drawer"]')!;
+    expect(drawer).not.toBeNull();
+    expect(drawer.querySelector('a[data-testid="drawer-saudi-studio-link"]')?.getAttribute('href')).toBe('/tools/saudi');
     const saudiHubCount = tools.filter(
       (t) => !t.hidden && (t.cat === 'saudi' || t.cat === 'business')
     ).length;
@@ -547,6 +563,17 @@ describe('Ri88 Golden Master Portal (Header, Footer, Homepage, PWA & Legal)', ()
       const eos = searchTools('نهاية الخدمة');
       expect(eos.length).toBeGreaterThan(0);
       expect(eos[0].id).toBe('saudi-eos');
+
+      // V3 tool primary Arabic/English discovery intents (decoupled from tool-seo.ts)
+      expect(searchTools('لقطة شاشة').map((t) => t.id)).toContain('img-mockup');
+      expect(searchTools('موك أب').map((t) => t.id)).toContain('img-mockup');
+      expect(searchTools('موك اب').map((t) => t.id)).toContain('img-mockup');
+      expect(searchTools('موكب').map((t) => t.id)).toContain('img-mockup');
+      expect(searchTools('حذف الخلفية').map((t) => t.id)).toContain('img-bg-remove');
+      expect(searchTools('تحسين SVG').map((t) => t.id)).toContain('svg-optimizer');
+      expect(searchTools('مخطط انسيابي').map((t) => t.id)).toContain('dev-mermaid');
+      expect(searchTools('Resume').map((t) => t.id)).toContain('cv-builder');
+      expect(searchTools('Auto Lease').map((t) => t.id)).toContain('saudi-car-lease');
 
       // Prototype keys, regex metacharacters, and 5,000+ char queries run cleanly and fast
       const t0 = performance.now();

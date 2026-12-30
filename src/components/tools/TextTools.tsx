@@ -492,33 +492,33 @@ function UTMBuilder() {
     const [url, setUrl] = useState('https://www.ri88.org/tools?ref=portal#top');
     const [source, setSource] = useState('snapchat');
     const [medium, setMedium] = useState('paid_social');
-    const [campaign, setCampaign] = useState('ramadan_2026');
+    const [campaign, setCampaign] = useState('ramadan_2027');
     const [term, setTerm] = useState('');
     const [content, setContent] = useState('');
-    const [qrDataUrl, setQrDataUrl] = useState('');
+    const [qrState, setQrState] = useState<{ key: string; url: string }>({ key: '', url: '' });
 
     const built = useMemo(
         () => buildUtmUrl({ url, source, medium, campaign, term, content }),
         [campaign, content, medium, source, term, url]
     );
 
+    const qrTargetUrl = built.url && !built.error ? built.url : '';
+    const qrDataUrl = qrTargetUrl && qrState.key === qrTargetUrl ? qrState.url : '';
+
     useEffect(() => {
-        if (!built.url || built.error) {
-            setQrDataUrl('');
-            return;
-        }
+        if (!qrTargetUrl) return;
         let cancelled = false;
-        generateQrDataUrl(built.url, { width: 240, margin: 2, dark: '#0F172A', light: '#FFFFFF' })
+        generateQrDataUrl(qrTargetUrl, { width: 240, margin: 2, dark: '#0F172A', light: '#FFFFFF' })
             .then((img) => {
-                if (!cancelled) setQrDataUrl(img);
+                if (!cancelled) setQrState({ key: qrTargetUrl, url: img });
             })
             .catch(() => {
-                if (!cancelled) setQrDataUrl('');
+                if (!cancelled) setQrState({ key: qrTargetUrl, url: '' });
             });
         return () => {
             cancelled = true;
         };
-    }, [built.error, built.url]);
+    }, [qrTargetUrl]);
 
     return (
         <div className="space-y-5">

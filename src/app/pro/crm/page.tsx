@@ -37,7 +37,23 @@ import { NewClientModal, EditClientModal } from '@/components/crm/ClientManageme
 import { NewOpportunityModal, OpportunityDetailModal } from '@/components/crm/Pipeline/OpportunityModals';
 import { NewTaskModal, EditTaskModal } from '@/components/crm/TaskBoard/TaskModals';
 import { CRMSkeleton } from '@/components/crm/Common/LoadingSkeleton';
-import { Client, Opportunity, CRMTask, PipelineStage, AuditLog } from '@/types/crm';
+import { Client, Opportunity, CRMTask, PipelineStage, AuditLog, CRMAttachment } from '@/types/crm';
+
+interface ApiTaskRow {
+    id: string | number;
+    title: string;
+    client?: { name: string; company?: string | null } | null;
+    assignee?: { id: string; name?: string | null; image?: string | null } | null;
+    status: string;
+    priority: string;
+    dueDate?: string | null;
+    createdAt?: string | null;
+    group: string;
+    requiresApproval?: boolean;
+    approvalDept?: string | null;
+    clientId?: string | null;
+    opportunity?: { id: string; title: string } | null;
+}
 
 
 export default function CRMDashboard() {
@@ -99,7 +115,7 @@ export default function CRMDashboard() {
     const [newClientPropertyType, setNewClientPropertyType] = useState('');
     const [newClientFinancial, setNewClientFinancial] = useState('');
     const [newClientSource, setNewClientSource] = useState('');
-    const [newClientMetadata, setNewClientMetadata] = useState<Record<string, any>>({});
+    const [newClientMetadata, setNewClientMetadata] = useState<Record<string, string>>({});
     
     // Edit Client Modal State
     const [showEditClient, setShowEditClient] = useState(false);
@@ -114,7 +130,7 @@ export default function CRMDashboard() {
     const [editClientFinancial, setEditClientFinancial] = useState('');
     const [editClientSource, setEditClientSource] = useState('');
     const [editClientStatus, setEditClientStatus] = useState('');
-    const [editClientMetadata, setEditClientMetadata] = useState<Record<string, any>>({});
+    const [editClientMetadata, setEditClientMetadata] = useState<Record<string, string>>({});
     
     // New Opportunity Modal State
     const [showNewOpp, setShowNewOpp] = useState(false);
@@ -126,7 +142,7 @@ export default function CRMDashboard() {
     const [newOppRequiresApproval, setNewOppRequiresApproval] = useState(false);
     const [newOppApprovalDept, setNewOppApprovalDept] = useState('المالية');
     const [newOppDescription, setNewOppDescription] = useState('');
-    const [newOppAttachments, setNewOppAttachments] = useState<any[]>([]);
+    const [newOppAttachments, setNewOppAttachments] = useState<CRMAttachment[]>([]);
     const [isCreatingOpp, setIsCreatingOpp] = useState(false);
     const [draggedStageId, setDraggedStageId] = useState<string | null>(null);
     const [selectedOpp, setSelectedOpp] = useState<Opportunity | null>(null);
@@ -156,7 +172,7 @@ export default function CRMDashboard() {
     const [newTaskRequiresApproval, setNewTaskRequiresApproval] = useState(false);
     const [newTaskApprovalDept, setNewTaskApprovalDept] = useState('المالية');
     const [newTaskOppId, setNewTaskOppId] = useState('');
-    const [newTaskAttachments, setNewTaskAttachments] = useState<any[]>([]);
+    const [newTaskAttachments, setNewTaskAttachments] = useState<CRMAttachment[]>([]);
     const [isCreatingTask, setIsCreatingTask] = useState(false);
 
     const handleFileUpload = async (file: File, type: 'OPP' | 'TASK') => {
@@ -262,7 +278,7 @@ export default function CRMDashboard() {
             }
             if (taskRes.ok) {
                 const taskData = await taskRes.json();
-                const formattedTasks: CRMTask[] = (taskData.tasks || []).map((t: any) => ({
+                const formattedTasks: CRMTask[] = ((taskData.tasks || []) as ApiTaskRow[]).map((t: ApiTaskRow) => ({
                     id: String(t.id),
                     title: String(t.title),
                     client: t.client ? { name: String(t.client.name), company: t.client.company ? String(t.client.company) : null } : null,
@@ -1076,7 +1092,7 @@ export default function CRMDashboard() {
                         phone={editClientPhone}
                         setPhone={setEditClientPhone}
                         interest={editClientInterest}
-                        setInterest={(val: any) => setEditClientInterest(val)}
+                        setInterest={(val) => setEditClientInterest(val)}
                         location={editClientLocation}
                         setLocation={setEditClientLocation}
                         propertyType={editClientPropertyType}

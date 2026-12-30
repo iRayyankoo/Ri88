@@ -1,21 +1,31 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { ToolShell, ToolInputRow } from './ToolShell';
 import { ToolInput, ToolButton, ToolSelect, ToolCheckbox } from './ToolUi';
 import {
+    SAUDI_GOSI_LEGACY_ANNUITIES,
+    SAUDI_GOSI_PROGRESSIVE_ANNUITIES,
+    SAUDI_GOSI_SANED_RATE,
     calculateCompoundInterest,
     calculateComprehensiveZakat,
     calculateFirePlan,
     calculateGoldZakat,
     calculateLoanAmortization,
     calculateRunway,
+    calculateSaudiMortgage,
     calculateSaudiNetSalary,
     calculateSaudiVat,
     calculateSavings,
     calculateStockZakat,
     type GoldKarat,
+    type SaudiGosiProgressiveYear,
+    type SaudiGosiSystem,
 } from '@/lib/tools/finance';
+import { useClientTodayIso } from '@/lib/tools/clientDate';
+import { parseIsoDateLocal } from '@/lib/tools/hijri';
+import { CalculatorSummaryExport } from './calculators/CalculatorSummaryExport';
+import type { CalculatorExportPayload } from '@/lib/tools/calculatorExport';
 import { Copy, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -56,54 +66,84 @@ function VatCalc() {
         [amount, rate, quantity, mode]
     );
 
+    const vatExportPayload = useMemo<CalculatorExportPayload>(
+        () => ({
+            toolSlug: 'vat-calc',
+            titleAr: 'ملخص ضريبة القيمة المضافة (VAT)',
+            subtitleAr: mode === 'add' ? 'إضافة الضريبة' : 'استخراج الضريبة من الإجمالي',
+            heroLabel: mode === 'add' ? 'الإجمالي شامل الضريبة' : 'المبلغ الصافي قبل الضريبة',
+            heroValue: `${fmtMoney(mode === 'add' ? res.gross : res.net)} ر.س`,
+            tafqeetAr: res.tafqeetAr || undefined,
+            metrics: [
+                { label: 'سعر الوحدة صافي', value: `${fmtMoney(res.unitNet)} ر.س` },
+                { label: 'الكمية', value: String(res.quantity) },
+                { label: 'المبلغ الصافي', value: `${fmtMoney(res.net)} ر.س` },
+                { label: `قيمة الضريبة (${res.rate}%)`, value: `${fmtMoney(res.vat)} ر.س` },
+                { label: 'الإجمالي النهائي', value: `${fmtMoney(res.gross)} ر.س`, accent: true },
+            ],
+            chart:
+                res.gross > 0
+                    ? {
+                          kind: 'donut',
+                          titleAr: 'توزيع المبلغ الصافي وضريبة القيمة المضافة',
+                          unit: 'ر.س',
+                          data: [
+                              { name: 'المبلغ الصافي', value: res.net, color: '#14B8A6' },
+                              ...(res.vat > 0
+                                  ? [{ name: `الضريبة (${res.rate}%)`, value: res.vat, color: '#10B981' }]
+                                  : []),
+                          ],
+                      }
+                    : undefined,
+            filenameBase: 'ri88-vat-report',
+        }),
+        [mode, res]
+    );
+
     return (
         <ToolShell
             results={
-                <div className="space-y-4">
-                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
-                        <div className="text-xs font-bold text-text-muted">
-                            {mode === 'add' ? 'الإجمالي شامل الضريبة' : 'المبلغ الصافي قبل الضريبة'}
-                        </div>
-                        <div className="text-3xl font-black font-mono text-brand-primary">
-                            {fmtMoney(mode === 'add' ? res.gross : res.net)} ر.س
-                        </div>
-                        {res.tafqeetAr && (
-                            <div className="mt-2 p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
-                                {res.tafqeetAr}
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">المبلغ الصافي (قبل الضريبة)</span>
-                            <span className="font-mono font-bold text-text-primary">{fmtMoney(res.net)} ر.س</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">قيمة الضريبة ({res.rate}%)</span>
-                            <span className="font-mono font-bold text-emerald-600">{fmtMoney(res.vat)} ر.س</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="font-bold text-text-primary">الإجمالي النهائي (شامل الضريبة)</span>
-                            <span className="font-mono font-black text-brand-primary">{fmtMoney(res.gross)} ر.س</span>
-                        </div>
-                    </div>
-
-                    <ToolButton
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                            copySummary(
-                                `الصافي: ${fmtMoney(res.net)} ر.س | الضريبة (${res.rate}%): ${fmtMoney(res.vat)} ر.س | الإجمالي: ${fmtMoney(res.gross)} ر.س`,
-                                'تم نسخ تفاصيل الضريبة'
-                            )
-                        }
-                        className="w-full"
+                res.valid === false ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold"
                     >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>نسخ الملخص</span>
-                    </ToolButton>
-                </div>
+                        {res.error}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
+                            <div className="text-xs font-bold text-text-muted">
+                                {mode === 'add' ? 'الإجمالي شامل الضريبة' : 'المبلغ الصافي قبل الضريبة'}
+                            </div>
+                            <div className="text-3xl font-black font-mono text-brand-primary">
+                                {fmtMoney(mode === 'add' ? res.gross : res.net)} ر.س
+                            </div>
+                            {res.tafqeetAr && (
+                                <div className="mt-2 p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
+                                    {res.tafqeetAr}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">المبلغ الصافي (قبل الضريبة)</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.net)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">قيمة الضريبة ({res.rate}%)</span>
+                                <span className="font-mono font-bold text-emerald-600">{fmtMoney(res.vat)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="font-bold text-text-primary">الإجمالي النهائي (شامل الضريبة)</span>
+                                <span className="font-mono font-black text-brand-primary">{fmtMoney(res.gross)} ر.س</span>
+                            </div>
+                        </div>
+
+                        <CalculatorSummaryExport payload={vatExportPayload} />
+                    </div>
+                )
             }
         >
             <div className="space-y-4">
@@ -230,14 +270,22 @@ function ZakatCalc() {
     return (
         <ToolShell
             results={
-                <div className="space-y-4">
+                res.valid === false ? (
                     <div
-                        className={`p-5 rounded-2xl border text-center space-y-2 ${
-                            res.isEligible
-                                ? 'bg-surface-base border-emerald-500/40'
-                                : 'bg-surface-base border-amber-500/35'
-                        }`}
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold"
                     >
+                        {res.error}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div
+                            className={`p-5 rounded-2xl border text-center space-y-2 ${
+                                res.isEligible
+                                    ? 'bg-surface-base border-emerald-500/40'
+                                    : 'bg-surface-base border-amber-500/35'
+                            }`}
+                        >
                         <div className="text-xs font-bold text-text-muted">
                             {res.isEligible ? 'الزكاة الواجبة المستحقة' : 'لم يبلغ الوعاء الزكوي النصاب'}
                         </div>
@@ -283,21 +331,51 @@ function ZakatCalc() {
                         </div>
                     </div>
 
-                    <ToolButton
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                            copySummary(
-                                `الوعاء الزكوي: ${fmtMoney(res.netWealth)} ر.س | النصاب: ${fmtMoney(res.nisabValue)} ر.س | الزكاة المستحقة: ${fmtMoney(res.zakatDue)} ر.س (${res.tafqeetAr})`,
-                                'تم نسخ حساب الزكاة'
-                            )
-                        }
-                        className="w-full"
-                    >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>نسخ ملخص الزكاة</span>
-                    </ToolButton>
+                    <CalculatorSummaryExport
+                        payload={{
+                            toolSlug: 'zakat',
+                            titleAr: 'تقرير حساب الزكاة الشرعية',
+                            subtitleAr: calendar === 'hijri' ? 'الحول الهجري (2.5%)' : 'الحول الميلادي (2.577%)',
+                            heroLabel: res.isEligible ? 'الزكاة الواجبة المستحقة' : 'الزكاة المستحقة (دون النصاب)',
+                            heroValue: `${fmtMoney(res.zakatDue)} ر.س`,
+                            tafqeetAr: res.isEligible ? res.tafqeetAr : undefined,
+                            metrics: [
+                                {
+                                    label: `معيار النصاب (${nisabStandard === 'gold' ? 'ذهب 24' : 'فضة'})`,
+                                    value: `${fmtMoney(res.nisabValue)} ر.س`,
+                                },
+                                { label: 'إجمالي الأصول الزكوية', value: `${fmtMoney(res.grossAssets)} ر.س` },
+                                { label: 'الديون المخصومة', value: `${fmtMoney(res.debts)} ر.س` },
+                                { label: 'صافي الوعاء الزكوي', value: `${fmtMoney(res.netWealth)} ر.س` },
+                                { label: 'نسبة الزكاة', value: `${res.zakatRatePct}%` },
+                                {
+                                    label: 'حالة الوجوب',
+                                    value: res.isEligible ? 'بلغ النصاب — تجب الزكاة' : 'لم يبلغ النصاب',
+                                    accent: res.isEligible,
+                                },
+                            ],
+                            chart:
+                                res.grossAssets > 0
+                                    ? {
+                                          kind: 'donut',
+                                          titleAr: 'توزيع الأصول الزكوية',
+                                          unit: 'ر.س',
+                                          data: [
+                                              { name: 'النقد والأرصدة', value: parseFloat(cash) || 0, color: '#14B8A6' },
+                                              { name: 'الذهب', value: res.goldValue, color: '#F59E0B' },
+                                              { name: 'الفضة', value: res.silverValue, color: '#64748B' },
+                                              { name: 'عروض التجارة', value: parseFloat(inventory) || 0, color: '#6366F1' },
+                                              { name: 'الأسهم والاستثمارات', value: parseFloat(shares) || 0, color: '#10B981' },
+                                          ].filter((d) => d.value > 0),
+                                      }
+                                    : undefined,
+                            disclaimerAr:
+                                'حساب استرشادي وفق الضوابط الشرعية العامة؛ يُنصح بمراجعة أهل العلم في الحالات الخاصة.',
+                            filenameBase: 'ri88-zakat-report',
+                        }}
+                    />
                 </div>
+                )
             }
         >
             <div className="space-y-4">
@@ -402,45 +480,54 @@ function GoldZakatCalc() {
     return (
         <ToolShell
             results={
-                <div className="space-y-4">
-                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
-                        <div className="text-xs font-bold text-text-muted">
-                            {res.isEligible ? 'زكاة الذهب المستحقة' : 'لم يبلغ الوزن الصافي النصاب (85 جم ذهب 24)'}
-                        </div>
-                        <div className="text-3xl font-black font-mono text-emerald-600">
-                            {fmtMoney(res.zakatAmount)} ر.س
-                        </div>
-                        {res.isEligible && (
+                res.valid === false ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
+                        {res.error || 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم'}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
                             <div className="text-xs font-bold text-text-muted">
-                                أو إخراج {res.zakatGrams} جرام ذهب عيار {res.karat}
+                                {res.isEligible ? 'زكاة الذهب المستحقة' : 'لم يبلغ الوزن الصافي النصاب (85 جم ذهب 24)'}
                             </div>
-                        )}
-                        {res.isEligible && res.tafqeetAr && (
-                            <div className="p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
-                                {res.tafqeetAr}
+                            <div className="text-3xl font-black font-mono text-emerald-600">
+                                {fmtMoney(res.zakatAmount)} ر.س
                             </div>
-                        )}
-                    </div>
+                            {res.isEligible && (
+                                <div className="text-xs font-bold text-text-muted">
+                                    أو إخراج {res.zakatGrams} جرام ذهب عيار {res.karat}
+                                </div>
+                            )}
+                            {res.isEligible && res.tafqeetAr && (
+                                <div className="p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
+                                    {res.tafqeetAr}
+                                </div>
+                            )}
+                        </div>
 
-                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">المكافئ الصافي عيار 24</span>
-                            <span className="font-mono font-bold text-text-primary">{res.pure24kGrams} جم</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">نصاب عيار {res.karat} بالجرام</span>
-                            <span className="font-mono font-bold text-brand-primary">{res.nisabGramsForKarat} جم</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">سعر جرام عيار {res.karat} التقديري</span>
-                            <span className="font-mono font-bold text-text-primary">{fmtMoney(res.karatGramPrice)} ر.س</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">القيمة الإجمالية للذهب</span>
-                            <span className="font-mono font-bold text-text-primary">{fmtMoney(res.totalValue)} ر.س</span>
+                        <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">المكافئ الصافي عيار 24</span>
+                                <span className="font-mono font-bold text-text-primary">{res.pure24kGrams} جم</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">نصاب عيار {res.karat} بالجرام</span>
+                                <span className="font-mono font-bold text-brand-primary">{res.nisabGramsForKarat} جم</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">سعر جرام عيار {res.karat} التقديري</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.karatGramPrice)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">القيمة الإجمالية للذهب</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.totalValue)} ر.س</span>
+                            </div>
                         </div>
                     </div>
-                </div>
+                )
             }
         >
             <div className="space-y-4">
@@ -528,32 +615,41 @@ function StockMarketZakat() {
     return (
         <ToolShell
             results={
-                <div className="space-y-4">
-                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
-                        <div className="text-xs font-bold text-text-muted">
-                            {res.isEligible ? 'زكاة الأسهم المستحقة' : 'لم يبلغ الوعاء النصاب'}
-                        </div>
-                        <div className="text-3xl font-black font-mono text-emerald-600">
-                            {fmtMoney(res.zakatDue)} ر.س
-                        </div>
-                        {res.isEligible && res.tafqeetAr && (
-                            <div className="p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
-                                {res.tafqeetAr}
+                res.valid === false ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
+                        {res.error || 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم'}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
+                            <div className="text-xs font-bold text-text-muted">
+                                {res.isEligible ? 'زكاة الأسهم المستحقة' : 'لم يبلغ الوعاء النصاب'}
                             </div>
-                        )}
-                    </div>
+                            <div className="text-3xl font-black font-mono text-emerald-600">
+                                {fmtMoney(res.zakatDue)} ر.س
+                            </div>
+                            {res.isEligible && res.tafqeetAr && (
+                                <div className="p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
+                                    {res.tafqeetAr}
+                                </div>
+                            )}
+                        </div>
 
-                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">الوعاء الزكوي ({res.zakatablePercentage}%)</span>
-                            <span className="font-mono font-bold text-text-primary">{fmtMoney(res.zakatBase)} ر.س</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">نصاب الذهب (85 جم 24K)</span>
-                            <span className="font-mono font-bold text-brand-primary">{fmtMoney(res.nisabValue)} ر.س</span>
+                        <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">الوعاء الزكوي ({res.zakatablePercentage}%)</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.zakatBase)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">نصاب الذهب (85 جم 24K)</span>
+                                <span className="font-mono font-bold text-brand-primary">{fmtMoney(res.nisabValue)} ر.س</span>
+                            </div>
                         </div>
                     </div>
-                </div>
+                )
             }
         >
             <div className="space-y-4">
@@ -708,6 +804,55 @@ function LoanCalculator() {
                                 </div>
                             </div>
                         )}
+
+                        <CalculatorSummaryExport
+                            payload={{
+                                toolSlug: 'loan-calc',
+                                titleAr: 'تقرير القرض وجدول الاستهلاك',
+                                subtitleAr: `${years} سنوات بمعدل ${rate}% سنوياً`,
+                                heroLabel: 'القسط الشهري المتوقع',
+                                heroValue: `${fmtMoney(res.monthlyPayment)} ر.س`,
+                                metrics: [
+                                    { label: 'مبلغ القرض', value: `${fmtMoney(parseFloat(amount) || 0)} ر.س` },
+                                    { label: 'معدل الفائدة السنوي', value: `${rate}%` },
+                                    { label: 'المدة', value: `${years} سنة` },
+                                    { label: 'إجمالي الفوائد', value: `${fmtMoney(res.totalInterest)} ر.س` },
+                                    { label: 'إجمالي السداد', value: `${fmtMoney(res.totalPayment)} ر.س`, accent: true },
+                                ],
+                                table:
+                                    res.schedule.length > 0
+                                        ? {
+                                              titleAr: 'جدول الاستهلاك السنوي',
+                                              headers: ['السنة', 'الأصل (ر.س)', 'الفائدة (ر.س)', 'المتبقي (ر.س)'],
+                                              rows: res.schedule.map((r) => [
+                                                  String(r.year),
+                                                  fmtMoney(r.principalPaid),
+                                                  fmtMoney(r.interestPaid),
+                                                  fmtMoney(r.remainingBalance),
+                                              ]),
+                                          }
+                                        : undefined,
+                                chart:
+                                    res.schedule.length > 0
+                                        ? {
+                                              kind: 'stacked-bar',
+                                              titleAr: 'الاستهلاك السنوي: سداد الأصل مقابل الفائدة',
+                                              xKey: 'year',
+                                              unit: 'ر.س',
+                                              data: res.schedule.map((row) => ({
+                                                  year: `س${row.year}`,
+                                                  principalPaid: row.principalPaid,
+                                                  interestPaid: row.interestPaid,
+                                              })),
+                                              series: [
+                                                  { dataKey: 'principalPaid', name: 'سداد الأصل', color: '#10B981' },
+                                                  { dataKey: 'interestPaid', name: 'الفائدة / الربح', color: '#F59E0B' },
+                                              ],
+                                          }
+                                        : undefined,
+                                filenameBase: 'ri88-loan-amortization',
+                            }}
+                        />
                     </div>
                 ) : (
                     <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
@@ -738,6 +883,8 @@ function LoanCalculator() {
 // ------------------------------------------------------------------
 function NetSalary() {
     const [nationality, setNationality] = useState<'saudi' | 'expat'>('saudi');
+    const [gosiSystem, setGosiSystem] = useState<SaudiGosiSystem>('legacy');
+    const [gosiYear, setGosiYear] = useState<SaudiGosiProgressiveYear>(2027);
     const [basic, setBasic] = useState('10000');
     const [housing, setHousing] = useState('2500');
     const [other, setOther] = useState('1000');
@@ -749,20 +896,54 @@ function NetSalary() {
                 housingAllowance: parseFloat(housing) || 0,
                 otherAllowances: parseFloat(other) || 0,
                 nationality,
+                gosiSystem,
+                gosiYear,
             }),
-        [basic, housing, other, nationality]
+        [basic, housing, other, nationality, gosiSystem, gosiYear]
     );
+
+    const gosiSubtitleAr =
+        nationality === 'expat'
+            ? 'مقيم (0% خصم على الموظف — 2% أخطار مهنية على صاحب العمل)'
+            : res.gosiSystem === 'progressive'
+              ? `النظام الجديد التصاعدي ${res.gosiYear}${res.gosiYear === 2028 ? '+' : ''} (${res.totalEmployeeRatePct}%)`
+              : `النظام القديم (${res.totalEmployeeRatePct}%) — قبل يوليو 2024`;
+
+    const progressiveYears: Array<{ year: SaudiGosiProgressiveYear; label: string; pct: string }> = [
+        { year: 2025, label: '2025', pct: '10.25%' },
+        { year: 2026, label: '2026', pct: '10.75%' },
+        { year: 2027, label: '2027', pct: '11.25%' },
+        { year: 2028, label: '+2028', pct: '11.75%' },
+    ];
+
+    const saudiRatePct =
+        gosiSystem === 'progressive'
+            ? Number((SAUDI_GOSI_PROGRESSIVE_ANNUITIES[gosiYear] + SAUDI_GOSI_SANED_RATE).toFixed(2))
+            : Number((SAUDI_GOSI_LEGACY_ANNUITIES + SAUDI_GOSI_SANED_RATE).toFixed(2));
 
     return (
         <ToolShell
             results={
+                res.valid === false ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
+                        {res.error}
+                    </div>
+                ) : (
                 <div className="space-y-4">
                     <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
                         <div className="text-xs font-bold text-text-muted">الراتب الصافي المستلم شهرياً</div>
                         <div className="text-3xl font-black font-mono text-brand-primary">
                             {fmtMoney(res.netSalary)} ر.س
                         </div>
-                        {res.isCapped && nationality === 'saudi' && (
+                        {res.tafqeetNetAr && (
+                            <div className="mt-1.5 p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
+                                {res.tafqeetNetAr}
+                            </div>
+                        )}
+                        {res.isCapped && (
                             <div className="inline-block px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 text-[11px] font-bold">
                                 تم تطبيق السقف الأعلى للتأمينات (45,000 ر.س)
                             </div>
@@ -781,15 +962,17 @@ function NetSalary() {
                         {nationality === 'saudi' ? (
                             <>
                                 <div className="p-3 flex justify-between">
-                                    <span className="text-text-muted">فرع المعاشات (9%)</span>
+                                    <span className="text-text-muted">فرع المعاشات ({res.annuitiesRatePct}%)</span>
                                     <span className="font-mono font-bold text-red-600">-{fmtMoney(res.annuities)} ر.س</span>
                                 </div>
                                 <div className="p-3 flex justify-between">
-                                    <span className="text-text-muted">نظام ساند (0.75%)</span>
+                                    <span className="text-text-muted">نظام ساند ({res.sanedRatePct}%)</span>
                                     <span className="font-mono font-bold text-red-600">-{fmtMoney(res.saned)} ر.س</span>
                                 </div>
                                 <div className="p-3 flex justify-between">
-                                    <span className="font-bold text-text-primary">إجمالي خصم التأمينات (9.75%)</span>
+                                    <span className="font-bold text-text-primary">
+                                        إجمالي خصم التأمينات ({res.totalEmployeeRatePct}%)
+                                    </span>
                                     <span className="font-mono font-black text-red-600">-{fmtMoney(res.totalGosi)} ر.س</span>
                                 </div>
                             </>
@@ -799,7 +982,97 @@ function NetSalary() {
                             </div>
                         )}
                     </div>
+
+                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                        <div className="px-3 py-2 font-bold text-brand-primary bg-surface-glass">
+                            تكلفة صاحب العمل الشهرية (GOSI)
+                        </div>
+                        {nationality === 'saudi' && (
+                            <>
+                                <div className="p-3 flex justify-between">
+                                    <span className="text-text-muted">معاشات حصة صاحب العمل ({res.annuitiesRatePct}%)</span>
+                                    <span className="font-mono font-bold text-text-primary">
+                                        {fmtMoney(res.employerAnnuities)} ر.س
+                                    </span>
+                                </div>
+                                <div className="p-3 flex justify-between">
+                                    <span className="text-text-muted">ساند حصة صاحب العمل ({res.sanedRatePct}%)</span>
+                                    <span className="font-mono font-bold text-text-primary">
+                                        {fmtMoney(res.employerSaned)} ر.س
+                                    </span>
+                                </div>
+                            </>
+                        )}
+                        <div className="p-3 flex justify-between">
+                            <span className="text-text-muted">الأخطار المهنية (2%)</span>
+                            <span className="font-mono font-bold text-text-primary">
+                                {fmtMoney(res.employerHazards)} ر.س
+                            </span>
+                        </div>
+                        <div className="p-3 flex justify-between">
+                            <span className="text-text-muted">إجمالي حصة صاحب العمل للتأمينات</span>
+                            <span className="font-mono font-bold text-amber-600">
+                                {fmtMoney(res.totalEmployerGosi)} ر.س
+                            </span>
+                        </div>
+                        <div className="p-3 flex justify-between">
+                            <span className="font-bold text-text-primary">إجمالي تكلفة الموظف على المنشأة</span>
+                            <span className="font-mono font-black text-brand-primary">
+                                {fmtMoney(res.totalCompanyCost)} ر.س
+                            </span>
+                        </div>
+                    </div>
+
+                    <CalculatorSummaryExport
+                        payload={{
+                            toolSlug: 'net-salary',
+                            titleAr: 'تقرير صافي الراتب والتأمينات الاجتماعية (GOSI)',
+                            subtitleAr: gosiSubtitleAr,
+                            heroLabel: 'الراتب الصافي المستلم شهرياً',
+                            heroValue: `${fmtMoney(res.netSalary)} ر.س`,
+                            tafqeetAr: res.tafqeetNetAr || undefined,
+                            metrics: [
+                                { label: 'الراتب الإجمالي', value: `${fmtMoney(res.grossSalary)} ر.س` },
+                                {
+                                    label: 'الأجر الخاضع للتأمينات',
+                                    value: `${fmtMoney(res.gosiWageBase)} ر.س${res.isCapped ? ' (سقف 45,000)' : ''}`,
+                                },
+                                { label: `فرع المعاشات (${res.annuitiesRatePct}%)`, value: `${fmtMoney(res.annuities)} ر.س` },
+                                { label: `نظام ساند (${res.sanedRatePct}%)`, value: `${fmtMoney(res.saned)} ر.س` },
+                                { label: 'إجمالي خصم الموظف', value: `${fmtMoney(res.totalGosi)} ر.س` },
+                                { label: 'حصة صاحب العمل (GOSI)', value: `${fmtMoney(res.totalEmployerGosi)} ر.س` },
+                                {
+                                    label: 'إجمالي تكلفة صاحب العمل',
+                                    value: `${fmtMoney(res.totalCompanyCost)} ر.س`,
+                                    accent: true,
+                                },
+                            ],
+                            chart:
+                                res.grossSalary > 0
+                                    ? {
+                                          kind: 'donut',
+                                          titleAr: 'توزيع الراتب الشهري وخصم التأمينات',
+                                          unit: 'ر.س',
+                                          data: [
+                                              { name: 'صافي الراتب', value: res.netSalary, color: '#14B8A6' },
+                                              {
+                                                  name: `فرع المعاشات (${res.annuitiesRatePct}%)`,
+                                                  value: res.annuities,
+                                                  color: '#EF4444',
+                                              },
+                                              {
+                                                  name: `نظام ساند (${res.sanedRatePct}%)`,
+                                                  value: res.saned,
+                                                  color: '#F59E0B',
+                                              },
+                                          ].filter((d) => d.value > 0),
+                                      }
+                                    : undefined,
+                            filenameBase: 'ri88-saudi-net-salary',
+                        }}
+                    />
                 </div>
+                )
             }
         >
             <div className="space-y-4">
@@ -811,7 +1084,7 @@ function NetSalary() {
                             nationality === 'saudi' ? 'bg-brand-primary text-white' : 'text-text-muted'
                         }`}
                     >
-                        سعودي (خصم 9.75% بحد 45,000)
+                        سعودي (خصم {nationality === 'saudi' ? res.totalEmployeeRatePct : saudiRatePct}% بحد 45,000)
                     </button>
                     <button
                         type="button"
@@ -823,6 +1096,61 @@ function NetSalary() {
                         مقيم (0% خصم على الموظف)
                     </button>
                 </div>
+
+                {nationality === 'saudi' && (
+                    <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-3">
+                        <div className="text-xs font-bold text-text-primary">
+                            نظام التأمينات الاجتماعية (GOSI 2025–2028+)
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                data-testid="gosi-system-legacy"
+                                onClick={() => setGosiSystem('legacy')}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                                    gosiSystem === 'legacy'
+                                        ? 'bg-brand-primary text-white border-brand-primary'
+                                        : 'bg-surface-raised text-text-muted border-border-subtle'
+                                }`}
+                            >
+                                النظام القديم (9.75%) — قبل يوليو 2024
+                            </button>
+                            <button
+                                type="button"
+                                data-testid="gosi-system-progressive"
+                                onClick={() => setGosiSystem('progressive')}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                                    gosiSystem === 'progressive'
+                                        ? 'bg-brand-primary text-white border-brand-primary'
+                                        : 'bg-surface-raised text-text-muted border-border-subtle'
+                                }`}
+                            >
+                                النظام الجديد التصاعدي — بعد يوليو 2024
+                            </button>
+                        </div>
+
+                        {gosiSystem === 'progressive' && (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {progressiveYears.map((item) => (
+                                    <button
+                                        key={item.year}
+                                        type="button"
+                                        data-testid={`gosi-year-${item.year}`}
+                                        onClick={() => setGosiYear(item.year)}
+                                        className={`py-2 px-2 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                                            gosiYear === item.year
+                                                ? 'bg-brand-primary/15 text-brand-primary border-brand-primary'
+                                                : 'bg-surface-raised text-text-muted border-border-subtle'
+                                        }`}
+                                    >
+                                        <div>{item.label}</div>
+                                        <div className="font-mono text-[11px]">{item.pct}</div>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 <ToolInputRow label="الراتب الأساسي (ر.س)">
                     <ToolInput type="number" min={0} value={basic} onChange={(e) => setBasic(e.target.value)} dir="ltr" />
@@ -864,7 +1192,10 @@ function CompoundCalc() {
         <ToolShell
             results={
                 res.overflow || !Number.isFinite(res.futureValue) ? (
-                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold text-center">
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold text-center"
+                    >
                         {res.error ?? 'الناتج يتجاوز النطاق الرياضي المدعوم — يرجى تقليل نسبة العائد أو عدد السنوات.'}
                     </div>
                 ) : (
@@ -920,6 +1251,55 @@ function CompoundCalc() {
                             </div>
                         </div>
                     )}
+
+                    <CalculatorSummaryExport
+                        payload={{
+                            toolSlug: 'finance-compound',
+                            titleAr: 'تقرير الفائدة المركبة ونمو الاستثمار',
+                            subtitleAr: `عائد سنوي ${rate}% لمدة ${years} سنوات`,
+                            heroLabel: 'الرصيد المستقبلي المتوقع',
+                            heroValue: `${fmtMoney(res.futureValue)} ر.س`,
+                            metrics: [
+                                { label: 'المبلغ الابتدائي', value: `${fmtMoney(parseFloat(principal) || 0)} ر.س` },
+                                { label: 'الإضافة الشهرية', value: `${fmtMoney(parseFloat(monthly) || 0)} ر.س` },
+                                { label: 'إجمالي الإيداعات', value: `${fmtMoney(res.totalDeposited)} ر.س` },
+                                { label: 'إجمالي الأرباح المركبة', value: `+${fmtMoney(res.totalInterest)} ر.س`, accent: true },
+                                { label: 'الرصيد النهائي', value: `${fmtMoney(res.futureValue)} ر.س` },
+                            ],
+                            table:
+                                res.yearlyBreakdown.length > 0
+                                    ? {
+                                          titleAr: 'الجدول السنوي لنمو الاستثمار',
+                                          headers: ['السنة', 'الإيداعات (ر.س)', 'الأرباح (ر.س)', 'الرصيد (ر.س)'],
+                                          rows: res.yearlyBreakdown.map((r) => [
+                                              String(r.year),
+                                              fmtMoney(r.totalDeposited),
+                                              fmtMoney(r.totalInterest),
+                                              fmtMoney(r.balance),
+                                          ]),
+                                      }
+                                    : undefined,
+                            chart:
+                                res.yearlyBreakdown.length > 0
+                                    ? {
+                                          kind: 'area',
+                                          titleAr: 'نمو الاستثمار المركب عبر السنوات',
+                                          xKey: 'year',
+                                          unit: 'ر.س',
+                                          data: res.yearlyBreakdown.map((row) => ({
+                                              year: `س${row.year}`,
+                                              totalDeposited: row.totalDeposited,
+                                              balance: row.balance,
+                                          })),
+                                          series: [
+                                              { dataKey: 'totalDeposited', name: 'إجمالي الإيداعات', color: '#6366F1' },
+                                              { dataKey: 'balance', name: 'إجمالي الرصيد', color: '#10B981' },
+                                          ],
+                                      }
+                                    : undefined,
+                            filenameBase: 'ri88-compound-interest',
+                        }}
+                    />
                 </div>
                 )
             }
@@ -951,6 +1331,8 @@ function FireCalc() {
     const [portfolio, setPortfolio] = useState('50000');
     const [returnRate, setReturnRate] = useState('7');
     const [swr, setSwr] = useState('4');
+    const todayIso = useClientTodayIso();
+    const currentYear = Number(todayIso.slice(0, 4)) || 2027;
 
     const res = useMemo(
         () =>
@@ -960,8 +1342,9 @@ function FireCalc() {
                 currentPortfolio: parseFloat(portfolio) || 0,
                 annualReturnRate: parseFloat(returnRate) || 0,
                 safeWithdrawalRate: parseFloat(swr) || 4,
+                currentYear,
             }),
-        [expenses, savings, portfolio, returnRate, swr]
+        [expenses, savings, portfolio, returnRate, swr, currentYear]
     );
 
     return (
@@ -1003,9 +1386,60 @@ function FireCalc() {
                                 </div>
                             )}
                         </div>
+
+                        <CalculatorSummaryExport
+                            payload={{
+                                toolSlug: 'fin-fire',
+                                titleAr: 'خطة الحرية المالية والتقاعد المبكر (FIRE)',
+                                subtitleAr: `نسبة السحب الآمن ${swr}% — عائد متوقع ${returnRate}%`,
+                                heroLabel: 'رقم الحرية المالية المستهدف (FIRE)',
+                                heroValue: `${fmtMoney(res.fireNumber)} ر.س`,
+                                metrics: [
+                                    { label: 'المصاريف السنوية', value: `${fmtMoney(res.annualExpenses)} ر.س` },
+                                    { label: 'المحفظة الحالية', value: `${fmtMoney(parseFloat(portfolio) || 0)} ر.س` },
+                                    { label: 'الادخار الشهري', value: `${fmtMoney(parseFloat(savings) || 0)} ر.س` },
+                                    { label: 'التقدم الحالي', value: `${res.progressPct}%` },
+                                    {
+                                        label: 'المدة المتوقعة',
+                                        value: res.achieved
+                                            ? 'تم تحقيق الهدف'
+                                            : res.reachable
+                                              ? `${Math.floor((res.monthsToFire ?? 0) / 12)} سنة و ${res.remainingMonths} شهر`
+                                              : 'غير قابل للوصول حالياً',
+                                    },
+                                    {
+                                        label: 'السنة المتوقعة',
+                                        value: res.projectedYear ? `${res.projectedYear} م` : '—',
+                                        accent: res.reachable,
+                                    },
+                                ],
+                                chart:
+                                    res.yearlyTrajectory.length > 0
+                                        ? {
+                                              kind: 'area',
+                                              titleAr: 'مسار نمو المحفظة نحو هدف الحرية المالية (FIRE)',
+                                              xKey: 'calendarYear',
+                                              unit: 'ر.س',
+                                              data: res.yearlyTrajectory.map((p) => ({
+                                                  calendarYear: String(p.calendarYear),
+                                                  balance: p.balance,
+                                                  target: p.target,
+                                              })),
+                                              series: [
+                                                  { dataKey: 'balance', name: 'رصيد المحفظة المتوقع', color: '#10B981' },
+                                                  { dataKey: 'target', name: 'هدف FIRE', color: '#F59E0B' },
+                                              ],
+                                          }
+                                        : undefined,
+                                filenameBase: 'ri88-fire-plan',
+                            }}
+                        />
                     </div>
                 ) : (
-                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
                         {res.error}
                     </div>
                 )
@@ -1041,6 +1475,7 @@ function RunwayCalc() {
     const [cash, setCash] = useState('500000');
     const [expenses, setExpenses] = useState('45000');
     const [mrr, setMrr] = useState('15000');
+    const todayIso = useClientTodayIso();
 
     const res = useMemo(
         () =>
@@ -1048,8 +1483,9 @@ function RunwayCalc() {
                 cash: parseFloat(cash) || 0,
                 monthlyExpenses: parseFloat(expenses) || 0,
                 monthlyRevenue: parseFloat(mrr) || 0,
+                now: parseIsoDateLocal(todayIso) ?? undefined,
             }),
-        [cash, expenses, mrr]
+        [cash, expenses, mrr, todayIso]
     );
 
     return (
@@ -1276,34 +1712,97 @@ function parseStoredSubs(raw: string): SubItem[] | null {
     }
 }
 
+const subsListeners = new Set<() => void>();
+let cachedSubsRaw: string | null | undefined = undefined;
+let cachedSubsSnapshot: SubItem[] = DEFAULT_SUBS;
+let hasSubsMemoryFallback = false;
+let subsMemoryFallback: SubItem[] = DEFAULT_SUBS;
+let subsFailedStorageRaw: string | null | undefined = undefined;
+let subsFailedStorageReadThrew = false;
+
+function clearSubsMemoryFallback(): void {
+    hasSubsMemoryFallback = false;
+    subsMemoryFallback = DEFAULT_SUBS;
+    subsFailedStorageRaw = undefined;
+    subsFailedStorageReadThrew = false;
+}
+
+function getSubsSnapshot(): SubItem[] {
+    if (typeof window === 'undefined') return DEFAULT_SUBS;
+    if (hasSubsMemoryFallback) {
+        try {
+            const raw = window.localStorage.getItem(SUBS_KEY);
+            if (!subsFailedStorageReadThrew && raw === subsFailedStorageRaw) {
+                return subsMemoryFallback;
+            }
+            clearSubsMemoryFallback();
+            cachedSubsRaw = raw;
+            const validated = raw ? parseStoredSubs(raw) : null;
+            cachedSubsSnapshot = validated ?? DEFAULT_SUBS;
+            return cachedSubsSnapshot;
+        } catch {
+            return subsMemoryFallback;
+        }
+    }
+    try {
+        const raw = window.localStorage.getItem(SUBS_KEY);
+        if (raw !== cachedSubsRaw) {
+            cachedSubsRaw = raw;
+            const validated = raw ? parseStoredSubs(raw) : null;
+            cachedSubsSnapshot = validated ?? DEFAULT_SUBS;
+        }
+        return cachedSubsSnapshot;
+    } catch {
+        return DEFAULT_SUBS;
+    }
+}
+
+function subscribeSubs(callback: () => void): () => void {
+    subsListeners.add(callback);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === SUBS_KEY) {
+            clearSubsMemoryFallback();
+            cachedSubsRaw = undefined;
+            callback();
+        }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        subsListeners.delete(callback);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function updateSubs(updater: (prev: SubItem[]) => SubItem[]): void {
+    const next = updater(getSubsSnapshot());
+    if (typeof window !== 'undefined') {
+        try {
+            const serialized = JSON.stringify(next);
+            window.localStorage.setItem(SUBS_KEY, serialized);
+            clearSubsMemoryFallback();
+            cachedSubsRaw = serialized;
+            cachedSubsSnapshot = next;
+        } catch {
+            try {
+                subsFailedStorageRaw = window.localStorage.getItem(SUBS_KEY);
+                subsFailedStorageReadThrew = false;
+            } catch {
+                subsFailedStorageRaw = undefined;
+                subsFailedStorageReadThrew = true;
+            }
+            hasSubsMemoryFallback = true;
+            subsMemoryFallback = next;
+            cachedSubsSnapshot = next;
+        }
+    }
+    subsListeners.forEach((listener) => listener());
+}
+
 function SubscriptionCalc() {
-    const [subs, setSubs] = useState<SubItem[]>(DEFAULT_SUBS);
-    const [hydrated, setHydrated] = useState(false);
+    const subs = useSyncExternalStore(subscribeSubs, getSubsSnapshot, () => DEFAULT_SUBS);
     const [name, setName] = useState('');
     const [price, setPrice] = useState('');
     const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly');
-
-    useEffect(() => {
-        try {
-            const raw = localStorage.getItem(SUBS_KEY);
-            if (raw) {
-                const validated = parseStoredSubs(raw);
-                if (validated !== null) setSubs(validated);
-            }
-        } catch {
-            // Default
-        }
-        setHydrated(true);
-    }, []);
-
-    useEffect(() => {
-        if (!hydrated) return;
-        try {
-            localStorage.setItem(SUBS_KEY, JSON.stringify(subs));
-        } catch {
-            // Ignore
-        }
-    }, [subs, hydrated]);
 
     const addSub = () => {
         const p = parseFloat(price);
@@ -1311,7 +1810,7 @@ function SubscriptionCalc() {
             toast.error('يرجى إدخال اسم الاشتراك وسعر أكبر من صفر');
             return;
         }
-        setSubs((prev) => [...prev, { id: String(Date.now()), name: name.trim(), price: p, cycle }]);
+        updateSubs((prev) => [...prev, { id: String(Date.now()), name: name.trim(), price: p, cycle }]);
         setName('');
         setPrice('');
     };
@@ -1390,7 +1889,7 @@ function SubscriptionCalc() {
                                 <span className="font-mono font-bold text-brand-primary">{fmtMoney(s.price)} ر.س</span>
                                 <button
                                     type="button"
-                                    onClick={() => setSubs((prev) => prev.filter((item) => item.id !== s.id))}
+                                    onClick={() => updateSubs((prev) => prev.filter((item) => item.id !== s.id))}
                                     title="حذف"
                                     className="p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 cursor-pointer"
                                 >
@@ -1406,7 +1905,7 @@ function SubscriptionCalc() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setSubs(DEFAULT_SUBS)}
+                        onClick={() => updateSubs(() => DEFAULT_SUBS)}
                     >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>إعادة للافتراضي</span>
@@ -2058,59 +2557,105 @@ function MortgageAffordability() {
     const [dbrLimit, setDbrLimit] = useState('65');
     const [downPaymentPct, setDownPaymentPct] = useState<'10' | '30'>('10');
 
-    const res = useMemo(() => {
-        const sal = Math.max(0, parseFloat(salary) || 0);
-        const ob = Math.max(0, parseFloat(obligations) || 0);
-        const y = Math.min(30, Math.max(1, parseFloat(years) || 20));
-        const rAnnual = Math.max(0, parseFloat(profitRate) || 0);
-        const dbr = Math.min(65, Math.max(1, parseFloat(dbrLimit) || 55));
-
-        const maxMonthlyPmt = Math.max(0, (sal * dbr) / 100 - ob);
-        const n = y * 12;
-        const r = rAnnual / 100 / 12;
-
-        const maxLoan =
-            maxMonthlyPmt <= 0
-                ? 0
-                : r === 0
-                  ? maxMonthlyPmt * n
-                  : maxMonthlyPmt * ((1 - Math.pow(1 + r, -n)) / r);
-
-        const dpRatio = Number(downPaymentPct) / 100;
-        const maxPropertyPrice = dpRatio < 1 ? maxLoan / (1 - dpRatio) : maxLoan;
-        const downPaymentAmount = maxPropertyPrice - maxLoan;
-
-        return { maxMonthlyPmt, maxLoan, maxPropertyPrice, downPaymentAmount };
-    }, [salary, obligations, years, profitRate, dbrLimit, downPaymentPct]);
+    const res = useMemo(
+        () =>
+            calculateSaudiMortgage({
+                monthlySalary: parseFloat(salary) || 0,
+                monthlyObligations: parseFloat(obligations) || 0,
+                years: parseFloat(years) || 20,
+                annualProfitRate: parseFloat(profitRate) || 0,
+                dbrLimitPct: parseFloat(dbrLimit) || 55,
+                downPaymentPct: Number(downPaymentPct),
+            }),
+        [salary, obligations, years, profitRate, dbrLimit, downPaymentPct]
+    );
 
     return (
         <ToolShell
             results={
-                <div className="space-y-4">
-                    <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1">
-                        <div className="text-xs font-bold text-text-muted">أقصى تمويل عقاري متوقع</div>
-                        <div className="text-3xl font-black font-mono text-brand-primary">
-                            {fmtMoney(res.maxLoan)} ر.س
-                        </div>
+                !res.valid ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
+                        {res.error || 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم'}
                     </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
+                            <div className="text-xs font-bold text-text-muted">أقصى تمويل عقاري متوقع</div>
+                            <div className="text-3xl font-black font-mono text-brand-primary">
+                                {fmtMoney(res.maxLoan)} ر.س
+                            </div>
+                            {res.tafqeetLoanAr && (
+                                <div className="mt-1.5 p-2 rounded-lg bg-surface-glass border border-border-subtle text-xs font-bold text-text-primary">
+                                    {res.tafqeetLoanAr}
+                                </div>
+                            )}
+                        </div>
 
-                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">أقصى قسط شهري متاح</span>
-                            <span className="font-mono font-bold text-text-primary">{fmtMoney(res.maxMonthlyPmt)} ر.س</span>
+                        <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">أقصى قسط شهري متاح</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.maxMonthlyPmt)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">الدفعة المقدمة ({res.downPaymentPct}%)</span>
+                                <span className="font-mono font-bold text-amber-600">{fmtMoney(res.downPaymentAmount)} ر.س</span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="font-bold text-text-primary">سعر العقار التقديري الأقصى</span>
+                                <span className="font-mono font-black text-emerald-600">
+                                    {fmtMoney(res.maxPropertyPrice)} ر.س
+                                </span>
+                            </div>
+                            <div className="p-3 flex justify-between">
+                                <span className="text-text-muted">إجمالي السداد خلال {res.years} سنة</span>
+                                <span className="font-mono font-bold text-text-primary">{fmtMoney(res.totalRepayment)} ر.س</span>
+                            </div>
                         </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="text-text-muted">الدفعة المقدمة ({downPaymentPct}%)</span>
-                            <span className="font-mono font-bold text-amber-600">{fmtMoney(res.downPaymentAmount)} ر.س</span>
-                        </div>
-                        <div className="p-3 flex justify-between">
-                            <span className="font-bold text-text-primary">سعر العقار التقديري الأقصى</span>
-                            <span className="font-mono font-black text-emerald-600">
-                                {fmtMoney(res.maxPropertyPrice)} ر.س
-                            </span>
-                        </div>
+
+                        <CalculatorSummaryExport
+                            payload={{
+                                toolSlug: 'saudi-mortgage',
+                                titleAr: 'تقرير القدرة على التمويل العقاري (ضوابط ساما)',
+                                subtitleAr: `نسبة استقطاع ${res.dbrLimitPct}% — دفعة مقدمة ${res.downPaymentPct}%`,
+                                heroLabel: 'أقصى تمويل عقاري متوقع',
+                                heroValue: `${fmtMoney(res.maxLoan)} ر.س`,
+                                tafqeetAr: res.tafqeetLoanAr || undefined,
+                                metrics: [
+                                    { label: 'الراتب الشهري', value: `${fmtMoney(res.monthlySalary)} ر.س` },
+                                    { label: 'الالتزامات الحالية', value: `${fmtMoney(res.monthlyObligations)} ر.س` },
+                                    { label: 'أقصى قسط شهري متاح', value: `${fmtMoney(res.maxMonthlyPmt)} ر.س` },
+                                    { label: `الدفعة المقدمة (${res.downPaymentPct}%)`, value: `${fmtMoney(res.downPaymentAmount)} ر.س` },
+                                    {
+                                        label: 'أقصى سعر عقار تقديري',
+                                        value: `${fmtMoney(res.maxPropertyPrice)} ر.س`,
+                                        accent: true,
+                                    },
+                                    { label: 'إجمالي السداد', value: `${fmtMoney(res.totalRepayment)} ر.س` },
+                                    { label: 'إجمالي الأرباح التقديرية', value: `${fmtMoney(res.totalProfit)} ر.س` },
+                                ],
+                                chart:
+                                    res.monthlySalary > 0
+                                        ? {
+                                              kind: 'donut',
+                                              titleAr: 'توزيع الدخل الشهري وحد الاستقطاع (DBR)',
+                                              unit: 'ر.س',
+                                              data: [
+                                                  { name: 'أقصى قسط عقاري', value: res.maxMonthlyPmt, color: '#14B8A6' },
+                                                  { name: 'التزامات حالية', value: res.monthlyObligations, color: '#F59E0B' },
+                                                  { name: 'المتبقي من الراتب', value: res.remainingSalary, color: '#10B981' },
+                                              ].filter((d) => d.value > 0),
+                                          }
+                                        : undefined,
+                                disclaimerAr:
+                                    'تقدير استرشادي وفق ضوابط الاستقطاع القصوى (DBR) المعتمدة من البنك المركزي السعودي (ساما)، ويخضع التمويل الفعلي للتقييم الائتماني.',
+                                filenameBase: 'ri88-saudi-mortgage',
+                            }}
+                        />
                     </div>
-                </div>
+                )
             }
         >
             <div className="space-y-4">

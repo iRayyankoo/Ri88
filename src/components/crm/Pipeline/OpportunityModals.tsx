@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { FileUploadZone } from '@/components/Inputs/FileUploadZone';
-import { Opportunity, Client, PipelineStage, AuditLog } from '@/types/crm';
+import { Opportunity, Client, PipelineStage, AuditLog, CRMAttachment } from '@/types/crm';
 
 interface NewOpportunityModalProps {
     isOpen: boolean;
@@ -38,7 +38,7 @@ interface NewOpportunityModalProps {
     pipelineStages: PipelineStage[];
     isCreating: boolean;
     onFileUpload: (file: File | null) => void;
-    attachments: any[];
+    attachments: CRMAttachment[];
 }
 
 export const NewOpportunityModal: React.FC<NewOpportunityModalProps> = ({
@@ -498,8 +498,8 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {opportunity.attachments && opportunity.attachments.length > 0 ? (
-                                    opportunity.attachments.map((file: any) => (
-                                        <div key={file.id} className="group/file p-4 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-brand-primary/30 hover:bg-white/[0.04] transition-all flex items-center justify-between">
+                                    opportunity.attachments.map((file: CRMAttachment) => (
+                                        <div key={file.id ?? file.url} className="group/file p-4 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-brand-primary/30 hover:bg-white/[0.04] transition-all flex items-center justify-between">
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <div className="w-10 h-10 rounded-xl bg-surface-raised flex items-center justify-center text-slate-400 group-hover/file:text-brand-primary transition-colors">
                                                     <FileText size={18} />

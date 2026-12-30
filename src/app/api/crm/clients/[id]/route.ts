@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
@@ -73,7 +74,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
         if (!workspace) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-        const dataToUpdate: any = {};
+        const dataToUpdate: Prisma.ClientUpdateInput = {};
         if (name !== undefined) dataToUpdate.name = name;
         if (email !== undefined) dataToUpdate.email = email;
         if (phone !== undefined) dataToUpdate.phone = phone;

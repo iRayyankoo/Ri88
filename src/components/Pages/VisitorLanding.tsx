@@ -407,7 +407,7 @@ export default function VisitorLanding() {
                                 className="p-3.5 sm:p-6 rounded-xl sm:rounded-2xl bg-surface-raised border border-border-subtle hover:border-brand-primary/40 transition-all flex flex-col justify-between"
                             >
                                 <div>
-                                    <span className="nav-num text-[11px] sm:text-xs font-bold text-brand-primary mb-1.5 sm:mb-3 block">{item.num} //</span>
+                                    <span className="nav-num text-[11px] sm:text-xs font-bold text-brand-primary mb-1.5 sm:mb-3 block">{item.num} {'//'}</span>
                                     <h3 className="text-xs sm:text-base font-bold font-cairo text-text-primary mb-1 sm:mb-2">{item.title}</h3>
                                     <p className="text-[11px] sm:text-xs text-text-muted leading-relaxed mb-3 sm:mb-6 line-clamp-3 sm:line-clamp-none">{item.desc}</p>
                                 </div>

@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Self-hosted vendored WASM/worker/model assets & test reports:
+    "public/ocr/**",
+    "public/pdfjs/**",
+    "public/bg-remove/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

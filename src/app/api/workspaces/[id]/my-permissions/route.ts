@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+
+type MemberWithWorkgroups = {
+    role: string;
+    workgroups?: Array<{ permissions: Prisma.JsonValue }>;
+};
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
@@ -32,12 +38,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
         // Fetch user's workgroups in this workspace - wrapped in try/catch for safety 
         // against stale Prisma client until user can rerun npx prisma generate
-        let member: any;
+        let member: MemberWithWorkgroups | null;
         try {
             member = await prisma.workspaceMember.findFirst({
                 where: { workspaceId, userId: session.user.id },
                 include: {
-                    // @ts-ignore - Temporary until prisma generate succeeds
                     workgroups: {
                         select: { permissions: true }
                     }
@@ -70,11 +75,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             permissions['can_access_tools'] = true;
             permissions['can_access_settings'] = true;
         } else if (member.workgroups) {
-            member.workgroups.forEach((wg: any) => {
-                const wgPerms = wg.permissions as Record<string, boolean>;
-                if (wgPerms) {
-                    Object.entries(wgPerms).forEach(([key, value]) => {
-                        if (value) permissions[key] = true;
+            member.workgroups.forEach((wg) => {
+                if (wg.permissions && typeof wg.permissions === 'object' && !Array.isArray(wg.permissions)) {
+                    Object.entries(wg.permissions as Record<string, unknown>).forEach(([key, value]) => {
+                        if (value === true) permissions[key] = true;
                     });
                 }
             });

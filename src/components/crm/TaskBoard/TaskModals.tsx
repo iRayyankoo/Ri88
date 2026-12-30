@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, CheckSquare, Settings, Plus } from 'lucide-react';
 import { FileUploadZone } from '@/components/Inputs/FileUploadZone';
-import { Client, Opportunity } from '@/types/crm';
+import { Client, Opportunity, CRMAttachment } from '@/types/crm';
 
 interface NewTaskModalProps {
     isOpen: boolean;
@@ -33,7 +33,7 @@ interface NewTaskModalProps {
     workspaceMembers: { id: string; name: string | null }[];
     isCreating: boolean;
     onFileUpload: (file: File | null) => void;
-    attachments: any[];
+    attachments: CRMAttachment[];
 }
 
 export const NewTaskModal: React.FC<NewTaskModalProps> = ({

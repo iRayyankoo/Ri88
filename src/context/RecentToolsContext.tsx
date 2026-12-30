@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export const RECENT_TOOLS_STORAGE_KEY = 'ri88_recent_tools_v1';
 export const MAX_RECENT_TOOLS = 10;
@@ -19,6 +19,23 @@ interface RecentToolsContextType {
 }
 
 const RecentToolsContext = createContext<RecentToolsContextType | undefined>(undefined);
+
+const EMPTY_RECENT: RecentToolEntry[] = [];
+const emptySubscribe = () => () => {};
+const recentListeners = new Set<() => void>();
+let cachedRecentRaw: string | null | undefined = undefined;
+let cachedRecentSnapshot: RecentToolEntry[] = EMPTY_RECENT;
+let hasRecentMemoryFallback = false;
+let recentMemoryFallback: RecentToolEntry[] = EMPTY_RECENT;
+let recentFailedStorageRaw: string | null | undefined = undefined;
+let recentFailedStorageReadThrew = false;
+
+function clearRecentMemoryFallback(): void {
+    hasRecentMemoryFallback = false;
+    recentMemoryFallback = EMPTY_RECENT;
+    recentFailedStorageRaw = undefined;
+    recentFailedStorageReadThrew = false;
+}
 
 export function parseRecentTools(raw: string | null): RecentToolEntry[] {
     if (!raw) return [];
@@ -63,59 +80,107 @@ export function upsertRecentTool(
     return [{ slug: trimmed, usedAt: now }, ...filtered].slice(0, MAX_RECENT_TOOLS);
 }
 
-function readRecentStorage(): RecentToolEntry[] {
-    if (typeof window === 'undefined') return [];
+function getRecentSnapshot(): RecentToolEntry[] {
+    if (typeof window === 'undefined') return EMPTY_RECENT;
+    if (hasRecentMemoryFallback) {
+        try {
+            const raw = window.localStorage.getItem(RECENT_TOOLS_STORAGE_KEY);
+            if (!recentFailedStorageReadThrew && raw === recentFailedStorageRaw) {
+                return recentMemoryFallback;
+            }
+            clearRecentMemoryFallback();
+            cachedRecentRaw = raw;
+            cachedRecentSnapshot = parseRecentTools(raw);
+            return cachedRecentSnapshot;
+        } catch {
+            return recentMemoryFallback;
+        }
+    }
     try {
-        return parseRecentTools(window.localStorage.getItem(RECENT_TOOLS_STORAGE_KEY));
+        const raw = window.localStorage.getItem(RECENT_TOOLS_STORAGE_KEY);
+        if (raw !== cachedRecentRaw) {
+            cachedRecentRaw = raw;
+            cachedRecentSnapshot = parseRecentTools(raw);
+        }
+        return cachedRecentSnapshot;
     } catch {
-        return [];
+        return EMPTY_RECENT;
     }
 }
 
-function writeRecentStorage(entries: RecentToolEntry[]): void {
+function notifyRecentListeners(): void {
+    recentListeners.forEach((listener) => listener());
+}
+
+function subscribeRecent(callback: () => void): () => void {
+    recentListeners.add(callback);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === RECENT_TOOLS_STORAGE_KEY) {
+            clearRecentMemoryFallback();
+            cachedRecentRaw = undefined;
+            callback();
+        }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        recentListeners.delete(callback);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function activateRecentMemoryFallback(next: RecentToolEntry[]): void {
+    try {
+        recentFailedStorageRaw = window.localStorage.getItem(RECENT_TOOLS_STORAGE_KEY);
+        recentFailedStorageReadThrew = false;
+    } catch {
+        recentFailedStorageRaw = undefined;
+        recentFailedStorageReadThrew = true;
+    }
+    hasRecentMemoryFallback = true;
+    recentMemoryFallback = next;
+    cachedRecentSnapshot = next;
+}
+
+function commitRecentStorage(entries: RecentToolEntry[]): void {
     if (typeof window === 'undefined') return;
     try {
-        window.localStorage.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(entries));
+        const serialized = JSON.stringify(entries);
+        window.localStorage.setItem(RECENT_TOOLS_STORAGE_KEY, serialized);
+        clearRecentMemoryFallback();
+        cachedRecentRaw = serialized;
+        cachedRecentSnapshot = entries;
     } catch {
-        // Ignore storage quota or private mode errors
+        activateRecentMemoryFallback(entries);
     }
+    notifyRecentListeners();
+}
+
+function clearRecentStorage(): void {
+    if (typeof window === 'undefined') return;
+    try {
+        window.localStorage.removeItem(RECENT_TOOLS_STORAGE_KEY);
+        clearRecentMemoryFallback();
+        cachedRecentRaw = null;
+        cachedRecentSnapshot = EMPTY_RECENT;
+    } catch {
+        activateRecentMemoryFallback(EMPTY_RECENT);
+    }
+    notifyRecentListeners();
 }
 
 export function RecentToolsProvider({ children }: { children: React.ReactNode }) {
-    const [recentTools, setRecentTools] = useState<RecentToolEntry[]>([]);
-    const [isLoaded, setIsLoaded] = useState(false);
-
-    useEffect(() => {
-        setRecentTools(readRecentStorage());
-        setIsLoaded(true);
-
-        const handleStorage = (event: StorageEvent) => {
-            if (event.key === RECENT_TOOLS_STORAGE_KEY) {
-                setRecentTools(parseRecentTools(event.newValue));
-            }
-        };
-
-        window.addEventListener('storage', handleStorage);
-        return () => window.removeEventListener('storage', handleStorage);
-    }, []);
+    const recentTools = useSyncExternalStore(subscribeRecent, getRecentSnapshot, () => EMPTY_RECENT);
+    const isLoaded = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
     const recordTool = useCallback((slug: string) => {
         const trimmed = slug.trim();
         if (!trimmed) return;
-        const next = upsertRecentTool(readRecentStorage(), trimmed);
-        writeRecentStorage(next);
-        setRecentTools(next);
+        const next = upsertRecentTool(getRecentSnapshot(), trimmed);
+        commitRecentStorage(next);
     }, []);
 
     const clearRecentTools = useCallback(() => {
-        if (typeof window !== 'undefined') {
-            try {
-                window.localStorage.removeItem(RECENT_TOOLS_STORAGE_KEY);
-            } catch {
-                // Ignore storage errors
-            }
-        }
-        setRecentTools([]);
+        clearRecentStorage();
     }, []);
 
     const recentSlugs = useMemo(() => recentTools.map((entry) => entry.slug), [recentTools]);

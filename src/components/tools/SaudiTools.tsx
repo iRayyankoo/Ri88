@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { ToolShell, ToolInputRow } from './ToolShell';
 import { ToolInput, ToolButton, ToolSelect, ToolCheckbox, ToolTextarea } from './ToolUi';
 import {
@@ -20,11 +21,18 @@ import {
     verifyZatcaTlv,
     type EosDurationMode,
     type EosReason,
+    type SaudiLeaveType,
     type TafqeetCurrencyCode,
 } from '@/lib/tools/saudi';
-import { formatIsoDateLocal } from '@/lib/tools/hijri';
+import {
+    shiftIsoYears,
+    useClientNowDate,
+    useClientTimestampLocal,
+    useClientTodayIso,
+} from '@/lib/tools/clientDate';
 import { generateQrDataUrl, generateQrSvg } from '@/lib/tools/qr';
 import { InvoiceGenerator } from './saudi/InvoiceGenerator';
+import { CalculatorSummaryExport } from './calculators/CalculatorSummaryExport';
 import {
     AlertTriangle,
     Building2,
@@ -34,12 +42,41 @@ import {
     Copy,
     Download,
     FileCheck,
+    Loader2,
     Printer,
     QrCode,
     ShieldCheck,
     XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+
+const SaudiModuleLoader = () => (
+    <div className="flex flex-col items-center justify-center py-20 h-full w-full" dir="rtl">
+        <Loader2 className="w-10 h-10 text-brand-primary animate-spin mb-4" aria-hidden="true" />
+        <p className="text-text-muted font-cairo animate-pulse">جاري تحميل الأداة...</p>
+    </div>
+);
+
+const CvBuilderTool = dynamic(
+    () => import('./saudi/CvBuilderTool').then((m) => m.CvBuilderTool),
+    { loading: () => <SaudiModuleLoader /> }
+);
+const SaudiQuoteReceiptTool = dynamic(
+    () => import('./saudi/SaudiQuoteReceiptTool').then((m) => m.SaudiQuoteReceiptTool),
+    { loading: () => <SaudiModuleLoader /> }
+);
+const SaudiCarLeaseTool = dynamic(
+    () => import('./saudi/SaudiCarLeaseTool').then((m) => m.SaudiCarLeaseTool),
+    { loading: () => <SaudiModuleLoader /> }
+);
+const SaudiInheritanceTool = dynamic(
+    () => import('./saudi/SaudiInheritanceTool').then((m) => m.SaudiInheritanceTool),
+    { loading: () => <SaudiModuleLoader /> }
+);
+const SaudiPdplTool = dynamic(
+    () => import('./saudi/SaudiPdplTool').then((m) => m.SaudiPdplTool),
+    { loading: () => <SaudiModuleLoader /> }
+);
 
 interface ToolProps {
     toolId: string;
@@ -72,25 +109,18 @@ function ZatcaQrTool() {
     const [tab, setTab] = useState<'generate' | 'verify'>('generate');
     const [sellerName, setSellerName] = useState('شركة آفاق السعودية للتقنية');
     const [vatNumber, setVatNumber] = useState('300000000000003');
-    const [timestampLocal, setTimestampLocal] = useState('2026-06-15T14:30');
+    const defaultTimestampLocal = useClientTimestampLocal();
+    const [customTimestampLocal, setCustomTimestampLocal] = useState<string | null>(null);
+    const timestampLocal = customTimestampLocal ?? defaultTimestampLocal;
     const [invoiceTotal, setInvoiceTotal] = useState('1150.00');
     const [vatTotal, setVatTotal] = useState('150.00');
     const [showHex, setShowHex] = useState(false);
 
-    const [qrDataUrl, setQrDataUrl] = useState('');
-    const [qrSvg, setQrSvg] = useState('');
+    const [qrResult, setQrResult] = useState<{ key: string; png: string; svg: string }>({ key: '', png: '', svg: '' });
 
     // Verifier tab state
     const [verifyInput, setVerifyInput] = useState('');
-    const [verifyQrUrl, setVerifyQrUrl] = useState('');
-
-    useEffect(() => {
-        const now = new Date();
-        const pad = (n: number) => String(n).padStart(2, '0');
-        setTimestampLocal(
-            `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
-        );
-    }, []);
+    const [verifyQrState, setVerifyQrState] = useState<{ key: string; url: string }>({ key: '', url: '' });
 
     const sellerBytes = useMemo(() => getUtf8ByteLength(sellerName.trim()), [sellerName]);
     const vatCheck = useMemo(() => validateSaudiVatNumber(vatNumber), [vatNumber]);
@@ -113,61 +143,59 @@ function ZatcaQrTool() {
         }
     }, [sellerName, vatNumber, timestampLocal, invoiceTotal, vatTotal]);
 
+    const currentBase64 = encoded.data?.base64 ?? '';
+    const qrDataUrl = currentBase64 && qrResult.key === currentBase64 ? qrResult.png : '';
+    const qrSvg = currentBase64 && qrResult.key === currentBase64 ? qrResult.svg : '';
+
     useEffect(() => {
+        if (!currentBase64) return;
         let active = true;
-        if (!encoded.data?.base64) {
-            setQrDataUrl('');
-            setQrSvg('');
-            return;
-        }
         Promise.all([
-            generateQrDataUrl(encoded.data.base64, { width: 320, margin: 2, errorCorrectionLevel: 'M' }),
-            generateQrSvg(encoded.data.base64, { width: 320, margin: 2, errorCorrectionLevel: 'M' }),
+            generateQrDataUrl(currentBase64, { width: 320, margin: 2, errorCorrectionLevel: 'M' }),
+            generateQrSvg(currentBase64, { width: 320, margin: 2, errorCorrectionLevel: 'M' }),
         ])
             .then(([png, svg]) => {
                 if (active) {
-                    setQrDataUrl(png);
-                    setQrSvg(svg);
+                    setQrResult({ key: currentBase64, png, svg });
                 }
             })
             .catch(() => {
                 if (active) {
-                    setQrDataUrl('');
-                    setQrSvg('');
+                    setQrResult({ key: currentBase64, png: '', svg: '' });
                 }
             });
         return () => {
             active = false;
         };
-    }, [encoded.data?.base64]);
+    }, [currentBase64]);
 
     const verification = useMemo(() => {
         if (!verifyInput.trim()) return null;
         return verifyZatcaTlv(verifyInput);
     }, [verifyInput]);
 
+    const verifyKey = verification?.fields.length && verifyInput.trim() ? verifyInput.replace(/\s+/g, '') : '';
+    const verifyQrUrl = verifyKey && verifyQrState.key === verifyKey ? verifyQrState.url : '';
+
     useEffect(() => {
+        if (!verifyKey) return;
         let active = true;
-        if (!verification?.fields.length || !verifyInput.trim()) {
-            setVerifyQrUrl('');
-            return;
-        }
-        generateQrDataUrl(verifyInput.replace(/\s+/g, ''), { width: 220, margin: 2, errorCorrectionLevel: 'M' })
+        generateQrDataUrl(verifyKey, { width: 220, margin: 2, errorCorrectionLevel: 'M' })
             .then((url) => {
-                if (active) setVerifyQrUrl(url);
+                if (active) setVerifyQrState({ key: verifyKey, url });
             })
             .catch(() => {
-                if (active) setVerifyQrUrl('');
+                if (active) setVerifyQrState({ key: verifyKey, url: '' });
             });
         return () => {
             active = false;
         };
-    }, [verification, verifyInput]);
+    }, [verifyKey]);
 
     const setNowTimestamp = () => {
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, '0');
-        setTimestampLocal(
+        setCustomTimestampLocal(
             `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
         );
     };
@@ -206,9 +234,9 @@ function ZatcaQrTool() {
 
     const loadSampleIntoVerifier = () => {
         const sample = encodeZatcaTlvDetailed({
-            sellerName: 'شركة ريان للتقنية',
+            sellerName: 'شركة آفاق السعودية للتقنية',
             vatNumber: '300000000000003',
-            timestamp: '2026-06-15T12:00:00Z',
+            timestamp: '2027-01-15T12:00:00Z',
             invoiceTotal: '1150.00',
             vatTotal: '150.00',
         });
@@ -462,7 +490,7 @@ function ZatcaQrTool() {
                                     <ToolInput
                                         type="datetime-local"
                                         value={timestampLocal}
-                                        onChange={(e) => setTimestampLocal(e.target.value)}
+                                        onChange={(e) => setCustomTimestampLocal(e.target.value)}
                                         dir="ltr"
                                     />
                                 </div>
@@ -556,8 +584,12 @@ function EOSCalculator() {
     const [mode, setMode] = useState<EosDurationMode>('dates');
     const [salary, setSalary] = useState('10000');
     const [reason, setReason] = useState<EosReason>('art84_employer');
-    const [startDate, setStartDate] = useState('2021-01-01');
-    const [endDate, setEndDate] = useState('2026-01-01');
+    const todayIso = useClientTodayIso();
+    const defaultStartIso = useMemo(() => shiftIsoYears(todayIso, -5), [todayIso]);
+    const [customStartDate, setCustomStartDate] = useState<string | null>(null);
+    const [customEndDate, setCustomEndDate] = useState<string | null>(null);
+    const startDate = customStartDate ?? defaultStartIso;
+    const endDate = customEndDate ?? todayIso;
     const [years, setYears] = useState('5');
     const [months, setMonths] = useState('0');
     const [days, setDays] = useState('0');
@@ -575,6 +607,9 @@ function EOSCalculator() {
         });
     }, [salary, reason, mode, startDate, endDate, years, months, days]);
 
+    const fmtSar = (n: number) =>
+        n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     const handleCopyReport = () => {
         if (!res.valid) return;
         const report = [
@@ -582,15 +617,56 @@ function EOSCalculator() {
             `الأجر الفعلي الشهري: ${(parseFloat(salary) || 0).toLocaleString()} ر.س`,
             `مدة الخدمة: ${res.years} سنة و ${res.months} شهر و ${res.days} يوم (${res.totalDays} يوماً)`,
             `السند النظامي: ${res.legalArticleAr}`,
-            `استحقاق أول 5 سنوات: ${res.first5Amount.toLocaleString()} ر.س`,
-            `استحقاق ما بعد 5 سنوات: ${res.after5Amount.toLocaleString()} ر.س`,
-            `المكافأة الأساسية: ${res.baseReward.toLocaleString()} ر.س`,
+            ...(reason !== 'art53_probation'
+                ? [
+                      `استحقاق أول 5 سنوات: ${res.first5Amount.toLocaleString()} ر.س`,
+                      `استحقاق ما بعد 5 سنوات: ${res.after5Amount.toLocaleString()} ر.س`,
+                      `المكافأة الأساسية: ${res.baseReward.toLocaleString()} ر.س`,
+                  ]
+                : []),
             `نسبة الاستحقاق: ${res.multiplierPercent}% (${res.multiplierLabelAr})`,
             `صافي المكافأة المستحقة: ${res.netReward.toLocaleString()} ر.س`,
             `التفقيط: ${res.tafqeetAr}`,
-        ].join('\n');
+            res.noticeGuidanceAr ? `مهلة الإشعار: ${res.noticeGuidanceAr}` : '',
+        ]
+            .filter(Boolean)
+            .join('\n');
         copyText(report, 'تم نسخ تقرير مكافأة نهاية الخدمة');
     };
+
+    const eosChart = useMemo(() => {
+        if (!res.valid) return undefined;
+        if (res.yearlyProjection.length > 1) {
+            return {
+                kind: 'area' as const,
+                titleAr: 'تراكم مكافأة نهاية الخدمة عبر سنوات الخدمة',
+                xKey: 'labelAr',
+                unit: 'ر.س',
+                data: res.yearlyProjection.map((p) => ({
+                    labelAr: p.labelAr,
+                    cumulativeBase: p.cumulativeBase,
+                    cumulativeNet: p.cumulativeNet,
+                })),
+                series: [
+                    { dataKey: 'cumulativeBase', name: 'المكافأة الأساسية', color: '#64748B' },
+                    { dataKey: 'cumulativeNet', name: 'المستحق الصافي', color: '#14B8A6' },
+                ],
+            };
+        }
+        if (res.baseReward > 0) {
+            const deduction = Math.max(0, Math.round((res.baseReward - res.netReward) * 100) / 100);
+            return {
+                kind: 'donut' as const,
+                titleAr: 'تفصيل استحقاق مكافأة نهاية الخدمة',
+                unit: 'ر.س',
+                data: [
+                    { name: 'المستحق الصافي', value: res.netReward, color: '#14B8A6' },
+                    ...(deduction > 0 ? [{ name: 'الفرق غير المستحق', value: deduction, color: '#EF4444' }] : []),
+                ].filter((d) => d.value > 0),
+            };
+        }
+        return undefined;
+    }, [res]);
 
     const resultsPanel = res.valid ? (
         <div id="eos-print-sheet" className="space-y-4">
@@ -611,8 +687,7 @@ function EOSCalculator() {
             <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-2">
                 <div className="text-xs font-bold text-text-muted">صافي مكافأة نهاية الخدمة المستحقة</div>
                 <div className="text-3xl sm:text-4xl font-black font-mono text-brand-primary">
-                    {res.netReward.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                    <span className="text-base font-cairo">ر.س</span>
+                    {fmtSar(res.netReward)} <span className="text-base font-cairo">ر.س</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-primary/10 text-brand-primary border border-brand-primary/25">
@@ -629,6 +704,15 @@ function EOSCalculator() {
                 )}
             </div>
 
+            {res.withinProbationWindow && reason !== 'art53_probation' && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className="leading-relaxed font-medium">
+                        تنبيه المادة 53 المعدّلة: مدة الخدمة المدخلة (≤ 180 يوماً) تقع ضمن الحد الأقصى لفترة التجربة؛ إذا تضمن العقد شرط تجربة فلا تستحق مكافأة عند الإنهاء خلالها.
+                    </span>
+                </div>
+            )}
+
             <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
                 <div className="p-3 flex justify-between">
                     <span className="text-text-muted">مدة الخدمة الفعلية</span>
@@ -636,34 +720,89 @@ function EOSCalculator() {
                         {res.years} سنة و {res.months} شهر و {res.days} يوم ({res.totalDays} يوماً)
                     </span>
                 </div>
-                <div className="p-3 flex justify-between">
-                    <span className="text-text-muted">عن أول 5 سنوات (نصف راتب/سنة)</span>
-                    <span className="font-mono font-bold text-text-primary">
-                        {res.first5Amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س
-                    </span>
-                </div>
-                <div className="p-3 flex justify-between">
-                    <span className="text-text-muted">عن ما زاد على 5 سنوات (راتب كامل/سنة)</span>
-                    <span className="font-mono font-bold text-text-primary">
-                        {res.after5Amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س
-                    </span>
-                </div>
-                <div className="p-3 flex justify-between">
-                    <span className="text-text-muted">المكافأة الأساسية قبل النسبة</span>
-                    <span className="font-mono font-bold text-text-primary">
-                        {res.baseReward.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س
-                    </span>
-                </div>
+                {reason !== 'art53_probation' && (
+                    <>
+                        <div className="p-3 flex justify-between">
+                            <span className="text-text-muted">عن أول 5 سنوات (نصف راتب/سنة)</span>
+                            <span className="font-mono font-bold text-text-primary">{fmtSar(res.first5Amount)} ر.س</span>
+                        </div>
+                        <div className="p-3 flex justify-between">
+                            <span className="text-text-muted">عن ما زاد على 5 سنوات (راتب كامل/سنة)</span>
+                            <span className="font-mono font-bold text-text-primary">{fmtSar(res.after5Amount)} ر.س</span>
+                        </div>
+                        <div className="p-3 flex justify-between">
+                            <span className="text-text-muted">المكافأة الأساسية قبل النسبة</span>
+                            <span className="font-mono font-bold text-text-primary">{fmtSar(res.baseReward)} ر.س</span>
+                        </div>
+                    </>
+                )}
                 <div className="p-3 flex justify-between">
                     <span className="text-text-muted">حالة الاستحقاق</span>
                     <span className="font-bold text-brand-primary text-left">{res.multiplierLabelAr}</span>
                 </div>
             </div>
 
+            {res.noticeGuidanceAr && (
+                <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-text-primary">ضوابط مهلة الإشعار (تعديلات نظام العمل)</span>
+                        {res.noticePeriodDays.employerNotice > 0 && (
+                            <div className="flex items-center gap-1.5">
+                                <span className="px-2 py-0.5 rounded-full bg-brand-primary/10 text-brand-primary font-bold">
+                                    إشعار العامل: {res.noticePeriodDays.employeeNotice} يوماً
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold">
+                                    إشعار المنشأة: {res.noticePeriodDays.employerNotice} يوماً
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                    <p className="text-text-muted leading-relaxed">{res.noticeGuidanceAr}</p>
+                </div>
+            )}
+
+            <CalculatorSummaryExport
+                payload={{
+                    toolSlug: 'saudi-eos',
+                    titleAr: 'تقرير مكافأة نهاية الخدمة',
+                    subtitleAr: res.legalArticleAr,
+                    heroLabel: 'صافي المكافأة المستحقة',
+                    heroValue: `${fmtSar(res.netReward)} ر.س`,
+                    tafqeetAr: res.tafqeetAr || undefined,
+                    metrics: [
+                        { label: 'الأجر الفعلي الشهري', value: `${fmtSar(parseFloat(salary) || 0)} ر.س` },
+                        {
+                            label: 'مدة الخدمة',
+                            value: `${res.years} سنة و ${res.months} شهر و ${res.days} يوم (${res.totalDays} يوماً)`,
+                        },
+                        ...(reason !== 'art53_probation'
+                            ? [
+                                  { label: 'أول 5 سنوات', value: `${fmtSar(res.first5Amount)} ر.س` },
+                                  { label: 'ما زاد على 5 سنوات', value: `${fmtSar(res.after5Amount)} ر.س` },
+                                  { label: 'المكافأة الأساسية', value: `${fmtSar(res.baseReward)} ر.س` },
+                              ]
+                            : []),
+                        { label: 'نسبة الاستحقاق', value: `${res.multiplierPercent}%`, accent: true },
+                        { label: 'حالة الاستحقاق', value: res.multiplierLabelAr },
+                        ...(res.noticePeriodDays.employerNotice > 0
+                            ? [
+                                  {
+                                      label: 'مهلة الإشعار (المادة 75)',
+                                      value: `${res.noticePeriodDays.employeeNotice} يوم للعامل / ${res.noticePeriodDays.employerNotice} يوم للمنشأة`,
+                                  },
+                              ]
+                            : []),
+                    ],
+                    chart: eosChart,
+                    disclaimerAr: res.noticeGuidanceAr,
+                    filenameBase: 'ri88-saudi-eos',
+                }}
+            />
+
             <div className="grid grid-cols-2 gap-2.5">
-                <ToolButton type="button" size="sm" onClick={handleCopyReport} className="w-full">
+                <ToolButton type="button" size="sm" variant="secondary" onClick={handleCopyReport} className="w-full">
                     <Copy className="w-3.5 h-3.5" />
-                    <span>نسخ التقرير</span>
+                    <span>نسخ التقرير النصي</span>
                 </ToolButton>
                 <ToolButton type="button" size="sm" variant="secondary" onClick={() => window.print()} className="w-full">
                     <Printer className="w-3.5 h-3.5" />
@@ -672,7 +811,10 @@ function EOSCalculator() {
             </div>
         </div>
     ) : (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
+        <div
+            role="alert"
+            className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed"
+        >
             {res.error}
         </div>
     );
@@ -722,14 +864,14 @@ function EOSCalculator() {
                             <ToolInput
                                 type="date"
                                 value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
+                                onChange={(e) => setCustomStartDate(e.target.value)}
                             />
                         </ToolInputRow>
                         <ToolInputRow label="تاريخ نهاية الخدمة">
                             <ToolInput
                                 type="date"
                                 value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
+                                onChange={(e) => setCustomEndDate(e.target.value)}
                             />
                         </ToolInputRow>
                     </div>
@@ -779,6 +921,7 @@ function EOSCalculator() {
                         <option value="art87_female">إنهاء العاملة للعقد بسبب الزواج أو الإنجاب — المادة 87 (100%)</option>
                         <option value="art81_breach">ترك العامل العمل لإخلال صاحب العمل — المادة 81 (100%)</option>
                         <option value="art80_cause">فسخ العقد بموجب المادة 80 (فصل تأديبي — 0%)</option>
+                        <option value="art53_probation">إنهاء خلال فترة التجربة (حتى 180 يوماً) — المادة 53 المعدّلة (0%)</option>
                     </ToolSelect>
                 </ToolInputRow>
             </div>
@@ -787,35 +930,97 @@ function EOSCalculator() {
 }
 
 // ------------------------------------------------------------------
-// 3. Saudi Vacation Calculator (saudi-vacation)
+// 3. Saudi Vacation & Statutory Leaves Calculator (saudi-vacation)
 // ------------------------------------------------------------------
 function VacationCalculator() {
     const [salary, setSalary] = useState('9000');
     const [days, setDays] = useState('21');
-    const [startDate, setStartDate] = useState('2026-06-01');
+    const [leaveType, setLeaveType] = useState<SaudiLeaveType>('annual');
+    const todayIso = useClientTodayIso();
+    const [customStartDate, setCustomStartDate] = useState<string | null>(null);
+    const startDate = customStartDate ?? todayIso;
     const [serviceYears, setServiceYears] = useState<'under5' | '5plus'>('under5');
 
-    useEffect(() => {
-        setStartDate(formatIsoDateLocal(new Date()));
-    }, []);
+    const handleLeaveTypeChange = (next: SaudiLeaveType) => {
+        setLeaveType(next);
+        switch (next) {
+            case 'annual':
+                setDays(serviceYears === '5plus' ? '30' : '21');
+                break;
+            case 'maternity':
+                setDays('84');
+                break;
+            case 'marriage':
+            case 'bereavement_close':
+                setDays('5');
+                break;
+            case 'paternity':
+            case 'bereavement_sibling':
+                setDays('3');
+                break;
+            case 'encashment':
+                break;
+        }
+    };
+
+    const parsedSalary = parseFloat(salary) || 0;
+    const parsedDays = parseFloat(days) || 0;
 
     const res = useMemo(
         () =>
             calculateSaudiVacation({
-                salary: parseFloat(salary) || 0,
-                days: parseFloat(days) || 0,
-                startDate,
+                salary: parsedSalary,
+                days: parsedDays,
+                startDate: leaveType === 'encashment' ? undefined : startDate,
                 serviceYears,
+                leaveType,
             }),
-        [salary, days, startDate, serviceYears]
+        [parsedSalary, parsedDays, startDate, serviceYears, leaveType]
     );
+
+    const fmtSar = (n: number) =>
+        n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const vacChart = useMemo(() => {
+        if (!res.valid) return undefined;
+        if (leaveType === 'encashment') {
+            return {
+                kind: 'donut' as const,
+                titleAr: 'توزيع بدل الإجازة مقارنة بالراتب الشهري',
+                unit: 'ر.س',
+                data: [
+                    { name: 'تعويض الإجازة المستحق', value: res.vacationPay, color: '#14B8A6' },
+                    { name: 'الراتب الشهري المرجعي', value: parsedSalary, color: '#6366F1' },
+                ].filter((d) => d.value > 0),
+            };
+        }
+        const extraDays = Math.max(0, Math.round((parsedDays - res.statutoryDays) * 100) / 100);
+        return {
+            kind: 'donut' as const,
+            titleAr: 'توزيع رصيد أيام الإجازة',
+            unit: 'يوم',
+            data: [
+                {
+                    name: 'أيام الإجازة المطلوبة',
+                    value: Math.min(parsedDays, res.statutoryDays || parsedDays),
+                    color: '#14B8A6',
+                },
+                ...(res.remainingBalance > 0
+                    ? [{ name: 'الرصيد المتبقي', value: res.remainingBalance, color: '#10B981' }]
+                    : []),
+                ...(extraDays > 0
+                    ? [{ name: 'أيام إضافية فوق الاستحقاق', value: extraDays, color: '#F59E0B' }]
+                    : []),
+            ].filter((d) => d.value > 0),
+        };
+    }, [leaveType, parsedDays, parsedSalary, res]);
 
     const resultsPanel = res.valid ? (
         <div className="space-y-4">
             <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
                 <div className="text-xs font-bold text-text-muted">راتب / بدل الإجازة المستحق</div>
                 <div className="text-3xl font-black font-mono text-brand-primary">
-                    {res.vacationPay.toLocaleString('en-US', { minimumFractionDigits: 2 })} ر.س
+                    {fmtSar(res.vacationPay)} ر.س
                 </div>
                 <div className="text-xs text-text-muted">الأجر اليومي: {res.dailyWage.toFixed(2)} ر.س</div>
                 {res.tafqeetAr && (
@@ -826,15 +1031,19 @@ function VacationCalculator() {
             </div>
 
             <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-base text-xs">
-                <div className="p-3 flex justify-between">
-                    <span className="text-text-muted">الاستحقاق السنوي (المادة 109)</span>
-                    <span className="font-bold text-text-primary">{res.annualEntitlement} يوماً</span>
+                <div className="p-3 flex justify-between gap-2">
+                    <span className="text-text-muted">
+                        {res.leaveTitleAr} ({res.legalArticleAr})
+                    </span>
+                    <span className="font-bold text-text-primary shrink-0">{res.statutoryDays} يوماً</span>
                 </div>
-                <div className="p-3 flex justify-between">
-                    <span className="text-text-muted">الرصيد المتبقي بعد الإجازة</span>
-                    <span className="font-bold text-emerald-600">{res.remainingBalance} يوماً</span>
-                </div>
-                {res.returnDateGregorianAr ? (
+                {leaveType !== 'encashment' && (
+                    <div className="p-3 flex justify-between">
+                        <span className="text-text-muted">الرصيد المتبقي بعد الإجازة</span>
+                        <span className="font-bold text-emerald-600">{res.remainingBalance} يوماً</span>
+                    </div>
+                )}
+                {leaveType !== 'encashment' && res.returnDateGregorianAr ? (
                     <>
                         <div className="p-3 flex justify-between">
                             <span className="text-text-muted">تاريخ العودة للعمل (ميلادي)</span>
@@ -847,12 +1056,51 @@ function VacationCalculator() {
                             <span className="font-bold text-brand-primary">{res.returnDateHijriAr}</span>
                         </div>
                     </>
-                ) : startDate ? (
+                ) : leaveType !== 'encashment' && startDate ? (
                     <div className="p-3 text-amber-600 font-bold">
                         تاريخ العودة خارج النطاق المدعوم للتقويم (يرجى إدخال عدد أيام واقعي).
                     </div>
                 ) : null}
             </div>
+
+            <div className="p-3 rounded-xl bg-surface-base border border-border-subtle text-xs text-text-muted leading-relaxed">
+                <span className="font-bold text-brand-primary">الضابط النظامي: </span>
+                {res.policyNoteAr}
+            </div>
+
+            <CalculatorSummaryExport
+                payload={{
+                    toolSlug: 'saudi-vacation',
+                    titleAr: 'حساب إجازة نظام العمل السعودي',
+                    subtitleAr: `${res.leaveTitleAr} — ${res.legalArticleAr}`,
+                    heroLabel: 'راتب / بدل الإجازة المستحق',
+                    heroValue: `${fmtSar(res.vacationPay)} ر.س`,
+                    tafqeetAr: res.tafqeetAr || undefined,
+                    metrics: [
+                        { label: 'نوع الإجازة', value: res.leaveTitleAr },
+                        { label: 'الأجر اليومي', value: `${fmtSar(res.dailyWage)} ر.س` },
+                        { label: 'عدد الأيام', value: `${parsedDays} يوماً` },
+                        { label: 'الاستحقاق النظامي', value: `${res.statutoryDays} يوماً` },
+                        { label: 'الرصيد المتبقي', value: `${res.remainingBalance} يوماً` },
+                        ...(res.returnDateGregorianAr
+                            ? [
+                                  {
+                                      label: 'تاريخ العودة (ميلادي)',
+                                      value: `${res.returnWeekdayAr}، ${res.returnDateGregorianAr}`,
+                                  },
+                                  {
+                                      label: 'تاريخ العودة (هجري)',
+                                      value: res.returnDateHijriAr ?? '',
+                                      accent: true,
+                                  },
+                              ]
+                            : []),
+                    ],
+                    chart: vacChart,
+                    disclaimerAr: res.policyNoteAr,
+                    filenameBase: 'ri88-saudi-vacation',
+                }}
+            />
         </div>
     ) : (
         <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 text-xs font-bold">
@@ -863,38 +1111,56 @@ function VacationCalculator() {
     return (
         <ToolShell results={resultsPanel}>
             <div className="space-y-4">
-                <ToolInputRow label="مدة الخدمة لدى صاحب العمل (المادة 109)">
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setServiceYears('under5');
-                                setDays('21');
-                            }}
-                            className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
-                                serviceYears === 'under5'
-                                    ? 'bg-brand-primary text-white border-brand-primary'
-                                    : 'bg-surface-base text-text-muted border-border-subtle'
-                            }`}
-                        >
-                            أقل من 5 سنوات (21 يوماً)
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setServiceYears('5plus');
-                                setDays('30');
-                            }}
-                            className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
-                                serviceYears === '5plus'
-                                    ? 'bg-brand-primary text-white border-brand-primary'
-                                    : 'bg-surface-base text-text-muted border-border-subtle'
-                            }`}
-                        >
-                            5 سنوات فأكثر (30 يوماً)
-                        </button>
-                    </div>
+                <ToolInputRow label="نوع الإجازة (نظام العمل السعودي المعدّل 2025–2027)">
+                    <ToolSelect
+                        value={leaveType}
+                        onChange={(e) => handleLeaveTypeChange(e.target.value as SaudiLeaveType)}
+                        title="نوع الإجازة"
+                    >
+                        <option value="annual">إجازة سنوية اعتيادية — المادة 109 (21 أو 30 يوماً)</option>
+                        <option value="maternity">إجازة الوضع للمرأة العاملة — المادة 151 المعدّلة (12 أسبوعاً / 84 يوماً)</option>
+                        <option value="marriage">إجازة زواج — المادة 113 (5 أيام)</option>
+                        <option value="paternity">إجازة مولود للأب — المادة 113 (3 أيام)</option>
+                        <option value="bereavement_close">إجازة وفاة (الزوج/الأصول/الفروع) — المادة 113 (5 أيام)</option>
+                        <option value="bereavement_sibling">إجازة وفاة الأخ أو الأخت — المادة 113 المعدّلة (3 أيام)</option>
+                        <option value="encashment">تعويض رصيد الإجازات عند نهاية الخدمة — المادة 111</option>
+                    </ToolSelect>
                 </ToolInputRow>
+
+                {(leaveType === 'annual' || leaveType === 'encashment') && (
+                    <ToolInputRow label="مدة الخدمة لدى صاحب العمل (المادة 109)">
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setServiceYears('under5');
+                                    if (leaveType === 'annual') setDays('21');
+                                }}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                                    serviceYears === 'under5'
+                                        ? 'bg-brand-primary text-white border-brand-primary'
+                                        : 'bg-surface-base text-text-muted border-border-subtle'
+                                }`}
+                            >
+                                أقل من 5 سنوات (21 يوماً)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setServiceYears('5plus');
+                                    if (leaveType === 'annual') setDays('30');
+                                }}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                                    serviceYears === '5plus'
+                                        ? 'bg-brand-primary text-white border-brand-primary'
+                                        : 'bg-surface-base text-text-muted border-border-subtle'
+                                }`}
+                            >
+                                5 سنوات فأكثر (30 يوماً)
+                            </button>
+                        </div>
+                    </ToolInputRow>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <ToolInputRow label="الراتب الشهري الإجمالي (ر.س)">
@@ -906,7 +1172,13 @@ function VacationCalculator() {
                             dir="ltr"
                         />
                     </ToolInputRow>
-                    <ToolInputRow label="عدد أيام الإجازة المطلوبة">
+                    <ToolInputRow
+                        label={
+                            leaveType === 'encashment'
+                                ? 'عدد أيام الرصيد المتبقي للتعويض'
+                                : 'عدد أيام الإجازة المطلوبة'
+                        }
+                    >
                         <ToolInput
                             type="number"
                             min={1}
@@ -917,13 +1189,15 @@ function VacationCalculator() {
                     </ToolInputRow>
                 </div>
 
-                <ToolInputRow label="تاريخ بداية الإجازة (لحساب تاريخ المباشرة)">
-                    <ToolInput
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                    />
-                </ToolInputRow>
+                {leaveType !== 'encashment' && (
+                    <ToolInputRow label="تاريخ بداية الإجازة (لحساب تاريخ المباشرة)">
+                        <ToolInput
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => setCustomStartDate(e.target.value)}
+                        />
+                    </ToolInputRow>
+                )}
             </div>
         </ToolShell>
     );
@@ -1201,11 +1475,12 @@ function TafqeetTool() {
 // 6. Saudi National & Islamic Events Live Countdown (saudi-events)
 // ------------------------------------------------------------------
 function SaudiEvents() {
-    const [now, setNow] = useState<Date | null>(null);
+    const initialNow = useClientNowDate();
+    const [tickNow, setTickNow] = useState<Date | null>(null);
+    const now = tickNow ?? initialNow;
 
     useEffect(() => {
-        setNow(new Date());
-        const timer = setInterval(() => setNow(new Date()), 1000);
+        const timer = setInterval(() => setTickNow(new Date()), 1000);
         return () => clearInterval(timer);
     }, []);
 
@@ -1339,7 +1614,14 @@ function RETTCalculator() {
     return (
         <ToolShell
             results={
-                res.propertyPrice > 0 ? (
+                res.valid === false ? (
+                    <div
+                        role="alert"
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                    >
+                        {res.error || 'القيم المدخلة تتجاوز النطاق الرياضي المدعوم'}
+                    </div>
+                ) : res.propertyPrice > 0 ? (
                     <div className="space-y-4">
                         <div className="p-5 rounded-2xl bg-surface-base border border-brand-primary/30 text-center space-y-1.5">
                             <div className="text-xs font-bold text-text-muted">الإجمالي الكلي المطلوب سداده</div>
@@ -1435,7 +1717,7 @@ function RETTCalculator() {
 }
 
 // ------------------------------------------------------------------
-// Router Switch (All 8 Surviving Saudi Slugs Explicitly Routed)
+// Router Switch (All 13 Saudi Slugs Explicitly Routed)
 // ------------------------------------------------------------------
 export default function SaudiTools({ toolId }: ToolProps) {
     switch (toolId) {
@@ -1455,6 +1737,16 @@ export default function SaudiTools({ toolId }: ToolProps) {
             return <TafqeetTool />;
         case 'saudi-rett':
             return <RETTCalculator />;
+        case 'cv-builder':
+            return <CvBuilderTool />;
+        case 'saudi-quote-receipt':
+            return <SaudiQuoteReceiptTool />;
+        case 'saudi-car-lease':
+            return <SaudiCarLeaseTool />;
+        case 'saudi-inheritance':
+            return <SaudiInheritanceTool />;
+        case 'saudi-pdpl-policy':
+            return <SaudiPdplTool />;
         default:
             return null;
     }

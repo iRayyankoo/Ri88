@@ -18,13 +18,13 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({
     onApprove,
     onReject
 }) => {
-    const pendingOpps = opportunities.filter(o => o.requiresApproval && (o as any).approvalStatus === 'PENDING');
-    const pendingTasks = tasks.filter(t => t.requiresApproval && (t as any).approvalStatus === 'PENDING');
+    const pendingOpps = opportunities.filter(o => o.requiresApproval && o.approvalStatus === 'PENDING');
+    const pendingTasks = tasks.filter(t => t.requiresApproval && t.approvalStatus === 'PENDING');
     
     const allPending = [
         ...pendingOpps.map(o => ({ ...o, type: 'OPPORTUNITY' as const })),
         ...pendingTasks.map(t => ({ ...t, type: 'TASK' as const }))
-    ].sort((a, b) => new Date((b as any).createdAt || 0).getTime() - new Date((a as any).createdAt || 0).getTime());
+    ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">

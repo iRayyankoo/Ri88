@@ -98,12 +98,12 @@ describe('Suite 5 — Developer Utilities (JSON, Regex, JWT, CSPRNG Password/UUI
             const now = 1_700_000_000_000;
             const validTok = makeJwt(
                 { alg: 'HS256', typ: 'JWT' },
-                { name: 'ريان الدحيان', iat: 1_699_999_000, nbf: 1_699_999_500, exp: 1_700_003_600 }
+                { name: 'سارة العتيبي', iat: 1_699_999_000, nbf: 1_699_999_500, exp: 1_700_003_600 }
             );
             const resValid = decodeJwt(validTok, now);
             expect(resValid.valid).toBe(true);
             if (resValid.valid) {
-                expect(resValid.payload.name).toBe('ريان الدحيان');
+                expect(resValid.payload.name).toBe('سارة العتيبي');
                 expect(resValid.status).toBe('valid');
                 expect(resValid.isAlgNone).toBe(false);
             }

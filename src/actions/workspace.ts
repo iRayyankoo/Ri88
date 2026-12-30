@@ -1,13 +1,15 @@
 "use server";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import type { WorkspaceBranding, WorkspaceCustomFieldsDefinition } from "@/types/crm";
 
 export const updateWorkspaceSettings = async (
     workspaceId: string,
     data: {
-        branding?: any;
-        customFieldsDefinition?: any;
+        branding?: WorkspaceBranding;
+        customFieldsDefinition?: WorkspaceCustomFieldsDefinition;
     }
 ) => {
     const user = await currentUser();
@@ -33,8 +35,8 @@ export const updateWorkspaceSettings = async (
         const updatedWorkspace = await db.workspace.update({
             where: { id: workspaceId },
             data: {
-                branding: data.branding !== undefined ? data.branding : undefined,
-                customFieldsDefinition: data.customFieldsDefinition !== undefined ? data.customFieldsDefinition : undefined,
+                branding: data.branding !== undefined ? (data.branding as unknown as Prisma.InputJsonValue) : undefined,
+                customFieldsDefinition: data.customFieldsDefinition !== undefined ? (data.customFieldsDefinition as unknown as Prisma.InputJsonValue) : undefined,
             }
         });
 

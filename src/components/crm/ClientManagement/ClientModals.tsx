@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Users, Plus, Pencil } from 'lucide-react';
-import { Client } from '@/types/crm';
+import type { CustomFieldDefinition, WorkspaceCustomFieldsDefinition } from '@/types/crm';
 
 interface NewClientModalProps {
     isOpen: boolean;
@@ -16,7 +16,7 @@ interface NewClientModalProps {
     phone: string;
     setPhone: (val: string) => void;
     interest: string;
-    setInterest: (val: any) => void;
+    setInterest: (val: 'INVESTOR' | 'BUYER' | '') => void;
     location: string;
     setLocation: (val: string) => void;
     propertyType: string;
@@ -25,9 +25,9 @@ interface NewClientModalProps {
     setFinancial: (val: string) => void;
     source: string;
     setSource: (val: string) => void;
-    customFieldsDefinition?: any;
-    metadata: Record<string, any>;
-    setMetadata: (val: Record<string, any>) => void;
+    customFieldsDefinition?: WorkspaceCustomFieldsDefinition;
+    metadata: Record<string, string>;
+    setMetadata: (val: Record<string, string>) => void;
 }
 
 export const NewClientModal: React.FC<NewClientModalProps> = ({
@@ -123,7 +123,7 @@ export const NewClientModal: React.FC<NewClientModalProps> = ({
                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">نوع الاهتمام</label>
                                     <select 
                                         value={interest}
-                                        onChange={(e) => setInterest(e.target.value)}
+                                        onChange={(e) => setInterest(e.target.value as 'INVESTOR' | 'BUYER' | '')}
                                         className="w-full bg-surface-raised border border-border-subtle rounded-2xl px-5 py-4 text-sm font-bold text-white outline-none focus:border-brand-primary/40 transition-all cursor-pointer appearance-none text-right"
                                     >
                                         <option value="" className="bg-surface-base">اختر النوع</option>
@@ -185,7 +185,7 @@ export const NewClientModal: React.FC<NewClientModalProps> = ({
                                         <h3 className="text-xs font-black text-white/70 uppercase tracking-widest">حقول إضافية</h3>
                                     </div>
                                     <div className="grid grid-cols-2 gap-6">
-                                        {clientFields.map((field: any, idx: number) => (
+                                        {clientFields.map((field: CustomFieldDefinition, idx: number) => (
                                             <div key={idx} className="space-y-2 text-right">
                                                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">{field.label}</label>
                                                 <input 
@@ -237,7 +237,7 @@ interface EditClientModalProps {
     phone: string;
     setPhone: (val: string) => void;
     interest: string;
-    setInterest: (val: any) => void;
+    setInterest: (val: 'INVESTOR' | 'BUYER' | '') => void;
     location: string;
     setLocation: (val: string) => void;
     propertyType: string;
@@ -248,9 +248,9 @@ interface EditClientModalProps {
     setSource: (val: string) => void;
     status: string;
     setStatus: (val: string) => void;
-    customFieldsDefinition?: any;
-    metadata: Record<string, any>;
-    setMetadata: (val: Record<string, any>) => void;
+    customFieldsDefinition?: WorkspaceCustomFieldsDefinition;
+    metadata: Record<string, string>;
+    setMetadata: (val: Record<string, string>) => void;
 }
 
 export const EditClientModal: React.FC<EditClientModalProps> = ({
@@ -363,7 +363,7 @@ export const EditClientModal: React.FC<EditClientModalProps> = ({
                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">نوع الاهتمام</label>
                                     <select 
                                         value={interest}
-                                        onChange={(e) => setInterest(e.target.value)}
+                                        onChange={(e) => setInterest(e.target.value as 'INVESTOR' | 'BUYER' | '')}
                                         className="w-full bg-surface-raised border border-border-subtle rounded-2xl px-5 py-4 text-sm font-bold text-white outline-none focus:border-brand-primary/40 transition-all cursor-pointer appearance-none text-right"
                                     >
                                         <option value="" className="bg-surface-base">اختر النوع</option>
@@ -425,7 +425,7 @@ export const EditClientModal: React.FC<EditClientModalProps> = ({
                                         <h3 className="text-xs font-black text-white/70 uppercase tracking-widest">حقول إضافية</h3>
                                     </div>
                                     <div className="grid grid-cols-2 gap-6">
-                                        {clientFields.map((field: any, idx: number) => (
+                                        {clientFields.map((field: CustomFieldDefinition, idx: number) => (
                                             <div key={idx} className="space-y-2 text-right">
                                                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">{field.label}</label>
                                                 <input 

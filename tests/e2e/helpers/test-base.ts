@@ -432,7 +432,9 @@ export async function clickAndCaptureDownload(
 
   try {
     const candidates = area
-      .locator('button:not([data-pipeline-target]), a:not([data-pipeline-target])')
+      .locator(
+        'button:not([data-pipeline-target]):not([role="tab"]), a:not([data-pipeline-target]):not([role="tab"])'
+      )
       .filter({ hasText: fallbackDownloadRegex })
       .filter({ hasNotText: DOWNLOAD_BUTTON_EXCLUDE_REGEX });
 
@@ -1272,4 +1274,174 @@ export const test = base.extend<E2EFixtures>({
   ],
 });
 
+export async function installClipboardCapture(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const win = window as unknown as { __ri88ClipboardHistory?: string[] };
+    win.__ri88ClipboardHistory = [];
+    const record = (text: string): void => {
+      win.__ri88ClipboardHistory?.push(String(text));
+    };
+    const stub = {
+      writeText: async (text: string): Promise<void> => {
+        record(text);
+      },
+      readText: async (): Promise<string> => {
+        const list = win.__ri88ClipboardHistory ?? [];
+        return list.length > 0 ? list[list.length - 1] : '';
+      },
+    };
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: stub,
+        configurable: true,
+      });
+    } catch {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText = stub.writeText;
+      }
+    }
+    const origExecCommand = document.execCommand?.bind(document);
+    if (origExecCommand) {
+      document.execCommand = (cmd: string, showUI?: boolean, value?: string): boolean => {
+        if (cmd.toLowerCase() === 'copy') {
+          const active = document.activeElement;
+          const sel = window.getSelection()?.toString() ?? '';
+          const val =
+            active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement
+              ? active.value
+              : sel;
+          if (val) record(val);
+        }
+        return origExecCommand(cmd, showUI, value);
+      };
+    }
+  });
+}
+
+export async function readCapturedClipboard(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const win = window as unknown as { __ri88ClipboardHistory?: string[] };
+    return [...(win.__ri88ClipboardHistory ?? [])];
+  });
+}
+
+export async function assertRechartsSvgRendered(
+  area: Locator,
+  minWidth = 100,
+  minHeight = 80,
+  timeoutMs = 15_000
+): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        area.evaluate(
+          (root, { minW, minH }) => {
+            const svgs = Array.from(
+              root.querySelectorAll(
+                'svg.recharts-surface, .recharts-wrapper svg, .recharts-responsive-container svg'
+              )
+            );
+            return svgs.some((el) => {
+              if (!(el instanceof SVGElement)) return false;
+              if (el.closest('button') || el.closest('a')) return false;
+              const cls = el.getAttribute('class') ?? '';
+              if (cls.includes('lucide')) return false;
+              const style = window.getComputedStyle(el);
+              if (style.display === 'none' || style.visibility === 'hidden') return false;
+              const rect = el.getBoundingClientRect();
+              if (rect.width <= minW || rect.height <= minH) return false;
+              return el.querySelectorAll('path, rect, circle, polygon, line').length >= 1;
+            });
+          },
+          { minW: minWidth, minH: minHeight }
+        ),
+      {
+        timeout: timeoutMs,
+        message: `Expected rendered Recharts <svg> with width > ${minWidth}px and height > ${minHeight}px`,
+      }
+    )
+    .toBe(true);
+}
+
+export async function generateSyntheticWebmInBrowser(
+  page: Page,
+  opts: { width?: number; height?: number; fps?: number; durationMs?: number } = {}
+): Promise<Buffer> {
+  const width = opts.width ?? 160;
+  const height = opts.height ?? 120;
+  const fps = opts.fps ?? 15;
+  const durationMs = opts.durationMs ?? 800;
+
+  const bytes = await page.evaluate(
+    async ({ w, h, frameRate, durMs }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('2D canvas context unavailable');
+
+      const mimeCandidates = [
+        'video/webm;codecs=vp8',
+        'video/webm;codecs=vp9',
+        'video/webm',
+      ];
+      const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+      const stream = canvas.captureStream(frameRate);
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 250_000 })
+        : new MediaRecorder(stream);
+
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const done = new Promise<Blob>((resolve, reject) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
+        recorder.onerror = () => reject(new Error('MediaRecorder failed'));
+      });
+
+      let frame = 0;
+      const drawFrame = (): void => {
+        ctx.fillStyle = frame % 2 === 0 ? '#0D9488' : '#1E40AF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#F59E0B';
+        const x = (frame * 12) % Math.max(1, w - 40);
+        ctx.fillRect(x, Math.floor(h / 3), 40, 40);
+        frame += 1;
+      };
+
+      drawFrame();
+      recorder.start(100);
+      const intervalId = window.setInterval(drawFrame, Math.round(1000 / frameRate));
+      await new Promise((r) => window.setTimeout(r, durMs));
+      window.clearInterval(intervalId);
+      recorder.stop();
+      for (const track of stream.getTracks()) track.stop();
+
+      const blob = await done;
+      const arr = new Uint8Array(await blob.arrayBuffer());
+      return Array.from(arr);
+    },
+    { w: width, h: height, frameRate: fps, durMs: durationMs }
+  );
+
+  const buf = Buffer.from(bytes);
+  expect(buf.length, 'Expected non-empty synthetic WebM video buffer').toBeGreaterThan(500);
+  expect(buf.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe(true);
+  return buf;
+}
+
+export async function assertZeroHorizontalOverflow(page: Page, label?: string): Promise<void> {
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(
+    dims.scrollWidth,
+    `Horizontal overflow${label ? ` (${label})` : ''}: scrollWidth=${dims.scrollWidth} > clientWidth=${dims.clientWidth}`
+  ).toBeLessThanOrEqual(dims.clientWidth + 2);
+}
+
 export { expect };
+

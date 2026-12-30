@@ -408,3 +408,195 @@ describe('Saudi Vacation, Invoice Totals, RETT & Upcoming Events', () => {
         expect(nanVat.grandTotal).toBe(115);
     });
 });
+
+describe('M2 — Saudi Labor Law 2025-2027 Updates (Art. 53, Art. 75, Art. 113, Art. 151)', () => {
+    it('supports Art. 53 180-day probation reason, withinProbationWindow flag, notice guidance, and yearlyProjection', () => {
+        const prob = calculateSaudiEOS({
+            salary: 12000,
+            mode: 'manual',
+            years: 0,
+            months: 5,
+            days: 0,
+            reason: 'art53_probation',
+        });
+        expect(prob.valid).toBe(true);
+        expect(prob.netReward).toBe(0);
+        expect(prob.multiplier).toBe(0);
+        expect(prob.withinProbationWindow).toBe(true);
+        expect(prob.legalArticleAr).toContain('53');
+        expect(prob.noticePeriodDays).toEqual({ employeeNotice: 0, employerNotice: 0 });
+        expect(prob.yearlyProjection.length).toBeGreaterThan(0);
+
+        // Non-probation reason with <= 180 days still calculates reward while flagging withinProbationWindow
+        const shortEmp = calculateSaudiEOS({
+            salary: 10000,
+            mode: 'manual',
+            years: 0,
+            months: 0,
+            days: 180,
+            reason: 'art84_employer',
+        });
+        expect(shortEmp.withinProbationWindow).toBe(true);
+        expect(shortEmp.netReward).toBeGreaterThan(0);
+        expect(shortEmp.noticePeriodDays).toEqual({ employeeNotice: 30, employerNotice: 60 });
+        expect(shortEmp.noticeGuidanceAr).toContain('75');
+
+        // 7-year resignation yearly projection matches Art. 85 milestones
+        const resign7 = calculateSaudiEOS({
+            salary: 10000,
+            mode: 'manual',
+            years: 7,
+            months: 0,
+            days: 0,
+            reason: 'art85_resign',
+        });
+        expect(resign7.withinProbationWindow).toBe(false);
+        expect(resign7.yearlyProjection).toHaveLength(7);
+        expect(resign7.yearlyProjection[0].cumulativeNet).toBe(0); // year 1: <2y -> 0%
+        expect(resign7.yearlyProjection[2].cumulativeNet).toBe(5000); // year 3: 1/3 of 15,000
+        expect(resign7.yearlyProjection[6].cumulativeNet).toBe(resign7.netReward);
+    });
+
+    it('supports all 7 Saudi Labor Law statutory leave types including Art. 151 12-week maternity & Art. 113 sibling bereavement', () => {
+        const mat = calculateSaudiVacation({
+            salary: 9000,
+            days: 84,
+            startDate: '2027-01-01',
+            leaveType: 'maternity',
+        });
+        expect(mat.valid).toBe(true);
+        expect(mat.leaveType).toBe('maternity');
+        expect(mat.statutoryDays).toBe(84);
+        expect(mat.vacationPay).toBe(25200);
+        expect(mat.remainingBalance).toBe(0);
+        expect(mat.legalArticleAr).toContain('151');
+        expect(mat.returnDateIso).toBe('2027-03-26');
+
+        const sibling = calculateSaudiVacation({
+            salary: 9000,
+            days: 3,
+            startDate: '2027-02-01',
+            leaveType: 'bereavement_sibling',
+        });
+        expect(sibling.statutoryDays).toBe(3);
+        expect(sibling.vacationPay).toBe(900);
+        expect(sibling.legalArticleAr).toContain('113');
+
+        const marriage = calculateSaudiVacation({ salary: 9000, days: 5, leaveType: 'marriage' });
+        expect(marriage.statutoryDays).toBe(5);
+        expect(marriage.remainingBalance).toBe(0);
+
+        const paternity = calculateSaudiVacation({ salary: 9000, days: 3, leaveType: 'paternity' });
+        expect(paternity.statutoryDays).toBe(3);
+
+        const close = calculateSaudiVacation({ salary: 9000, days: 5, leaveType: 'bereavement_close' });
+        expect(close.statutoryDays).toBe(5);
+
+        const encash = calculateSaudiVacation({
+            salary: 9000,
+            days: 15,
+            startDate: '2027-01-01',
+            leaveType: 'encashment',
+        });
+        expect(encash.valid).toBe(true);
+        expect(encash.vacationPay).toBe(4500);
+        expect(encash.remainingBalance).toBe(0);
+        expect(encash.returnDateIso).toBeNull();
+        expect(encash.legalArticleAr).toContain('111');
+    });
+
+    it('reconciles calculateSaudiEOS yearlyProjection terminal point with exact netReward across leap years', () => {
+        const leapCases: Array<{
+            startDate: string;
+            endDate: string;
+            reason: 'art85_resign' | 'art84_employer';
+            expectedNet: number;
+        }> = [
+            { startDate: '2024-01-01', endDate: '2025-12-31', reason: 'art85_resign', expectedNet: 0 },
+            { startDate: '2021-01-01', endDate: '2025-12-31', reason: 'art85_resign', expectedNet: 8333.33 },
+            { startDate: '2016-01-01', endDate: '2025-12-31', reason: 'art85_resign', expectedNet: 50036.53 },
+            { startDate: '2020-01-01', endDate: '2025-01-01', reason: 'art84_employer', expectedNet: 25054.79 },
+        ];
+
+        for (const c of leapCases) {
+            const res = calculateSaudiEOS({
+                salary: 10000,
+                mode: 'dates',
+                startDate: c.startDate,
+                endDate: c.endDate,
+                reason: c.reason,
+            });
+            expect(res.valid).toBe(true);
+            expect(res.netReward).toBe(c.expectedNet);
+            expect(res.yearlyProjection.length).toBeGreaterThan(0);
+            const last = res.yearlyProjection[res.yearlyProjection.length - 1];
+            expect(last.cumulativeNet).toBe(res.netReward);
+            expect(last.cumulativeBase).toBe(res.baseReward);
+        }
+    });
+
+    it('Tier 5: enforces Art. 53 180-day probation cap (180d valid vs 181d/5y rejected) and guards 1e307 overflow in EOS & invoices', () => {
+        const at180 = calculateSaudiEOS({
+            salary: 10000,
+            mode: 'manual',
+            years: 0,
+            months: 0,
+            days: 180,
+            reason: 'art53_probation',
+        });
+        expect(at180.valid).toBe(true);
+        expect(at180.withinProbationWindow).toBe(true);
+        expect(at180.netReward).toBe(0);
+
+        const at181 = calculateSaudiEOS({
+            salary: 10000,
+            mode: 'manual',
+            years: 0,
+            months: 0,
+            days: 181,
+            reason: 'art53_probation',
+        });
+        expect(at181.valid).toBe(false);
+        expect(at181.error).toContain('180');
+
+        const fiveYearsProb = calculateSaudiEOS({
+            salary: 10000,
+            mode: 'dates',
+            startDate: '2022-01-01',
+            endDate: '2027-01-01',
+            reason: 'art53_probation',
+        });
+        expect(fiveYearsProb.valid).toBe(false);
+        expect(fiveYearsProb.error).toContain('53');
+
+        const eosOverflow = calculateSaudiEOS({
+            salary: 1e307,
+            mode: 'manual',
+            years: 5,
+            months: 0,
+            days: 0,
+            reason: 'art84_employer',
+        });
+        expect(eosOverflow.valid).toBe(false);
+        expect(Number.isFinite(eosOverflow.netReward)).toBe(true);
+
+        const invOverflow = calculateInvoiceTotals(
+            [{ id: '1', desc: 'بند ضخم', qty: 1e307, unitPrice: 100, discount: 0 }],
+            { includeVat: true, vatRate: 15 }
+        );
+        expect(invOverflow.valid).toBe(false);
+        expect(Number.isFinite(invOverflow.grandTotal)).toBe(true);
+        expect(invOverflow.grandTotal).toBe(0);
+
+        const rettOverflow = calculateSaudiRett({
+            propertyPrice: 1e307,
+            isFirstHome: true,
+            includeBrokerage: true,
+        });
+        expect(rettOverflow.valid).toBe(false);
+        expect(rettOverflow.error).toBeTruthy();
+        expect(Number.isFinite(rettOverflow.totalPayable)).toBe(true);
+        expect(rettOverflow.totalPayable).toBe(0);
+    });
+});
+

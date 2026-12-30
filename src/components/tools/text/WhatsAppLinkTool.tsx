@@ -16,25 +16,24 @@ export function WhatsAppLinkTool() {
     const [countryCode, setCountryCode] = useState('966');
     const [rawPhone, setRawPhone] = useState('0551234567');
     const [message, setMessage] = useState('السلام عليكم، أود الاستفسار عن خدماتكم.');
-    const [qrDataUrl, setQrDataUrl] = useState<string>('');
+    const [qrState, setQrState] = useState<{ key: string; url: string }>({ key: '', url: '' });
 
     const { link, phone } = useMemo(
         () => buildWhatsAppLink(rawPhone, message, countryCode),
         [countryCode, message, rawPhone]
     );
 
+    const qrDataUrl = link && qrState.key === link ? qrState.url : '';
+
     useEffect(() => {
-        if (!link) {
-            setQrDataUrl('');
-            return;
-        }
+        if (!link) return;
         let cancelled = false;
         generateQrDataUrl(link, { width: 280, margin: 2, dark: '#0F172A', light: '#FFFFFF' })
             .then((url) => {
-                if (!cancelled) setQrDataUrl(url);
+                if (!cancelled) setQrState({ key: link, url });
             })
             .catch(() => {
-                if (!cancelled) setQrDataUrl('');
+                if (!cancelled) setQrState({ key: link, url: '' });
             });
         return () => {
             cancelled = true;

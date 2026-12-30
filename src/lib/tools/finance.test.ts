@@ -13,6 +13,7 @@ import {
     calculateProfitMargin,
     calculateRunway,
     calculateSalary,
+    calculateSaudiMortgage,
     calculateSaudiNetSalary,
     calculateSaudiVat,
     calculateSavings,
@@ -403,3 +404,282 @@ describe('Kept M2 Finance & Business Engines', () => {
         expect(Number.isFinite(cagrOverflow.cagrPct)).toBe(true);
     });
 });
+
+describe('Suite 3 — M2 Saudi 2026-2027 Progressive GOSI, Mortgage & FIRE Trajectory', () => {
+    it('computes Legacy vs Progressive GOSI (2025-2028+) with 45k cap and employer costs', () => {
+        const legacy = calculateSaudiNetSalary({ basicSalary: 8000, housingAllowance: 2000, otherAllowances: 1000 });
+        expect(legacy.gosiSystem).toBe('legacy');
+        expect(legacy.gosiYear).toBeNull();
+        expect(legacy.annuities).toBe(900);
+        expect(legacy.saned).toBe(75);
+        expect(legacy.totalGosi).toBe(975);
+        expect(legacy.totalEmployeeRatePct).toBe(9.75);
+        expect(legacy.employerHazards).toBe(200);
+        expect(legacy.totalEmployerGosi).toBe(1175);
+        expect(legacy.totalCompanyCost).toBe(12175);
+        expect(legacy.tafqeetNetAr).toContain('فقط لا غير');
+
+        const cases: Array<{ year: 2025 | 2026 | 2027 | 2028; annuities: number; totalGosi: number; pct: number; empGosi: number }> = [
+            { year: 2025, annuities: 950, totalGosi: 1025, pct: 10.25, empGosi: 1225 },
+            { year: 2026, annuities: 1000, totalGosi: 1075, pct: 10.75, empGosi: 1275 },
+            { year: 2027, annuities: 1050, totalGosi: 1125, pct: 11.25, empGosi: 1325 },
+            { year: 2028, annuities: 1100, totalGosi: 1175, pct: 11.75, empGosi: 1375 },
+        ];
+
+        for (const c of cases) {
+            const res = calculateSaudiNetSalary({
+                basicSalary: 8000,
+                housingAllowance: 2000,
+                gosiSystem: 'progressive',
+                gosiYear: c.year,
+            });
+            expect(res.gosiSystem).toBe('progressive');
+            expect(res.gosiYear).toBe(c.year);
+            expect(res.annuities).toBe(c.annuities);
+            expect(res.saned).toBe(75);
+            expect(res.totalGosi).toBe(c.totalGosi);
+            expect(res.totalEmployeeRatePct).toBe(c.pct);
+            expect(res.totalEmployerGosi).toBe(c.empGosi);
+        }
+
+        // 45,000 SAR cap on progressive 2027
+        const capped = calculateSaudiNetSalary({
+            basicSalary: 40000,
+            housingAllowance: 10000,
+            gosiSystem: 'progressive',
+            gosiYear: 2027,
+        });
+        expect(capped.isCapped).toBe(true);
+        expect(capped.gosiWageBase).toBe(45000);
+        expect(capped.annuities).toBe(4725);
+        expect(capped.saned).toBe(337.5);
+        expect(capped.totalGosi).toBe(5062.5);
+        expect(capped.employerHazards).toBe(900);
+        expect(capped.totalEmployerGosi).toBe(5962.5);
+
+        // Expat: 0% employee, 2% employer occupational hazards capped at 45k
+        const expat = calculateSaudiNetSalary({
+            basicSalary: 50000,
+            housingAllowance: 10000,
+            nationality: 'expat',
+            gosiSystem: 'progressive',
+            gosiYear: 2027,
+        });
+        expect(expat.totalGosi).toBe(0);
+        expect(expat.totalEmployeeRatePct).toBe(0);
+        expect(expat.employerAnnuities).toBe(0);
+        expect(expat.employerSaned).toBe(0);
+        expect(expat.employerHazards).toBe(900);
+        expect(expat.totalEmployerGosi).toBe(900);
+        expect(expat.totalCompanyCost).toBe(60900);
+    });
+
+    it('computes Saudi Mortgage Affordability accurately including zero-rate and invalid guards', () => {
+        const res = calculateSaudiMortgage({
+            monthlySalary: 15000,
+            monthlyObligations: 1500,
+            years: 25,
+            annualProfitRate: 4.5,
+            dbrLimitPct: 65,
+            downPaymentPct: 10,
+        });
+        expect(res.valid).toBe(true);
+        expect(res.maxMonthlyPmt).toBe(8250);
+        expect(res.remainingSalary).toBe(5250);
+        expect(res.maxLoan).toBeGreaterThan(1_400_000);
+        expect(res.maxPropertyPrice).toBeCloseTo(res.maxLoan / 0.9, 1);
+        expect(res.downPaymentAmount).toBeCloseTo(res.maxPropertyPrice - res.maxLoan, 1);
+        expect(res.tafqeetLoanAr).toContain('فقط لا غير');
+
+        const zeroRate = calculateSaudiMortgage({
+            monthlySalary: 10000,
+            monthlyObligations: 0,
+            years: 10,
+            annualProfitRate: 0,
+            dbrLimitPct: 50,
+            downPaymentPct: 20,
+        });
+        expect(zeroRate.valid).toBe(true);
+        expect(zeroRate.maxMonthlyPmt).toBe(5000);
+        expect(zeroRate.maxLoan).toBe(600000);
+        expect(zeroRate.totalProfit).toBe(0);
+        expect(zeroRate.maxPropertyPrice).toBe(750000);
+
+        const invalid = calculateSaudiMortgage({
+            monthlySalary: 0,
+            years: 20,
+            annualProfitRate: 4,
+        });
+        expect(invalid.valid).toBe(false);
+        expect(invalid.maxLoan).toBe(0);
+    });
+
+    it('populates yearlyTrajectory cleanly in calculateFirePlan', () => {
+        const plan = calculateFirePlan({
+            monthlyExpenses: 6000,
+            monthlySavings: 4000,
+            currentPortfolio: 50000,
+            annualReturnRate: 7,
+            safeWithdrawalRate: 4,
+            currentYear: 2027,
+        });
+        expect(plan.valid).toBe(true);
+        expect(plan.reachable).toBe(true);
+        expect(plan.yearlyTrajectory.length).toBeGreaterThan(2);
+        expect(plan.yearlyTrajectory[0]).toEqual({
+            year: 0,
+            calendarYear: 2027,
+            balance: 50000,
+            target: plan.fireNumber,
+        });
+        const last = plan.yearlyTrajectory[plan.yearlyTrajectory.length - 1];
+        expect(last.balance).toBeGreaterThanOrEqual(plan.fireNumber);
+        expect(last.calendarYear).toBe(plan.projectedYear);
+
+        // Regression (BUG-4): extreme annualReturnRate must never emit Infinity or NaN in yearlyTrajectory
+        const extreme = calculateFirePlan({
+            monthlyExpenses: 10000,
+            monthlySavings: 1000,
+            currentPortfolio: 1000,
+            annualReturnRate: 1e308,
+            currentYear: 2027,
+        });
+        expect(extreme.valid).toBe(true);
+        expect(extreme.reachable).toBe(true);
+        expect(extreme.yearlyTrajectory.length).toBeGreaterThan(0);
+        for (const pt of extreme.yearlyTrajectory) {
+            expect(Number.isFinite(pt.balance)).toBe(true);
+            expect(Number.isFinite(pt.target)).toBe(true);
+            expect(Number.isFinite(pt.year)).toBe(true);
+        }
+    });
+
+    it('Tier 5: rejects 1e307 and tiny SWR overflow cleanly without leaking Infinity across FIRE, Net Salary, VAT, and Zakat', () => {
+        const fireHuge = calculateFirePlan({
+            monthlyExpenses: 1e307,
+            monthlySavings: 1000,
+            currentPortfolio: 0,
+            annualReturnRate: 7,
+            safeWithdrawalRate: 4,
+        });
+        expect(fireHuge.valid).toBe(false);
+        expect(Number.isFinite(fireHuge.fireNumber)).toBe(true);
+
+        const fireTinySwr = calculateFirePlan({
+            monthlyExpenses: 5000,
+            monthlySavings: 1000,
+            currentPortfolio: 0,
+            annualReturnRate: 7,
+            safeWithdrawalRate: 1e-305,
+        });
+        expect(fireTinySwr.valid).toBe(false);
+        expect(Number.isFinite(fireTinySwr.fireNumber)).toBe(true);
+
+        const salHuge = calculateSaudiNetSalary({
+            basicSalary: 1e307,
+            housingAllowance: 1000,
+            nationality: 'saudi',
+            gosiSystem: 'progressive',
+            gosiYear: 2027,
+        });
+        expect(salHuge.valid).toBe(false);
+        expect(Number.isFinite(salHuge.netSalary)).toBe(true);
+        expect(Number.isFinite(salHuge.grossSalary)).toBe(true);
+
+        const vatHuge = calculateSaudiVat({
+            amount: 1e307,
+            rate: 15,
+            mode: 'add',
+            quantity: 1,
+        });
+        expect(vatHuge.valid).toBe(false);
+        expect(Number.isFinite(vatHuge.gross)).toBe(true);
+
+        const zakatHuge = calculateComprehensiveZakat({
+            cash: 1e307,
+            gold24g: 0,
+            gold21g: 0,
+            gold18g: 0,
+            silverGrams: 0,
+            inventory: 0,
+            shares: 0,
+            debts: 0,
+            goldPrice24K: 340,
+            silverPrice: 4,
+            nisabStandard: 'gold',
+            calendar: 'hijri',
+        });
+        expect(zakatHuge.valid).toBe(false);
+        expect(Number.isFinite(zakatHuge.zakatDue)).toBe(true);
+        expect(Number.isFinite(zakatHuge.netWealth)).toBe(true);
+
+        // Saudi Mortgage overflow (1e305, 1e306, 1e307 — post-round2 & MAX_FINANCE_AMOUNT guards)
+        for (const salary of [1e305, 1e306, 1e307]) {
+            const mort = calculateSaudiMortgage({
+                monthlySalary: salary,
+                monthlyObligations: 0,
+                years: 25,
+                annualProfitRate: 4.5,
+                dbrLimitPct: 65,
+                downPaymentPct: 10,
+            });
+            expect(mort.valid).toBe(false);
+            expect(mort.error).toBeTruthy();
+            expect(Number.isFinite(mort.maxLoan)).toBe(true);
+            expect(Number.isFinite(mort.maxPropertyPrice)).toBe(true);
+            expect(Number.isFinite(mort.totalRepayment)).toBe(true);
+            expect(Number.isFinite(mort.totalProfit)).toBe(true);
+        }
+
+        // Gold Zakat overflow (1e307)
+        const goldHuge = calculateGoldZakat({
+            grams: 1e307,
+            karat: 21,
+            pricePerGram24K: 340,
+            calendar: 'hijri',
+        });
+        expect(goldHuge.valid).toBe(false);
+        expect(goldHuge.error).toBeTruthy();
+        expect(Number.isFinite(goldHuge.pure24kGrams)).toBe(true);
+        expect(Number.isFinite(goldHuge.totalValue)).toBe(true);
+        expect(Number.isFinite(goldHuge.zakatAmount)).toBe(true);
+
+        // Stock Zakat overflow (1e307)
+        const stockHuge = calculateStockZakat({
+            portfolioValue: 1e307,
+            investmentType: 'speculation',
+            calendar: 'hijri',
+        });
+        expect(stockHuge.valid).toBe(false);
+        expect(stockHuge.error).toBeTruthy();
+        expect(Number.isFinite(stockHuge.zakatBase)).toBe(true);
+        expect(Number.isFinite(stockHuge.zakatDue)).toBe(true);
+
+        // Compound Interest early return (years === 0, principal = 1e307)
+        const compZeroHuge = calculateCompoundInterest({
+            principal: 1e307,
+            monthlyContribution: 0,
+            annualRate: 5,
+            years: 0,
+        });
+        expect(compZeroHuge.valid).toBe(false);
+        expect(compZeroHuge.overflow).toBe(true);
+        expect(compZeroHuge.error).toBeTruthy();
+        expect(Number.isFinite(compZeroHuge.futureValue)).toBe(true);
+        expect(Number.isFinite(compZeroHuge.totalDeposited)).toBe(true);
+
+        // Profit Margin & Markup overflow (1e307)
+        const marginHuge = calculateProfitMargin(1e307, 100);
+        expect(marginHuge.valid).toBe(false);
+        expect(marginHuge.error).toBeTruthy();
+        expect(Number.isFinite(marginHuge.profit)).toBe(true);
+        expect(Number.isFinite(marginHuge.marginPct)).toBe(true);
+
+        const markupHuge = calculateMarkup(1e307, 25);
+        expect(markupHuge.valid).toBe(false);
+        expect(markupHuge.error).toBeTruthy();
+        expect(Number.isFinite(markupHuge.sellingPrice)).toBe(true);
+        expect(Number.isFinite(markupHuge.unitProfit)).toBe(true);
+    });
+});
+

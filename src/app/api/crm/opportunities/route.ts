@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+
+interface AttachmentPayload {
+    name: string;
+    url: string;
+    type: string;
+    size: number;
+}
 
 export async function GET(req: Request) {
     try {
@@ -69,7 +77,7 @@ export async function POST(req: Request) {
                 requiresApproval: requiresApproval || false,
                 approvalDept: approvalDept || null,
                 attachments: attachments ? {
-                    create: attachments.map((a: any) => ({
+                    create: (attachments as AttachmentPayload[]).map((a: AttachmentPayload) => ({
                         workspaceId: workspaceId,
                         name: a.name,
                         url: a.url,
@@ -135,7 +143,7 @@ export async function PUT(req: Request) {
             // Since we don't have approvalStatus in the schema, we'll proceed but this logic might need refinement if added later.
         }
 
-        const dataToUpdate: any = {
+        const dataToUpdate: Prisma.OpportunityUncheckedUpdateInput = {
             stage,
             stageId,
             description,
@@ -145,7 +153,7 @@ export async function PUT(req: Request) {
             requiresApproval: body.requiresApproval !== undefined ? body.requiresApproval : undefined,
             approvalDept: body.approvalDept !== undefined ? body.approvalDept : undefined,
             attachments: body.attachments ? {
-                create: body.attachments.map((a: any) => ({
+                create: (body.attachments as AttachmentPayload[]).map((a: AttachmentPayload) => ({
                     workspaceId: body.workspaceId,
                     name: a.name,
                     url: a.url,

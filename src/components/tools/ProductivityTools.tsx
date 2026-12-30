@@ -1,8 +1,9 @@
 "use client";
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ToolButton, ToolCheckbox, ToolInput, ToolSelect, ToolTextarea } from './ToolUi';
 import { QrBarcodeStudio } from './images/QrBarcodeStudio';
 import { WhatsAppLinkTool } from './text/WhatsAppLinkTool';
+import { useClientNowDate } from '@/lib/tools/clientDate';
 import {
     calculatePasswordEntropy,
     generateBulkPasswords,
@@ -50,6 +51,31 @@ async function safeCopy(text: string, label = 'النص') {
 // 1. CSPRNG Password + UUID v4 Bulk Generator (password)
 // ============================================================================
 
+const emptySubscribe = () => () => {};
+const EMPTY_STRINGS: string[] = [];
+let cachedInitialPasswords: string[] | null = null;
+let cachedInitialUuids: string[] | null = null;
+
+function getInitialPasswordsSnapshot(): string[] {
+    if (!cachedInitialPasswords) {
+        cachedInitialPasswords = generateBulkPasswords(1, {
+            length: 16,
+            upper: true,
+            lower: true,
+            digits: true,
+            symbols: true,
+        });
+    }
+    return cachedInitialPasswords;
+}
+
+function getInitialUuidsSnapshot(): string[] {
+    if (!cachedInitialUuids) {
+        cachedInitialUuids = generateBulkUuids(5);
+    }
+    return cachedInitialUuids;
+}
+
 function PassGen() {
     const [tab, setTab] = useState<'password' | 'uuid'>('password');
 
@@ -61,22 +87,18 @@ function PassGen() {
     const [digits, setDigits] = useState(true);
     const [symbols, setSymbols] = useState(true);
     const [excludeAmbiguous, setExcludeAmbiguous] = useState(false);
-    const [isHydrated, setIsHydrated] = useState(false);
-    const [passwords, setPasswords] = useState<string[]>([]);
+    const isHydrated = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const defaultPasswords = useSyncExternalStore(emptySubscribe, getInitialPasswordsSnapshot, () => EMPTY_STRINGS);
+    const [customPasswords, setCustomPasswords] = useState<string[] | null>(null);
+    const passwords = customPasswords ?? defaultPasswords;
 
     // UUID state
     const [uuidCount, setUuidCount] = useState(5);
     const [uuidUpper, setUuidUpper] = useState(false);
     const [uuidNoHyphens, setUuidNoHyphens] = useState(false);
-    const [uuids, setUuids] = useState<string[]>([]);
-
-    useEffect(() => {
-        setPasswords(
-            generateBulkPasswords(1, { length: 16, upper: true, lower: true, digits: true, symbols: true })
-        );
-        setUuids(generateBulkUuids(5));
-        setIsHydrated(true);
-    }, []);
+    const defaultUuids = useSyncExternalStore(emptySubscribe, getInitialUuidsSnapshot, () => EMPTY_STRINGS);
+    const [customUuids, setCustomUuids] = useState<string[] | null>(null);
+    const uuids = customUuids ?? defaultUuids;
 
     const entropy = useMemo(
         () => calculatePasswordEntropy(length, { upper, lower, digits, symbols, excludeAmbiguous }),
@@ -103,7 +125,7 @@ function PassGen() {
             excludeAmbiguous: overrides?.excludeAmbiguous ?? excludeAmbiguous,
         };
         const c = overrides?.count ?? count;
-        setPasswords(generateBulkPasswords(c, opts));
+        setCustomPasswords(generateBulkPasswords(c, opts));
     };
 
     const regenerateUuids = (
@@ -111,7 +133,7 @@ function PassGen() {
         u = uuidUpper,
         nh = uuidNoHyphens
     ) => {
-        setUuids(generateBulkUuids(c, { uppercase: u, noHyphens: nh }));
+        setCustomUuids(generateBulkUuids(c, { uppercase: u, noHyphens: nh }));
     };
 
     const strengthBarClass =
@@ -853,27 +875,108 @@ function BillSplitter() {
 // 5. Reaction Time Test (prod-reaction) — Unmount Cleanup + Personal Best
 // ============================================================================
 
+const REACTION_BEST_KEY = 'ri88_reaction_best_ms';
+const reactionBestListeners = new Set<() => void>();
+let cachedReactionRaw: string | null | undefined = undefined;
+let cachedReactionSnapshot: number | null = null;
+let hasReactionMemoryFallback = false;
+let reactionMemoryFallback: number | null = null;
+let reactionFailedStorageRaw: string | null | undefined = undefined;
+let reactionFailedStorageReadThrew = false;
+
+function clearReactionMemoryFallback(): void {
+    hasReactionMemoryFallback = false;
+    reactionMemoryFallback = null;
+    reactionFailedStorageRaw = undefined;
+    reactionFailedStorageReadThrew = false;
+}
+
+function parseReactionBest(raw: string | null): number | null {
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 && n < 60_000 ? Math.round(n) : null;
+}
+
+function getReactionBestSnapshot(): number | null {
+    if (typeof window === 'undefined') return null;
+    if (hasReactionMemoryFallback) {
+        try {
+            const raw = window.localStorage.getItem(REACTION_BEST_KEY);
+            if (!reactionFailedStorageReadThrew && raw === reactionFailedStorageRaw) {
+                return reactionMemoryFallback;
+            }
+            clearReactionMemoryFallback();
+            cachedReactionRaw = raw;
+            cachedReactionSnapshot = parseReactionBest(raw);
+            return cachedReactionSnapshot;
+        } catch {
+            return reactionMemoryFallback;
+        }
+    }
+    try {
+        const raw = window.localStorage.getItem(REACTION_BEST_KEY);
+        if (raw !== cachedReactionRaw) {
+            cachedReactionRaw = raw;
+            cachedReactionSnapshot = parseReactionBest(raw);
+        }
+        return cachedReactionSnapshot;
+    } catch {
+        return null;
+    }
+}
+
+function subscribeReactionBest(callback: () => void): () => void {
+    reactionBestListeners.add(callback);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === REACTION_BEST_KEY) {
+            clearReactionMemoryFallback();
+            cachedReactionRaw = undefined;
+            callback();
+        }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        reactionBestListeners.delete(callback);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function saveReactionBest(next: number): void {
+    const normalized = Number.isFinite(next) && next > 0 && next < 60_000 ? Math.round(next) : null;
+    if (normalized === null) return;
+    if (typeof window !== 'undefined') {
+        try {
+            const serialized = String(normalized);
+            window.localStorage.setItem(REACTION_BEST_KEY, serialized);
+            clearReactionMemoryFallback();
+            cachedReactionRaw = serialized;
+            cachedReactionSnapshot = normalized;
+        } catch {
+            try {
+                reactionFailedStorageRaw = window.localStorage.getItem(REACTION_BEST_KEY);
+                reactionFailedStorageReadThrew = false;
+            } catch {
+                reactionFailedStorageRaw = undefined;
+                reactionFailedStorageReadThrew = true;
+            }
+            hasReactionMemoryFallback = true;
+            reactionMemoryFallback = normalized;
+            cachedReactionSnapshot = normalized;
+        }
+    }
+    reactionBestListeners.forEach((listener) => listener());
+}
+
 function ReactionTime() {
     const [state, setState] = useState<'idle' | 'waiting' | 'ready' | 'early' | 'done'>('idle');
     const [lastMs, setLastMs] = useState<number | null>(null);
     const [history, setHistory] = useState<number[]>([]);
-    const [bestMs, setBestMs] = useState<number | null>(null);
+    const bestMs = useSyncExternalStore(subscribeReactionBest, getReactionBestSnapshot, () => null);
 
     const startRef = useRef<number>(0);
     const timeoutRef = useRef<number | null>(null);
 
     useEffect(() => {
-        try {
-            const saved = localStorage.getItem('ri88_reaction_best_ms');
-            if (saved) {
-                const n = Number(saved);
-                if (Number.isFinite(n) && n > 0 && n < 60_000) {
-                    setBestMs(Math.round(n));
-                }
-            }
-        } catch {
-            // ignore storage errors
-        }
         return () => {
             if (timeoutRef.current !== null) {
                 window.clearTimeout(timeoutRef.current);
@@ -909,15 +1012,10 @@ function ReactionTime() {
             const elapsed = Math.round(performance.now() - startRef.current);
             setLastMs(elapsed);
             setHistory((prev) => [elapsed, ...prev].slice(0, 5));
-            setBestMs((prev) => {
-                const next = prev === null || elapsed < prev ? elapsed : prev;
-                try {
-                    localStorage.setItem('ri88_reaction_best_ms', String(next));
-                } catch {
-                    // ignore
-                }
-                return next;
-            });
+            const currentBest = getReactionBestSnapshot();
+            if (currentBest === null || elapsed < currentBest) {
+                saveReactionBest(elapsed);
+            }
             setState('done');
         }
     };
@@ -1298,11 +1396,7 @@ function RecipeScaler() {
 function ReadingPlan() {
     const [pages, setPages] = useState('300');
     const [perDay, setPerDay] = useState('20');
-    const [startDate, setStartDate] = useState<Date | null>(null);
-
-    useEffect(() => {
-        setStartDate(new Date());
-    }, []);
+    const startDate = useClientNowDate();
 
     const plan = useMemo(
         () => (startDate ? calculateReadingPlan(parseFloat(pages), parseFloat(perDay), startDate) : null),
@@ -1380,11 +1474,8 @@ function ContractGen() {
     const [project, setProject] = useState('');
     const [amount, setAmount] = useState('');
     const [terms, setTerms] = useState('50% دفعة مقدمة و50% عند التسليم النهائي');
-    const [todayLabel, setTodayLabel] = useState('—');
-
-    useEffect(() => {
-        setTodayLabel(new Date().toLocaleDateString('ar-SA'));
-    }, []);
+    const nowDate = useClientNowDate();
+    const todayLabel = useMemo(() => (nowDate ? nowDate.toLocaleDateString('ar-SA') : '—'), [nowDate]);
 
     const contractText = useMemo(() => {
         return `عقد تقديم خدمات عمل حر وتنفيذ مشروع

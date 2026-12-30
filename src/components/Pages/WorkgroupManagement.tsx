@@ -34,7 +34,7 @@ interface Workgroup {
     id: string;
     name: string;
     description: string | null;
-    permissions: Record<string, any>;
+    permissions: Record<string, boolean | string>;
     members: WorkgroupMember[];
 }
 
@@ -71,7 +71,7 @@ const WorkgroupManagement = () => {
     // Form State
     const [groupName, setGroupName] = useState('');
     const [groupDesc, setGroupDesc] = useState('');
-    const [groupPermissions, setGroupPermissions] = useState<Record<string, any>>({});
+    const [groupPermissions, setGroupPermissions] = useState<Record<string, boolean | string>>({});
     const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -386,7 +386,7 @@ const WorkgroupManagement = () => {
                                                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest mr-2">جهة الموافقة</label>
                                                                     <select 
                                                                         title="اختر جهة الموافقة"
-                                                                        value={groupPermissions[`${perm.key}_dept`] || 'المالية'}
+                                                                        value={typeof groupPermissions[`${perm.key}_dept`] === 'string' ? (groupPermissions[`${perm.key}_dept`] as string) : 'المالية'}
                                                                         onChange={(e) => setGroupPermissions(prev => ({ ...prev, [`${perm.key}_dept`]: e.target.value }))}
                                                                         className="w-full bg-black/40 border border-border-subtle rounded-xl p-2 text-xs text-white outline-none focus:border-brand-primary font-bold"
                                                                     >

@@ -12,7 +12,8 @@ import {
     type InvoiceDocType,
     type InvoiceLineItem,
 } from '@/lib/tools/saudi';
-import { formatIsoDateLocal, gregorianIsoToHijri } from '@/lib/tools/hijri';
+import { gregorianIsoToHijri } from '@/lib/tools/hijri';
+import { useClientTodayIso } from '@/lib/tools/clientDate';
 import { generateQrDataUrl } from '@/lib/tools/qr';
 import { exportInvoiceToPdf } from './invoicePdf';
 import { Copy, Download, FileDown, ImagePlus, Plus, Printer, Trash2, X } from 'lucide-react';
@@ -27,9 +28,12 @@ const DOC_TYPE_LABELS: Record<InvoiceDocType, { ar: string; en: string; prefix: 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 export function InvoiceGenerator() {
+    const todayIso = useClientTodayIso();
     const [docType, setDocType] = useState<InvoiceDocType>('simplified');
-    const [docNumber, setDocNumber] = useState('INV-2026-001');
-    const [issueDate, setIssueDate] = useState('2026-01-15');
+    const [customDocNumber, setCustomDocNumber] = useState<string | null>(null);
+    const [customIssueDate, setCustomIssueDate] = useState<string | null>(null);
+    const docNumber = customDocNumber ?? `${DOC_TYPE_LABELS[docType].prefix}-${todayIso.slice(0, 4)}-001`;
+    const issueDate = customIssueDate ?? todayIso;
     const [dueDate, setDueDate] = useState('');
 
     // Seller
@@ -52,14 +56,9 @@ export function InvoiceGenerator() {
         { id: '2', desc: 'تهيئة محركات البحث والاستضافة السنوية', qty: 1, unitPrice: 1200, discount: 200 },
     ]);
 
-    const [qrDataUrl, setQrDataUrl] = useState<string>('');
+    const [qrState, setQrState] = useState<{ key: string; url: string }>({ key: '', url: '' });
     const [exportingPdf, setExportingPdf] = useState(false);
     const logoInputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        const today = new Date();
-        setIssueDate(formatIsoDateLocal(today));
-    }, []);
 
     const hijriIssueDate = useMemo(() => {
         const h = gregorianIsoToHijri(issueDate);
@@ -100,18 +99,17 @@ export function InvoiceGenerator() {
         }
     }, [docType, sellerName, sellerVat, issueDate, totals.grandTotal, totals.vatAmount]);
 
+    const qrDataUrl = zatcaBase64 && qrState.key === zatcaBase64 ? qrState.url : '';
+
     useEffect(() => {
+        if (!zatcaBase64) return;
         let active = true;
-        if (!zatcaBase64) {
-            setQrDataUrl('');
-            return;
-        }
         generateQrDataUrl(zatcaBase64, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
             .then((url) => {
-                if (active) setQrDataUrl(url);
+                if (active) setQrState({ key: zatcaBase64, url });
             })
             .catch(() => {
-                if (active) setQrDataUrl('');
+                if (active) setQrState({ key: zatcaBase64, url: '' });
             });
         return () => {
             active = false;
@@ -121,7 +119,7 @@ export function InvoiceGenerator() {
     const handleDocTypeSwitch = (nextType: InvoiceDocType) => {
         setDocType(nextType);
         const prefix = DOC_TYPE_LABELS[nextType].prefix;
-        setDocNumber((prev) => prev.replace(/^(INV|TAX|QT)-/, `${prefix}-`));
+        setCustomDocNumber((prev) => (prev ? prev.replace(/^(INV|TAX|QT)-/, `${prefix}-`) : null));
     };
 
     const addItem = () => {
@@ -158,6 +156,10 @@ export function InvoiceGenerator() {
     };
 
     const handleDownloadPdf = async () => {
+        if (totals.valid === false) {
+            toast.error(totals.error || 'تتجاوز القيم المدخلة الحد الأقصى المدعوم للحساب');
+            return;
+        }
         setExportingPdf(true);
         try {
             const pdfBytes = await exportInvoiceToPdf({
@@ -190,12 +192,15 @@ export function InvoiceGenerator() {
             const blob = new Blob([safeBuf], { type: 'application/pdf' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url;
-            a.download = `${docNumber || 'invoice'}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            try {
+                a.href = url;
+                a.download = `${docNumber || 'invoice'}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+            } finally {
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
             toast.success('تم إنشاء وتحميل ملف PDF العربي بنجاح');
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'تعذر تصدير ملف PDF');
@@ -264,6 +269,15 @@ export function InvoiceGenerator() {
                     }
                 }
             `}</style>
+
+            {totals.valid === false && totals.error && (
+                <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                >
+                    {totals.error}
+                </div>
+            )}
 
             {/* Printable A4 White Paper Sheet */}
             <div
@@ -410,7 +424,7 @@ export function InvoiceGenerator() {
                 <ToolButton
                     type="button"
                     onClick={handleDownloadPdf}
-                    disabled={exportingPdf}
+                    disabled={exportingPdf || totals.valid === false}
                     className="w-full"
                 >
                     <FileDown className="w-4 h-4" />
@@ -454,7 +468,7 @@ export function InvoiceGenerator() {
                     <ToolInputRow label="رقم المستند">
                         <ToolInput
                             value={docNumber}
-                            onChange={(e) => setDocNumber(e.target.value)}
+                            onChange={(e) => setCustomDocNumber(e.target.value)}
                             dir="ltr"
                             className="font-mono"
                         />
@@ -463,7 +477,7 @@ export function InvoiceGenerator() {
                         <ToolInput
                             type="date"
                             value={issueDate}
-                            onChange={(e) => setIssueDate(e.target.value)}
+                            onChange={(e) => setCustomIssueDate(e.target.value)}
                         />
                     </ToolInputRow>
                     <ToolInputRow label={docType === 'quote' ? 'تاريخ انتهاء العرض' : 'تاريخ الاستحقاق (اختياري)'}>

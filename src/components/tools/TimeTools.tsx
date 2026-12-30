@@ -6,15 +6,14 @@ import { ToolButton, ToolCheckbox, ToolInput, ToolSelect } from './ToolUi';
 import {
     HIJRI_MONTHS_AR,
     createLocalMiddayDate,
-    formatIsoDateLocal,
     getHijriMonthLength,
     getHijriYearProgress,
-    getTodayHijri,
     gregorianIsoToHijri,
     gregorianToHijri,
     hijriToGregorian,
     parseIsoDateLocal,
 } from '@/lib/tools/hijri';
+import { useClientNowDate, useClientTimestampLocal, useClientTodayIso } from '@/lib/tools/clientDate';
 import { Copy, Flag, Pause, Play, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -36,20 +35,16 @@ async function copyStr(text: string, msg = 'تم النسخ') {
 // ------------------------------------------------------------------
 function HijriConverter() {
     const [mode, setMode] = useState<'g2h' | 'h2g'>('g2h');
-    const [gDate, setGDate] = useState('2026-03-20');
-    const [hYear, setHYear] = useState(1447);
-    const [hMonth, setHMonth] = useState(10);
-    const [hDay, setHDay] = useState(1);
-    const [todayInfo, setTodayInfo] = useState<ReturnType<typeof getTodayHijri> | null>(null);
-
-    useEffect(() => {
-        const t = getTodayHijri(new Date());
-        setTodayInfo(t);
-        setGDate(t.gregorianIso);
-        setHYear(t.hijriYear);
-        setHMonth(t.hijriMonth);
-        setHDay(t.hijriDay);
-    }, []);
+    const todayIso = useClientTodayIso();
+    const todayInfo = useMemo(() => gregorianIsoToHijri(todayIso), [todayIso]);
+    const [customGDate, setCustomGDate] = useState<string | null>(null);
+    const [customHYear, setCustomHYear] = useState<number | null>(null);
+    const [customHMonth, setCustomHMonth] = useState<number | null>(null);
+    const [customHDay, setCustomHDay] = useState<number | null>(null);
+    const gDate = customGDate ?? todayIso;
+    const hYear = customHYear ?? (todayInfo?.hijriYear ?? 1448);
+    const hMonth = customHMonth ?? (todayInfo?.hijriMonth ?? 7);
+    const hDay = customHDay ?? (todayInfo?.hijriDay ?? 22);
 
     const maxHijriDays = useMemo(() => getHijriMonthLength(hYear, hMonth), [hYear, hMonth]);
     const clampedHDay = Math.min(hDay, maxHijriDays);
@@ -170,7 +165,7 @@ function HijriConverter() {
                         <ToolInput
                             type="date"
                             value={gDate}
-                            onChange={(e) => setGDate(e.target.value)}
+                            onChange={(e) => setCustomGDate(e.target.value)}
                         />
                     </ToolInputRow>
                 ) : (
@@ -181,14 +176,14 @@ function HijriConverter() {
                                 min={1318}
                                 max={1500}
                                 value={hYear}
-                                onChange={(e) => setHYear(parseInt(e.target.value, 10) || 1447)}
+                                onChange={(e) => setCustomHYear(parseInt(e.target.value, 10) || 1448)}
                                 dir="ltr"
                             />
                         </ToolInputRow>
                         <ToolInputRow label="الشهر الهجري">
                             <ToolSelect
                                 value={String(hMonth)}
-                                onChange={(e) => setHMonth(Number(e.target.value))}
+                                onChange={(e) => setCustomHMonth(Number(e.target.value))}
                                 title="الشهر الهجري"
                             >
                                 {HIJRI_MONTHS_AR.map((mName, idx) => (
@@ -201,7 +196,7 @@ function HijriConverter() {
                         <ToolInputRow label={`اليوم (1–${maxHijriDays})`}>
                             <ToolSelect
                                 value={String(clampedHDay)}
-                                onChange={(e) => setHDay(Number(e.target.value))}
+                                onChange={(e) => setCustomHDay(Number(e.target.value))}
                                 title="اليوم الهجري"
                             >
                                 {Array.from({ length: maxHijriDays }, (_, i) => i + 1).map((d) => (
@@ -292,14 +287,18 @@ function formatZoneOffset(utcDate: Date, timeZone: string): string {
 
 function TimezoneConverter() {
     const [fromZone, setFromZone] = useState<string>('Asia/Riyadh');
-    const [dateStr, setDateStr] = useState('2026-06-15');
-    const [minutesOfDay, setMinutesOfDay] = useState(12 * 60);
-
-    useEffect(() => {
-        const now = new Date();
-        setDateStr(formatIsoDateLocal(now));
-        setMinutesOfDay(now.getHours() * 60 + Math.floor(now.getMinutes() / 15) * 15);
-    }, []);
+    const todayIso = useClientTodayIso();
+    const defaultTimestamp = useClientTimestampLocal();
+    const defaultMinutesOfDay = useMemo(() => {
+        const timePart = defaultTimestamp.split('T')[1] ?? '12:00';
+        const [h, m] = timePart.split(':').map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return 12 * 60;
+        return h * 60 + Math.floor(m / 15) * 15;
+    }, [defaultTimestamp]);
+    const [customDateStr, setCustomDateStr] = useState<string | null>(null);
+    const [customMinutesOfDay, setCustomMinutesOfDay] = useState<number | null>(null);
+    const dateStr = customDateStr ?? todayIso;
+    const minutesOfDay = customMinutesOfDay ?? defaultMinutesOfDay;
 
     const hours = Math.floor(minutesOfDay / 60);
     const mins = minutesOfDay % 60;
@@ -308,14 +307,14 @@ function TimezoneConverter() {
     const setNow = () => {
         const now = new Date();
         const parts = getZoneParts(now, fromZone);
-        setDateStr(
+        setCustomDateStr(
             `${String(parts.year).padStart(4, '0')}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`
         );
-        setMinutesOfDay(parts.hour * 60 + parts.minute);
+        setCustomMinutesOfDay(parts.hour * 60 + parts.minute);
     };
 
     const utcMoment = useMemo(() => {
-        const d = parseIsoDateLocal(dateStr) ?? new Date(2026, 5, 15, 12, 0, 0);
+        const d = parseIsoDateLocal(dateStr) ?? new Date(2027, 0, 1, 12, 0, 0);
         return zonedWallClockToUtc(d.getFullYear(), d.getMonth() + 1, d.getDate(), hours, mins, fromZone);
     }, [dateStr, hours, mins, fromZone]);
 
@@ -403,7 +402,7 @@ function TimezoneConverter() {
                         <ToolInput
                             type="date"
                             value={dateStr}
-                            onChange={(e) => setDateStr(e.target.value)}
+                            onChange={(e) => setCustomDateStr(e.target.value)}
                         />
                     </ToolInputRow>
                     <ToolInputRow label="الوقت (24 ساعة)">
@@ -413,7 +412,7 @@ function TimezoneConverter() {
                             onChange={(e) => {
                                 const [h, m] = e.target.value.split(':').map(Number);
                                 if (Number.isFinite(h) && Number.isFinite(m)) {
-                                    setMinutesOfDay(h * 60 + m);
+                                    setCustomMinutesOfDay(h * 60 + m);
                                 }
                             }}
                             dir="ltr"
@@ -428,7 +427,7 @@ function TimezoneConverter() {
                         max={1425}
                         step={15}
                         value={minutesOfDay}
-                        onChange={(e) => setMinutesOfDay(Number(e.target.value))}
+                        onChange={(e) => setCustomMinutesOfDay(Number(e.target.value))}
                         className="w-full accent-brand-primary"
                     />
                 </ToolInputRow>
@@ -865,11 +864,7 @@ function DateDiff() {
 // ------------------------------------------------------------------
 function AgeCalc() {
     const [dob, setDob] = useState('1996-05-15');
-    const [todayIso, setTodayIso] = useState('2026-06-15');
-
-    useEffect(() => {
-        setTodayIso(formatIsoDateLocal(new Date()));
-    }, []);
+    const todayIso = useClientTodayIso();
 
     const res = useMemo(() => {
         const birth = parseIsoDateLocal(dob);
@@ -993,16 +988,14 @@ function AgeCalc() {
 // 6. Date Adder / Subtractor (time-add)
 // ------------------------------------------------------------------
 function DateAdder() {
-    const [date, setDate] = useState('2026-06-15');
+    const todayIso = useClientTodayIso();
+    const [customDate, setCustomDate] = useState<string | null>(null);
+    const date = customDate ?? todayIso;
     const [op, setOp] = useState<'add' | 'sub'>('add');
     const [years, setYears] = useState('0');
     const [months, setMonths] = useState('0');
     const [weeks, setWeeks] = useState('0');
     const [days, setDays] = useState('30');
-
-    useEffect(() => {
-        setDate(formatIsoDateLocal(new Date()));
-    }, []);
 
     const result = useMemo(() => {
         const base = parseIsoDateLocal(date);
@@ -1074,7 +1067,7 @@ function DateAdder() {
         >
             <div className="space-y-4">
                 <ToolInputRow label="تاريخ البداية">
-                    <ToolInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                    <ToolInput type="date" value={date} onChange={(e) => setCustomDate(e.target.value)} />
                 </ToolInputRow>
 
                 <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-base border border-border-subtle">
@@ -1143,14 +1136,12 @@ function getMoonPhaseInfo(date: Date) {
 }
 
 function MoonPhaseVisualizer() {
-    const [dateStr, setDateStr] = useState('2026-06-15');
-
-    useEffect(() => {
-        setDateStr(formatIsoDateLocal(new Date()));
-    }, []);
+    const todayIso = useClientTodayIso();
+    const [customDateStr, setCustomDateStr] = useState<string | null>(null);
+    const dateStr = customDateStr ?? todayIso;
 
     const info = useMemo(() => {
-        const d = parseIsoDateLocal(dateStr) ?? new Date(2026, 5, 15, 12, 0, 0);
+        const d = parseIsoDateLocal(dateStr) ?? new Date(2027, 0, 1, 12, 0, 0);
         const moon = getMoonPhaseInfo(d);
         const hijri = gregorianToHijri(d.getFullYear(), d.getMonth() + 1, d.getDate());
         return { moon, hijri };
@@ -1192,7 +1183,7 @@ function MoonPhaseVisualizer() {
             }
         >
             <ToolInputRow label="اختر التاريخ لعرض طور القمر">
-                <ToolInput type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
+                <ToolInput type="date" value={dateStr} onChange={(e) => setCustomDateStr(e.target.value)} />
             </ToolInputRow>
         </ToolShell>
     );
@@ -1202,11 +1193,7 @@ function MoonPhaseVisualizer() {
 // 8. Gregorian + Hijri Year Progress (life-year)
 // ------------------------------------------------------------------
 function YearProgressBar() {
-    const [now, setNow] = useState<Date | null>(null);
-
-    useEffect(() => {
-        setNow(new Date());
-    }, []);
+    const now = useClientNowDate();
 
     const stats = useMemo(() => {
         if (!now) return null;

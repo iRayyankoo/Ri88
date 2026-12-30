@@ -524,7 +524,8 @@ export type EosReason =
     | 'art85_resign'
     | 'art87_female'
     | 'art81_breach'
-    | 'art80_cause';
+    | 'art80_cause'
+    | 'art53_probation';
 
 export type EosDurationMode = 'dates' | 'manual';
 
@@ -537,6 +538,13 @@ export interface SaudiEosInput {
     years?: number;
     months?: number;
     days?: number;
+}
+
+export interface EosYearlyProjectionPoint {
+    year: number;
+    labelAr: string;
+    cumulativeBase: number;
+    cumulativeNet: number;
 }
 
 export interface SaudiEosResult {
@@ -558,6 +566,13 @@ export interface SaudiEosResult {
     legalArticleAr: string;
     netReward: number;
     tafqeetAr: string;
+    withinProbationWindow: boolean;
+    noticePeriodDays: {
+        employeeNotice: number;
+        employerNotice: number;
+    };
+    noticeGuidanceAr: string;
+    yearlyProjection: EosYearlyProjectionPoint[];
 }
 
 function round2(val: number): number {
@@ -582,8 +597,10 @@ function computeCalendarYmdDiff(start: Date, end: Date): { years: number; months
 }
 
 /**
- * Full Saudi Labor Law End-of-Service Benefits calculator (Articles 80, 81, 84, 85, 87).
+ * Full Saudi Labor Law End-of-Service Benefits calculator (Articles 53, 75, 80, 81, 84, 85, 87).
  */
+const MAX_SAUDI_FINANCIAL_AMOUNT = 1e15;
+
 export function calculateSaudiEOS(input: SaudiEosInput): SaudiEosResult {
     const emptyError = (error: string): SaudiEosResult => ({
         valid: false,
@@ -604,11 +621,18 @@ export function calculateSaudiEOS(input: SaudiEosInput): SaudiEosResult {
         legalArticleAr: '',
         netReward: 0,
         tafqeetAr: '',
+        withinProbationWindow: false,
+        noticePeriodDays: { employeeNotice: 0, employerNotice: 0 },
+        noticeGuidanceAr: '',
+        yearlyProjection: [],
     });
 
     const { salary, reason, mode } = input;
     if (!Number.isFinite(salary) || salary <= 0) {
         return emptyError('يرجى إدخال الأجر الشهري الفعلي بشكل صحيح (أكبر من صفر)');
+    }
+    if (salary > MAX_SAUDI_FINANCIAL_AMOUNT) {
+        return emptyError('الأجر الشهري المدخل يتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)');
     }
 
     let totalDays = 0;
@@ -670,44 +694,86 @@ export function calculateSaudiEOS(input: SaudiEosInput): SaudiEosResult {
         }
     }
 
+    if (!Number.isFinite(totalDays) || !Number.isFinite(exactYears) || exactYears > 1000) {
+        return emptyError('مدة الخدمة المدخلة تتجاوز النطاق المنطقي المدعوم للحساب');
+    }
+
+    if (reason === 'art53_probation' && totalDays > 180) {
+        return emptyError(
+            'لا يمكن تطبيق إنهاء فترة التجربة (المادة 53) لمدة خدمة تتجاوز 180 يوماً — يرجى اختيار سبب انتهاء آخر (مثل المادة 84 أو 85) أو إدخال مدة خدمة لا تتجاوز 180 يوماً.'
+        );
+    }
+
     const first5Years = Math.min(exactYears, 5);
     const after5Years = mode === 'dates' && years < 5 ? 0 : Math.max(0, exactYears - 5);
     const first5Amount = round2((salary / 2) * first5Years);
     const after5Amount = round2(salary * after5Years);
     const baseReward = (salary / 2) * first5Years + salary * after5Years;
+    if (!Number.isFinite(first5Amount) || !Number.isFinite(after5Amount) || !Number.isFinite(baseReward)) {
+        return emptyError('القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب');
+    }
 
     let multiplier = 1;
     let multiplierLabelAr = 'المكافأة كاملة (100%)';
     let legalArticleAr = 'المادة 84 من نظام العمل السعودي';
 
+    let noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+    let noticeGuidanceAr = '';
+
     switch (reason) {
+        case 'art53_probation':
+            multiplier = 0;
+            multiplierLabelAr = 'إنهاء خلال فترة التجربة (حتى 180 يوماً) — لا يستحق مكافأة (0%)';
+            legalArticleAr = 'المادة 53 المعدّلة من نظام العمل السعودي (فترة التجربة حتى 180 يوماً)';
+            noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+            noticeGuidanceAr =
+                'المادة 53 المعدّلة: يحق لأي من الطرفين إنهاء العقد خلال فترة التجربة (حتى 180 يوماً) دون مهلة إشعار أو تعويض أو مكافأة نهاية خدمة ما لم يُنص على غير ذلك.';
+            break;
         case 'art80_cause':
             multiplier = 0;
             multiplierLabelAr = 'لا يستحق مكافأة (فسخ بموجب المادة 80)';
             legalArticleAr = 'المادة 80 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+            noticeGuidanceAr =
+                'المادة 80: يتيح الفسخ التأديبي إنهاء العقد دون إشعار أو مكافأة في الحالات المحددة نظاماً فقط مع إتاحة إبداء أوجه المعارضة للعامل.';
             break;
         case 'art81_breach':
             multiplier = 1;
             multiplierLabelAr = 'المكافأة كاملة (100%) — ترك العمل لإخلال صاحب العمل';
             legalArticleAr = 'المادة 81 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+            noticeGuidanceAr =
+                'المادة 81: يحق للعامل ترك العمل دون إشعار مع احتفاظه بكامل حقوقه النظامية عند إخلال صاحب العمل.';
             break;
         case 'art84_employer':
             multiplier = 1;
             multiplierLabelAr = 'المكافأة كاملة (100%) — إنهاء من صاحب العمل';
             legalArticleAr = 'المادة 84 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 30, employerNotice: 60 };
+            noticeGuidanceAr =
+                'المادة 75 المعدّلة: يلتزم صاحب العمل بمهلة إشعار لا تقل عن 60 يوماً للعقود غير محددة المدة ذات الأجر الشهري (و30 يوماً عند الإنهاء من قِبل العامل).';
             break;
         case 'art84_expiry':
             multiplier = 1;
             multiplierLabelAr = 'المكافأة كاملة (100%) — انتهاء العقد أو اتفاق الطرفين';
             legalArticleAr = 'المادة 84 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+            noticeGuidanceAr =
+                'المادة 74 و84: ينتهي العقد محدد المدة بانتهاء أجله أو باتفاق الطرفين مع استحقاق المكافأة كاملة (100%)، ويُراعى إشعار عدم التجديد حسب شروط العقد.';
             break;
         case 'art87_female':
             multiplier = 1;
             multiplierLabelAr = 'المكافأة كاملة (100%) — زواج أو إنجاب العاملة';
             legalArticleAr = 'المادة 87 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 0, employerNotice: 0 };
+            noticeGuidanceAr =
+                'المادة 87: تستحق العاملة المكافأة كاملة إذا أنهت العقد خلال 6 أشهر من تاريخ الزواج أو 3 أشهر من تاريخ الوضع.';
             break;
         case 'art85_resign': {
             legalArticleAr = 'المادة 85 من نظام العمل السعودي';
+            noticePeriodDays = { employeeNotice: 30, employerNotice: 60 };
+            noticeGuidanceAr =
+                'المادة 75 و75 مكرر المعدّلة: مهلة الإشعار في العقود غير محددة المدة 30 يوماً عند إنهاء العامل و60 يوماً عند إنهاء صاحب العمل؛ وفي استقالة العقد محدد المدة يملك صاحب العمل 30 يوماً للبت في الطلب.';
             const tierYears = mode === 'dates' ? years : exactYears;
             if (tierYears < 2) {
                 multiplier = 0;
@@ -727,7 +793,63 @@ export function calculateSaudiEOS(input: SaudiEosInput): SaudiEosResult {
     }
 
     const netReward = round2(baseReward * multiplier);
+    if (!Number.isFinite(netReward)) {
+        return emptyError('القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب');
+    }
     const multiplierPercent = round2(multiplier * 100);
+    const withinProbationWindow = totalDays <= 180;
+
+    const maxWholeYears = Math.min(40, mode === 'dates' ? years : Math.floor(exactYears));
+    const yearlyProjection: EosYearlyProjectionPoint[] = [];
+    const computeMultiplierAtYear = (y: number): number => {
+        if (reason === 'art80_cause' || reason === 'art53_probation') return 0;
+        if (reason === 'art85_resign') {
+            if (y < 2) return 0;
+            if (y < 5) return 1 / 3;
+            if (y < 10) return 2 / 3;
+            return 1;
+        }
+        return 1;
+    };
+
+    for (let y = 1; y <= maxWholeYears; y++) {
+        const baseY = (salary / 2) * Math.min(y, 5) + salary * Math.max(0, y - 5);
+        const multY = computeMultiplierAtYear(y);
+        yearlyProjection.push({
+            year: y,
+            labelAr: `السنة ${y}`,
+            cumulativeBase: round2(baseY),
+            cumulativeNet: round2(baseY * multY),
+        });
+    }
+
+    const roundedBaseReward = round2(baseReward);
+    if (mode === 'dates' && months === 0 && days === 0 && years > 0 && years <= 40) {
+        const lastIdx = yearlyProjection.length - 1;
+        if (lastIdx >= 0) {
+            yearlyProjection[lastIdx] = {
+                ...yearlyProjection[lastIdx],
+                cumulativeBase: roundedBaseReward,
+                cumulativeNet: netReward,
+            };
+        }
+    } else {
+        const lastPoint = yearlyProjection[yearlyProjection.length - 1];
+        const needsTerminalPoint =
+            yearlyProjection.length === 0 ||
+            Math.abs(lastPoint.cumulativeNet - netReward) > 0.005 ||
+            Math.abs(lastPoint.cumulativeBase - roundedBaseReward) > 0.005 ||
+            Math.abs(exactYears - maxWholeYears) > 0.01 ||
+            exactYears > 40;
+        if (needsTerminalPoint) {
+            yearlyProjection.push({
+                year: round2(exactYears),
+                labelAr: maxWholeYears === 0 ? `${totalDays} يوم` : 'الإجمالي الفعلي',
+                cumulativeBase: roundedBaseReward,
+                cumulativeNet: netReward,
+            });
+        }
+    }
 
     return {
         valid: true,
@@ -747,6 +869,10 @@ export function calculateSaudiEOS(input: SaudiEosInput): SaudiEosResult {
         legalArticleAr,
         netReward,
         tafqeetAr: tafqeet(netReward),
+        withinProbationWindow,
+        noticePeriodDays,
+        noticeGuidanceAr,
+        yearlyProjection,
     };
 }
 
@@ -767,8 +893,17 @@ export function calculateEOS(salary: number, years: number, reason: 'term' | 're
 }
 
 // ------------------------------------------------------------------
-// 4. Saudi Vacation Calculator (Art. 109 + UTC-safe Date Math)
+// 4. Saudi Vacation & Statutory Leaves Calculator (Arts. 109, 111, 113, 151)
 // ------------------------------------------------------------------
+
+export type SaudiLeaveType =
+    | 'annual'
+    | 'maternity'
+    | 'marriage'
+    | 'paternity'
+    | 'bereavement_close'
+    | 'bereavement_sibling'
+    | 'encashment';
 
 export interface SaudiVacationResult {
     valid: boolean;
@@ -782,6 +917,78 @@ export interface SaudiVacationResult {
     returnDateHijriAr: string | null;
     returnWeekdayAr: string | null;
     tafqeetAr: string;
+    leaveType: SaudiLeaveType;
+    leaveTitleAr: string;
+    statutoryDays: number;
+    legalArticleAr: string;
+    policyNoteAr: string;
+}
+
+function resolveSaudiLeavePolicy(
+    leaveType: SaudiLeaveType,
+    annualEntitlement: 21 | 30
+): {
+    leaveTitleAr: string;
+    statutoryDays: number;
+    legalArticleAr: string;
+    policyNoteAr: string;
+} {
+    switch (leaveType) {
+        case 'maternity':
+            return {
+                leaveTitleAr: 'إجازة الوضع للمرأة العاملة (12 أسبوعاً)',
+                statutoryDays: 84,
+                legalArticleAr: 'المادة 151 المعدّلة من نظام العمل السعودي (2025–2027)',
+                policyNoteAr:
+                    '12 أسبوعاً (84 يوماً) بأجر كامل: 6 أسابيع وجوبية بعد الوضع، و6 أسابيع اختيارية يمكن بدء حتى 4 أسابيع منها قبل الوضع، مع إمكانية التمديد شهراً إضافياً بدون أجر.',
+            };
+        case 'marriage':
+            return {
+                leaveTitleAr: 'إجازة زواج',
+                statutoryDays: 5,
+                legalArticleAr: 'المادة 113 من نظام العمل السعودي',
+                policyNoteAr: '5 أيام متصلة بأجر كامل عند زواج العامل.',
+            };
+        case 'paternity':
+            return {
+                leaveTitleAr: 'إجازة مولود للأب',
+                statutoryDays: 3,
+                legalArticleAr: 'المادة 113 من نظام العمل السعودي',
+                policyNoteAr: '3 أيام بأجر كامل خلال 7 أيام من تاريخ الولادة.',
+            };
+        case 'bereavement_close':
+            return {
+                leaveTitleAr: 'إجازة وفاة (الزوج/الأصول/الفروع)',
+                statutoryDays: 5,
+                legalArticleAr: 'المادة 113 من نظام العمل السعودي',
+                policyNoteAr: '5 أيام بأجر كامل في حال وفاة الزوج أو أحد الأصول أو الفروع.',
+            };
+        case 'bereavement_sibling':
+            return {
+                leaveTitleAr: 'إجازة وفاة الأخ أو الأخت',
+                statutoryDays: 3,
+                legalArticleAr: 'المادة 113 المعدّلة من نظام العمل السعودي (2025–2027)',
+                policyNoteAr:
+                    'أضافت تعديلات نظام العمل إجازة 3 أيام بأجر كامل في حال وفاة الأخ أو الأخت.',
+            };
+        case 'encashment':
+            return {
+                leaveTitleAr: 'تعويض رصيد الإجازات عند نهاية الخدمة',
+                statutoryDays: annualEntitlement,
+                legalArticleAr: 'المادة 111 من نظام العمل السعودي',
+                policyNoteAr:
+                    'يستحق العامل أجراً عن أيام الإجازة السنوية المتبقية التي لم يتمتع بها عند ترك العمل على أساس الأجر الفعلي الأخير.',
+            };
+        case 'annual':
+        default:
+            return {
+                leaveTitleAr: 'إجازة سنوية اعتيادية',
+                statutoryDays: annualEntitlement,
+                legalArticleAr: 'المادة 109 من نظام العمل السعودي',
+                policyNoteAr:
+                    'يستحق العامل 21 يوماً سنوياً وتُزاد إلى 30 يوماً بعد إمضاء 5 سنوات متصلة لدى صاحب العمل.',
+            };
+    }
 }
 
 export function calculateSaudiVacation(input: {
@@ -789,8 +996,12 @@ export function calculateSaudiVacation(input: {
     days: number;
     startDate?: string;
     serviceYears?: 'under5' | '5plus';
+    leaveType?: SaudiLeaveType;
 }): SaudiVacationResult {
     const annualEntitlement: 21 | 30 = input.serviceYears === '5plus' ? 30 : 21;
+    const leaveType: SaudiLeaveType = input.leaveType ?? 'annual';
+    const policy = resolveSaudiLeavePolicy(leaveType, annualEntitlement);
+
     if (!Number.isFinite(input.salary) || input.salary <= 0 || !Number.isFinite(input.days) || input.days <= 0) {
         return {
             valid: false,
@@ -798,18 +1009,21 @@ export function calculateSaudiVacation(input: {
             dailyWage: 0,
             vacationPay: 0,
             annualEntitlement,
-            remainingBalance: annualEntitlement,
+            remainingBalance: leaveType === 'encashment' ? 0 : policy.statutoryDays,
             returnDateIso: null,
             returnDateGregorianAr: null,
             returnDateHijriAr: null,
             returnWeekdayAr: null,
             tafqeetAr: '',
+            leaveType,
+            ...policy,
         };
     }
 
     const dailyWage = round2(input.salary / 30);
     const vacationPay = round2((input.salary / 30) * input.days);
-    const remainingBalance = Math.max(0, round2(annualEntitlement - input.days));
+    const remainingBalance =
+        leaveType === 'encashment' ? 0 : Math.max(0, round2(policy.statutoryDays - input.days));
 
     let returnDateIso: string | null = null;
     let returnDateGregorianAr: string | null = null;
@@ -823,16 +1037,18 @@ export function calculateSaudiVacation(input: {
             dailyWage: 0,
             vacationPay: 0,
             annualEntitlement,
-            remainingBalance: annualEntitlement,
+            remainingBalance: leaveType === 'encashment' ? 0 : policy.statutoryDays,
             returnDateIso: null,
             returnDateGregorianAr: null,
             returnDateHijriAr: null,
             returnWeekdayAr: null,
             tafqeetAr: '',
+            leaveType,
+            ...policy,
         };
     }
 
-    if (input.startDate) {
+    if (input.startDate && leaveType !== 'encashment') {
         const start = parseIsoDateLocal(input.startDate);
         const roundedDays = Math.round(input.days);
         if (start && Number.isFinite(roundedDays) && roundedDays <= 3_650_000) {
@@ -866,6 +1082,8 @@ export function calculateSaudiVacation(input: {
         returnDateHijriAr,
         returnWeekdayAr,
         tafqeetAr: tafqeet(vacationPay),
+        leaveType,
+        ...policy,
     };
 }
 
@@ -910,6 +1128,8 @@ export interface ComputedInvoiceLine {
 }
 
 export interface InvoiceTotalsResult {
+    valid?: boolean;
+    error?: string;
     lines: ComputedInvoiceLine[];
     grossSubtotal: number;
     totalDiscount: number;
@@ -927,22 +1147,44 @@ export function calculateInvoiceTotals(
     const rawVatRate = options.vatRate;
     const rate = options.includeVat
         ? typeof rawVatRate === 'number' && Number.isFinite(rawVatRate)
-            ? Math.max(0, rawVatRate)
+            ? Math.min(1000, Math.max(0, rawVatRate))
             : 15
         : 0;
     let grossSubtotal = 0;
     let totalDiscount = 0;
     let taxableSubtotal = 0;
+    let overflowed = false;
 
     const lines: ComputedInvoiceLine[] = items.map((item) => {
-        const qty = Number.isFinite(item.qty) && item.qty > 0 ? item.qty : 0;
-        const unitPrice = Number.isFinite(item.unitPrice) && item.unitPrice > 0 ? item.unitPrice : 0;
+        const rawQty = Number.isFinite(item.qty) && item.qty > 0 ? item.qty : 0;
+        const rawUnitPrice = Number.isFinite(item.unitPrice) && item.unitPrice > 0 ? item.unitPrice : 0;
+        const rawDiscountInput = Number.isFinite(item.discount) && item.discount > 0 ? item.discount : 0;
+
+        if (
+            rawQty > MAX_SAUDI_FINANCIAL_AMOUNT ||
+            rawUnitPrice > MAX_SAUDI_FINANCIAL_AMOUNT ||
+            rawDiscountInput > MAX_SAUDI_FINANCIAL_AMOUNT
+        ) {
+            overflowed = true;
+        }
+
+        const qty = rawQty;
+        const unitPrice = rawUnitPrice;
         const lineGross = round2(qty * unitPrice);
-        const rawDiscount = Number.isFinite(item.discount) && item.discount > 0 ? item.discount : 0;
-        const lineDiscount = round2(Math.min(rawDiscount, lineGross));
+        const lineDiscount = round2(Math.min(rawDiscountInput, lineGross));
         const lineNet = round2(lineGross - lineDiscount);
         const lineVat = round2(lineNet * (rate / 100));
         const lineTotal = round2(lineNet + lineVat);
+
+        if (
+            !Number.isFinite(lineGross) ||
+            !Number.isFinite(lineNet) ||
+            !Number.isFinite(lineVat) ||
+            !Number.isFinite(lineTotal) ||
+            lineTotal > MAX_SAUDI_FINANCIAL_AMOUNT
+        ) {
+            overflowed = true;
+        }
 
         grossSubtotal += lineGross;
         totalDiscount += lineDiscount;
@@ -953,11 +1195,11 @@ export function calculateInvoiceTotals(
             desc: item.desc,
             qty,
             unitPrice,
-            lineGross,
-            lineDiscount,
-            lineNet,
-            lineVat,
-            lineTotal,
+            lineGross: Number.isFinite(lineGross) ? lineGross : 0,
+            lineDiscount: Number.isFinite(lineDiscount) ? lineDiscount : 0,
+            lineNet: Number.isFinite(lineNet) ? lineNet : 0,
+            lineVat: Number.isFinite(lineVat) ? lineVat : 0,
+            lineTotal: Number.isFinite(lineTotal) ? lineTotal : 0,
         };
     });
 
@@ -967,7 +1209,38 @@ export function calculateInvoiceTotals(
     const vatAmount = round2(taxableSubtotal * (rate / 100));
     const grandTotal = round2(taxableSubtotal + vatAmount);
 
+    if (
+        overflowed ||
+        !Number.isFinite(grossSubtotal) ||
+        !Number.isFinite(totalDiscount) ||
+        !Number.isFinite(taxableSubtotal) ||
+        !Number.isFinite(vatAmount) ||
+        !Number.isFinite(grandTotal) ||
+        grandTotal > MAX_SAUDI_FINANCIAL_AMOUNT
+    ) {
+        return {
+            valid: false,
+            error: 'تتجاوز القيم المدخلة في البنود الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+            lines: lines.map((l) => ({
+                ...l,
+                lineGross: 0,
+                lineDiscount: 0,
+                lineNet: 0,
+                lineVat: 0,
+                lineTotal: 0,
+            })),
+            grossSubtotal: 0,
+            totalDiscount: 0,
+            taxableSubtotal: 0,
+            vatRate: rate,
+            vatAmount: 0,
+            grandTotal: 0,
+            tafqeetAr: '',
+        };
+    }
+
     return {
+        valid: true,
         lines,
         grossSubtotal,
         totalDiscount,
@@ -984,6 +1257,8 @@ export function calculateInvoiceTotals(
 // ------------------------------------------------------------------
 
 export interface SaudiRettResult {
+    valid?: boolean;
+    error?: string;
     propertyPrice: number;
     taxBeforeExemption: number;
     exemptionAmount: number;
@@ -1001,6 +1276,25 @@ export function calculateSaudiRett(input: {
     includeBrokerage: boolean;
 }): SaudiRettResult {
     const propertyPrice = Number.isFinite(input.propertyPrice) && input.propertyPrice > 0 ? input.propertyPrice : 0;
+
+    const overflowRes = (): SaudiRettResult => ({
+        valid: false,
+        error: 'القيم المدخلة تتجاوز الحد الأقصى المدعوم للحساب (1,000 تريليون ر.س)',
+        propertyPrice: 0,
+        taxBeforeExemption: 0,
+        exemptionAmount: 0,
+        taxDue: 0,
+        brokerageFee: 0,
+        brokerageVat: 0,
+        totalPayable: 0,
+        tafqeetTotalAr: '',
+        tafqeetTaxAr: '',
+    });
+
+    if (propertyPrice > MAX_SAUDI_FINANCIAL_AMOUNT) {
+        return overflowRes();
+    }
+
     const taxBeforeExemption = round2(propertyPrice * 0.05);
     // Saudi First Home exemption covers RETT up to 1,000,000 SAR (max 50,000 SAR tax exemption)
     const exemptionAmount = input.isFirstHome ? round2(Math.min(propertyPrice, 1_000_000) * 0.05) : 0;
@@ -1009,7 +1303,19 @@ export function calculateSaudiRett(input: {
     const brokerageVat = input.includeBrokerage ? round2(brokerageFee * 0.15) : 0;
     const totalPayable = round2(propertyPrice + taxDue + brokerageFee + brokerageVat);
 
+    if (
+        !Number.isFinite(taxBeforeExemption) ||
+        !Number.isFinite(exemptionAmount) ||
+        !Number.isFinite(taxDue) ||
+        !Number.isFinite(brokerageFee) ||
+        !Number.isFinite(brokerageVat) ||
+        !Number.isFinite(totalPayable)
+    ) {
+        return overflowRes();
+    }
+
     return {
+        valid: true,
         propertyPrice,
         taxBeforeExemption,
         exemptionAmount,

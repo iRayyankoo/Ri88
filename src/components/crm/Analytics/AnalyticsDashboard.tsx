@@ -13,8 +13,8 @@ interface AnalyticsDashboardProps {
     opportunities: Opportunity[];
     tasks: CRMTask[];
     pipelineStages: PipelineStage[];
-    pipelineData: any[];
-    acquisitionData: any[];
+    pipelineData: Array<{ name: string; value: number }>;
+    acquisitionData: Array<{ name: string; clients: number; date: string }>;
 }
 
 export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({

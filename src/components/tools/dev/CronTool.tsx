@@ -1,6 +1,7 @@
 "use client";
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ToolButton, ToolInput } from '../ToolUi';
+import { useClientNowDate } from '@/lib/tools/clientDate';
 import {
     describeCronArabic,
     getNextCronRuns,
@@ -29,11 +30,7 @@ const FIELD_META = [
 
 export function CronTool() {
     const [expression, setExpression] = useState('0 9 * * 0-4');
-    const [nowDate, setNowDate] = useState<Date | null>(null);
-
-    useEffect(() => {
-        setNowDate(new Date());
-    }, []);
+    const nowDate = useClientNowDate();
 
     const fields = useMemo(() => {
         const split = expression.trim().split(/\s+/);

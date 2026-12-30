@@ -6,6 +6,7 @@ import {
     parseUnixTimestamp,
     validateBase64ImageSrc,
 } from '@/lib/tools/developer';
+import { useClientNowDate, useClientTimestampLocal } from '@/lib/tools/clientDate';
 import { formatFileSize } from '@/lib/tools/media';
 import { Copy, Download, FileUp, Pause, Play } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,29 +16,23 @@ import { toast } from 'sonner';
 // ============================================================================
 
 export function UnixTimestampTool() {
-    const [nowMs, setNowMs] = useState<number | null>(null);
+    const initialNowDate = useClientNowDate();
+    const defaultDateLocal = useClientTimestampLocal();
+    const [tickNowMs, setTickNowMs] = useState<number | null>(null);
+    const nowMs = tickNowMs ?? (initialNowDate ? initialNowDate.getTime() : null);
     const [paused, setPaused] = useState(false);
 
-    const [unixInput, setUnixInput] = useState<string>('');
+    const [customUnixInput, setCustomUnixInput] = useState<string | null>(null);
+    const unixInput = customUnixInput ?? (initialNowDate ? String(Math.floor(initialNowDate.getTime() / 1000)) : '');
     const [unitMode, setUnitMode] = useState<'auto' | 's' | 'ms'>('auto');
 
-    const [dateLocalInput, setDateLocalInput] = useState<string>('');
+    const [customDateLocalInput, setCustomDateLocalInput] = useState<string | null>(null);
+    const dateLocalInput = customDateLocalInput ?? (initialNowDate ? defaultDateLocal : '');
     const [dateZone, setDateZone] = useState<'local' | 'utc'>('local');
 
     useEffect(() => {
-        const now = Date.now();
-        setNowMs(now);
-        setUnixInput(String(Math.floor(now / 1000)));
-        const d = new Date(now);
-        const pad = (n: number) => String(n).padStart(2, '0');
-        setDateLocalInput(
-            `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-        );
-    }, []);
-
-    useEffect(() => {
         if (paused) return;
-        const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+        const timer = window.setInterval(() => setTickNowMs(Date.now()), 1000);
         return () => window.clearInterval(timer);
     }, [paused]);
 
@@ -127,7 +122,7 @@ export function UnixTimestampTool() {
                     <div className="sm:col-span-8">
                         <ToolInput
                             value={unixInput}
-                            onChange={(e) => setUnixInput(e.target.value)}
+                            onChange={(e) => setCustomUnixInput(e.target.value)}
                             placeholder="1700000000"
                             dir="ltr"
                             className="font-mono"
@@ -184,7 +179,7 @@ export function UnixTimestampTool() {
                         <ToolInput
                             type="datetime-local"
                             value={dateLocalInput}
-                            onChange={(e) => setDateLocalInput(e.target.value)}
+                            onChange={(e) => setCustomDateLocalInput(e.target.value)}
                             dir="ltr"
                         />
                     </div>

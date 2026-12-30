@@ -15,8 +15,8 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.ri88.org"),
   title: "Ri88 | بوابة الأدوات العربية المجانية",
-  description: "144 أداة عربية مجانية وفورية تعمل محلياً في متصفحك: أدوات سعودية، زاتكا، PDF، صور، نصوص، ومطورين بدون تسجيل.",
-  keywords: ["أدوات", "تطوير", "إنتاجية", "أدوات سعودية", "زاتكا", "PDF", "ريان", "Ri88"],
+  description: "159 أداة عربية مجانية وفورية تعمل محلياً في متصفحك: أدوات سعودية، زاتكا، PDF، صور، نصوص، ومطورين بدون تسجيل.",
+  keywords: ["أدوات", "تطوير", "إنتاجية", "أدوات سعودية", "زاتكا", "PDF", "Ri88"],
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Ri88 | بوابة الأدوات العربية المجانية",
-    description: "144 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل أو رفع ملفات.",
+    description: "159 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل أو رفع ملفات.",
     url: "https://www.ri88.org",
     siteName: "Ri88",
     locale: "ar_SA",
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Ri88 | بوابة الأدوات العربية المجانية",
-    description: "144 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل.",
+    description: "159 أداة عربية مجانية وفورية تعمل محلياً في متصفحك بدون تسجيل.",
   },
 };
 

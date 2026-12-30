@@ -87,6 +87,9 @@ describe('Ri88 Edge middleware', () => {
     expect(config.matcher[0]).toContain('ads[.]txt$');
     expect(config.matcher[0]).toContain('api(?:/|$)');
     expect(config.matcher[0]).toContain('ri88-app(?:/|$)');
+    expect(config.matcher[0]).toContain('bg-remove/');
+    expect(config.matcher[0]).toContain('onnx');
+    expect(config.matcher[0]).toContain('mjs');
   });
 
   it('passes through public routes normally when maintenance is disabled and strips spoofed x-ri88-owner-bypass header', async () => {
@@ -411,6 +414,27 @@ describe('Ri88 Edge middleware', () => {
     );
     expect(rApex.status).toBe(308);
     expect(rApex.headers.get('location')).toBe('https://www.ri88.org/');
+  });
+
+  it('Tier 5: prevents open redirect on ri88.info even for unnormalized //evil.com or /\\evil.com pathnames', async () => {
+    for (const maliciousPath of ['//evil.com/phish', '/\\evil.com/phish', '///evil.com/x']) {
+      const req = new NextRequest('https://ri88.info/placeholder?ref=t5', {
+        headers: { host: 'ri88.info' },
+      });
+      // Simulate an upstream proxy forwarding an unnormalized pathname directly into NextRequest.nextUrl
+      Object.defineProperty(req.nextUrl, 'pathname', {
+        value: maliciousPath,
+        configurable: true,
+      });
+
+      const res = await middleware(req, FAKE_EVENT);
+      expect(res.status).toBe(308);
+      const loc = res.headers.get('location') ?? '';
+      const parsed = new URL(loc);
+      expect(parsed.origin).toBe('https://www.ri88.org');
+      expect(parsed.hostname).toBe('www.ri88.org');
+      expect(parsed.search).toBe('?ref=t5');
+    }
   });
 });
 

@@ -1,17 +1,18 @@
 "use client";
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ToolButton, ToolTextarea } from '../ToolUi';
 import { decodeJwt, encodeBase64Utf8 } from '@/lib/tools/developer';
+import { useClientNowDate } from '@/lib/tools/clientDate';
 import { AlertTriangle, CheckCircle2, Clock, Copy, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
-function buildSampleArabicJwt(): string {
-    const nowSec = Math.floor(Date.now() / 1000);
+function buildSampleArabicJwt(nowMsInput: number = Date.now()): string {
+    const nowSec = Math.floor(nowMsInput / 1000);
     const header = encodeBase64Utf8(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), true);
     const payload = encodeBase64Utf8(
         JSON.stringify({
             sub: 'ri88-user-01',
-            name: 'ريان الدحيان',
+            name: 'سارة العتيبي',
             org: 'Ri88',
             role: 'admin',
             iat: nowSec,
@@ -23,14 +24,15 @@ function buildSampleArabicJwt(): string {
 }
 
 export function JwtDecoderTool() {
-    const [token, setToken] = useState<string>('');
-    const [nowMs, setNowMs] = useState<number | null>(null);
-
-    useEffect(() => {
-        const now = Date.now();
-        setNowMs(now);
-        setToken(buildSampleArabicJwt());
-    }, []);
+    const initialNowDate = useClientNowDate();
+    const [customNowMs, setCustomNowMs] = useState<number | null>(null);
+    const nowMs = customNowMs ?? (initialNowDate ? initialNowDate.getTime() : null);
+    const defaultToken = useMemo(
+        () => (initialNowDate ? buildSampleArabicJwt(initialNowDate.getTime()) : ''),
+        [initialNowDate]
+    );
+    const [customToken, setCustomToken] = useState<string | null>(null);
+    const token = customToken ?? defaultToken;
 
     const decoded = useMemo(
         () => (nowMs === null ? decodeJwt('', 0) : decodeJwt(token, nowMs)),
@@ -65,13 +67,14 @@ export function JwtDecoderTool() {
                             size="sm"
                             variant="secondary"
                             onClick={() => {
-                                setNowMs(Date.now());
-                                setToken(buildSampleArabicJwt());
+                                const now = Date.now();
+                                setCustomNowMs(now);
+                                setCustomToken(buildSampleArabicJwt(now));
                             }}
                         >
                             مثال JWT عربي
                         </ToolButton>
-                        <ToolButton size="sm" variant="outline" onClick={() => setToken('')}>
+                        <ToolButton size="sm" variant="outline" onClick={() => setCustomToken('')}>
                             مسح
                         </ToolButton>
                     </div>
@@ -79,8 +82,8 @@ export function JwtDecoderTool() {
                 <ToolTextarea
                     value={token}
                     onChange={(e) => {
-                        setNowMs(Date.now());
-                        setToken(e.target.value);
+                        setCustomNowMs(Date.now());
+                        setCustomToken(e.target.value);
                     }}
                     placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                     className="min-h-[100px] font-mono text-xs break-all"

@@ -40,9 +40,9 @@ export default function CreateWorkspaceModal({ isOpen, onClose }: CreateWorkspac
             toast.success('تم إنشاء المساحة بنجاح!');
             setName('');
             onClose();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
-            toast.error(error.message || 'حدث خطأ أثناء إنشاء المساحة');
+            toast.error(error instanceof Error ? error.message : 'حدث خطأ أثناء إنشاء المساحة');
         } finally {
             setIsSubmitting(false);
         }

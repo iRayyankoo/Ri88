@@ -26,6 +26,13 @@ export const SECRET_TEXT_NORM_RECT = {
 } as const;
 export const OCR_EXPECTED_TEXT = 'HELLO 2026';
 export const FORBIDDEN_PERSONAL_NAME = ['ريان', 'الضحيان'].join(' ');
+export const FORBIDDEN_PERSONAL_NAME_AR_ALT = ['ريان', 'الدحيان'].join(' ');
+export const FORBIDDEN_PERSONAL_NAME_EN = ['Rayyan', 'Al-Duhayyan'].join(' ');
+export const FORBIDDEN_PERSONAL_NAME_VARIANTS: readonly string[] = [
+  FORBIDDEN_PERSONAL_NAME,
+  FORBIDDEN_PERSONAL_NAME_AR_ALT,
+  FORBIDDEN_PERSONAL_NAME_EN,
+] as const;
 
 export const NEW_PDF_SLUGS: readonly string[] = [
   'pdf-sign',
@@ -59,8 +66,151 @@ export const PDF_STUDIO_SLUGS: readonly string[] = [
   ...NEW_PDF_SLUGS,
 ] as const;
 
+export interface NewV3ToolDef {
+  readonly slug: string;
+  readonly studioHub: 'saudi' | 'images' | 'dev';
+}
+
+export const NEW_V3_TOOLS: readonly NewV3ToolDef[] = [
+  // Saudi & Business (5) -> /tools/saudi
+  { slug: 'cv-builder', studioHub: 'saudi' },
+  { slug: 'saudi-quote-receipt', studioHub: 'saudi' },
+  { slug: 'saudi-car-lease', studioHub: 'saudi' },
+  { slug: 'saudi-inheritance', studioHub: 'saudi' },
+  { slug: 'saudi-pdpl-policy', studioHub: 'saudi' },
+  // Images, Design & Media (7) -> /tools/images
+  { slug: 'img-bg-remove', studioHub: 'images' },
+  { slug: 'img-mockup', studioHub: 'images' },
+  { slug: 'img-watermark', studioHub: 'images' },
+  { slug: 'img-collage', studioHub: 'images' },
+  { slug: 'svg-optimizer', studioHub: 'images' },
+  { slug: 'audio-trimmer', studioHub: 'images' },
+  { slug: 'video-to-gif', studioHub: 'images' },
+  // Developer & AI (3) -> /tools/dev
+  { slug: 'ai-token-calc', studioHub: 'dev' },
+  { slug: 'dev-yaml-ts', studioHub: 'dev' },
+  { slug: 'dev-mermaid', studioHub: 'dev' },
+] as const;
+
+export const NEW_V3_SLUGS: readonly string[] = NEW_V3_TOOLS.map((t) => t.slug);
+
+export interface HubStudioDef {
+  readonly hub: 'pdf' | 'saudi' | 'images' | 'finance' | 'dev';
+  readonly bentoHub: 'pdf' | 'saudi' | 'design' | 'finance' | 'dev';
+  readonly route: string;
+  readonly testId: string;
+  readonly expectedToolCount: number;
+  readonly sampleSlugs: readonly string[];
+  readonly searchQuery: string;
+  readonly expectedMatchSlug: string;
+}
+
+export const HUB_STUDIO_DEFS: readonly HubStudioDef[] = [
+  {
+    hub: 'pdf',
+    bentoHub: 'pdf',
+    route: '/tools/pdf',
+    testId: 'pdf-studio-hub',
+    expectedToolCount: 25,
+    sampleSlugs: ['pdf-merge', 'pdf-sign', 'pdf-protect', 'pdf-redact', 'pdf-ocr'],
+    searchQuery: 'توقيع',
+    expectedMatchSlug: 'pdf-sign',
+  },
+  {
+    hub: 'saudi',
+    bentoHub: 'saudi',
+    route: '/tools/saudi',
+    testId: 'saudi-studio-hub',
+    expectedToolCount: 16,
+    sampleSlugs: [
+      'saudi-zatca-qr',
+      'saudi-eos',
+      'cv-builder',
+      'saudi-quote-receipt',
+      'saudi-car-lease',
+      'saudi-inheritance',
+      'saudi-pdpl-policy',
+      'bus-margin',
+    ],
+    searchQuery: 'ميراث',
+    expectedMatchSlug: 'saudi-inheritance',
+  },
+  {
+    hub: 'images',
+    bentoHub: 'design',
+    route: '/tools/images',
+    testId: 'images-studio-hub',
+    expectedToolCount: 26,
+    sampleSlugs: [
+      'img-compress',
+      'img-bg-remove',
+      'img-mockup',
+      'img-watermark',
+      'img-collage',
+      'svg-optimizer',
+      'audio-trimmer',
+      'video-to-gif',
+    ],
+    searchQuery: 'كولاج',
+    expectedMatchSlug: 'img-collage',
+  },
+  {
+    hub: 'finance',
+    bentoHub: 'finance',
+    route: '/tools/finance',
+    testId: 'finance-studio-hub',
+    expectedToolCount: 32,
+    sampleSlugs: [
+      'net-salary',
+      'vat-calc',
+      'zakat',
+      'saudi-mortgage',
+      'loan-calc',
+      'fin-fire',
+      'health-bmi',
+    ],
+    searchQuery: 'زكاة',
+    expectedMatchSlug: 'zakat',
+  },
+  {
+    hub: 'dev',
+    bentoHub: 'dev',
+    route: '/tools/dev',
+    testId: 'dev-studio-hub',
+    expectedToolCount: 18,
+    sampleSlugs: ['dev-json', 'dev-regex', 'ai-token-calc', 'dev-yaml-ts', 'dev-mermaid'],
+    searchQuery: 'YAML',
+    expectedMatchSlug: 'dev-yaml-ts',
+  },
+] as const;
+
+export const NEW_HUB_STUDIO_ROUTES: readonly string[] = [
+  '/tools/saudi',
+  '/tools/images',
+  '/tools/finance',
+  '/tools/dev',
+] as const;
+
+export const HUB_STUDIO_ROUTES: readonly string[] = [
+  '/tools/pdf',
+  ...NEW_HUB_STUDIO_ROUTES,
+] as const;
+
+export const TOP_10_CALCULATOR_SLUGS: readonly string[] = [
+  'saudi-eos',
+  'net-salary',
+  'zakat',
+  'saudi-mortgage',
+  'saudi-car-lease',
+  'loan-calc',
+  'finance-compound',
+  'vat-calc',
+  'saudi-vacation',
+  'fin-fire',
+] as const;
+
 export const SURVIVING_SLUGS: readonly string[] = [
-  // saudi (8)
+  // saudi (13)
   'saudi-zatca-qr',
   'saudi-eos',
   'prod-inv',
@@ -69,6 +219,11 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'saudi-vacation',
   'saudi-events',
   'saudi-rett',
+  'cv-builder',
+  'saudi-quote-receipt',
+  'saudi-car-lease',
+  'saudi-inheritance',
+  'saudi-pdpl-policy',
   // finance (21)
   'vat-calc',
   'zakat',
@@ -149,7 +304,7 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'game-picker',
   'game-dice',
   'game-coin',
-  // image (9)
+  // image (13)
   'img-compress',
   'img-resize',
   'img-webp',
@@ -159,10 +314,16 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'img-crop',
   'img-filter',
   'img-meme',
-  // media (2)
+  'img-bg-remove',
+  'img-mockup',
+  'img-watermark',
+  'img-collage',
+  // media (4)
   'media-rec',
   'media-screen-rec',
-  // design (8)
+  'audio-trimmer',
+  'video-to-gif',
+  // design (9)
   'design-contrast',
   'design-palette',
   'design-gradient',
@@ -171,6 +332,7 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'design-blob',
   'design-ratio',
   'design-anim',
+  'svg-optimizer',
   // text (10)
   'cleaner',
   'text-dia',
@@ -189,7 +351,7 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'content-seo',
   'content-headline',
   'content-faq',
-  // developer (15)
+  // developer (18)
   'dev-json',
   'dev-sql',
   'dev-regex',
@@ -205,6 +367,9 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'dev-unix',
   'dev-screen',
   'tech-base64-img',
+  'ai-token-calc',
+  'dev-yaml-ts',
+  'dev-mermaid',
   // productivity (13)
   'qr',
   'password',
@@ -1581,4 +1746,833 @@ export async function createSharedXObjectImagesPdfBuffer(): Promise<Buffer> {
 
   return Buffer.from(await doc.save());
 }
+
+// ============================================================================
+// Ri88 Tools 3.0 — Pure-Node Synthetic Media/Image/SVG Builders & Verifiers
+// ============================================================================
+
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+function encodeRgbaPngBuffer(width: number, height: number, rgba: Uint8Array): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const stride = 1 + width * 4;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0; // None filter
+    const srcStart = y * width * 4;
+    raw.set(rgba.subarray(srcStart, srcStart + width * 4), rowOff + 1);
+  }
+  const idat = zlib.deflateSync(raw);
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * Generates an 8-bit RGBA PNG with a uniform solid chroma background border
+ * and a sharply contrasting centered foreground subject + inner accent block.
+ */
+export function createChromaSubjectPngBuffer(
+  width = 160,
+  height = 160,
+  options: {
+    bgRgb?: [number, number, number];
+    subjectRgb?: [number, number, number];
+    innerRgb?: [number, number, number];
+  } = {}
+): Buffer {
+  const [bgR, bgG, bgB] = options.bgRgb ?? [0, 230, 64];
+  const [subR, subG, subB] = options.subjectRgb ?? [30, 64, 175];
+  const [inR, inG, inB] = options.innerRgb ?? [220, 38, 38];
+
+  const rgba = new Uint8Array(width * height * 4);
+  const subX0 = Math.floor(width * 0.3);
+  const subX1 = Math.ceil(width * 0.7);
+  const subY0 = Math.floor(height * 0.3);
+  const subY1 = Math.ceil(height * 0.7);
+  const inX0 = Math.floor(width * 0.42);
+  const inX1 = Math.ceil(width * 0.58);
+  const inY0 = Math.floor(height * 0.42);
+  const inY1 = Math.ceil(height * 0.58);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      const inInner = x >= inX0 && x < inX1 && y >= inY0 && y < inY1;
+      const inSubject = x >= subX0 && x < subX1 && y >= subY0 && y < subY1;
+      if (inInner) {
+        rgba[idx] = inR;
+        rgba[idx + 1] = inG;
+        rgba[idx + 2] = inB;
+        rgba[idx + 3] = 255;
+      } else if (inSubject) {
+        rgba[idx] = subR;
+        rgba[idx + 1] = subG;
+        rgba[idx + 2] = subB;
+        rgba[idx + 3] = 255;
+      } else {
+        rgba[idx] = bgR;
+        rgba[idx + 1] = bgG;
+        rgba[idx + 2] = bgB;
+        rgba[idx + 3] = 255;
+      }
+    }
+  }
+  return encodeRgbaPngBuffer(width, height, rgba);
+}
+
+/**
+ * Generates an 8-bit RGBA PNG with a transparent outer border (alpha = 0)
+ * and an opaque centered emblem (alpha = 255) for logo watermark and alpha tests.
+ */
+export function createTransparentLogoPngBuffer(width = 96, height = 48): Buffer {
+  const rgba = new Uint8Array(width * height * 4);
+  const x0 = Math.floor(width * 0.25);
+  const x1 = Math.ceil(width * 0.75);
+  const y0 = Math.floor(height * 0.25);
+  const y1 = Math.ceil(height * 0.75);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+        rgba[idx] = 13;
+        rgba[idx + 1] = 148;
+        rgba[idx + 2] = 136;
+        rgba[idx + 3] = 255;
+      } else {
+        rgba[idx] = 0;
+        rgba[idx + 1] = 0;
+        rgba[idx + 2] = 0;
+        rgba[idx + 3] = 0;
+      }
+    }
+  }
+  return encodeRgbaPngBuffer(width, height, rgba);
+}
+
+/**
+ * Generates a canonical 44-byte RIFF/WAVE PCM16 LE sine wave audio buffer.
+ */
+export function createSyntheticWavBuffer(
+  options: {
+    durationSec?: number;
+    sampleRate?: number;
+    frequencyHz?: number;
+    channels?: 1 | 2;
+    amplitude?: number;
+  } = {}
+): Buffer {
+  const durationSec = options.durationSec ?? 1.0;
+  const sampleRate = options.sampleRate ?? 22050;
+  const frequencyHz = options.frequencyHz ?? 440;
+  const channels = options.channels ?? 1;
+  const amplitude = options.amplitude ?? 0.5;
+
+  const bitsPerSample = 16;
+  const bytesPerSample = bitsPerSample / 8;
+  const sampleFrames = Math.max(1, Math.round(durationSec * sampleRate));
+  const blockAlign = channels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+  const dataSize = sampleFrames * blockAlign;
+  const buf = Buffer.alloc(44 + dataSize);
+
+  buf.write('RIFF', 0, 4, 'ascii');
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write('WAVE', 8, 4, 'ascii');
+  buf.write('fmt ', 12, 4, 'ascii');
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(channels, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(byteRate, 28);
+  buf.writeUInt16LE(blockAlign, 32);
+  buf.writeUInt16LE(bitsPerSample, 34);
+  buf.write('data', 36, 4, 'ascii');
+  buf.writeUInt32LE(dataSize, 40);
+
+  let offset = 44;
+  for (let i = 0; i < sampleFrames; i += 1) {
+    const sample = Math.max(
+      -32768,
+      Math.min(
+        32767,
+        Math.round(Math.sin((2 * Math.PI * frequencyHz * i) / sampleRate) * 32767 * amplitude)
+      )
+    );
+    for (let ch = 0; ch < channels; ch += 1) {
+      buf.writeInt16LE(sample, offset);
+      offset += 2;
+    }
+  }
+  return buf;
+}
+
+export function createCorruptAudioBuffer(): Buffer {
+  return Buffer.from('NOT_A_VALID_AUDIO_STREAM_RI88_CORRUPT_HEADER_0000', 'utf8');
+}
+
+/**
+ * Unoptimized SVG combining valid vector geometry with bloated metadata/comments
+ * and multiple active XSS attack vectors for sanitizer verification.
+ */
+export function createSyntheticSvgWithXss(): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!-- Bloated editor metadata comment that an optimizer should strip cleanly -->',
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120" onload="window.__xssTriggered=\'svg-onload\'">',
+    '  <metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">Bloated SVG Metadata Block</rdf:RDF></metadata>',
+    '  <desc>Verbose description block to verify optimization savings</desc>',
+    '  <script>window.__xssTriggered="svg-script";alert(1);</script>',
+    '  <rect x="10.000000" y="10.000000" width="100.000000" height="100.000000" rx="12.345678" fill="#0d9488" onclick="window.__xssTriggered=\'svg-onclick\'" />',
+    '  <circle cx="60.123456" cy="60.123456" r="24.500000" fill="#ffffff" />',
+    '  <path d="M 20.0000 20.0000 L 100.0000 100.0000" stroke="#1e40af" stroke-width="4" />',
+    '  <a href="javascript:window.__xssTriggered=\'svg-href\'" xlink:href="javascript:window.__xssTriggered=\'svg-xlink\'"><text x="30" y="65">Safe Label</text></a>',
+    '  <foreignObject x="0" y="0" width="50" height="50"><img src="x" onerror="window.__xssTriggered=\'svg-fo\'" /></foreignObject>',
+    '</svg>',
+  ].join('\n');
+}
+
+export interface PngVerificationResult {
+  validSignature: boolean;
+  width: number;
+  height: number;
+  bitDepth: number;
+  colorType: number;
+  hasAlphaChannel: boolean;
+  hasIend: boolean;
+  byteLength: number;
+  totalPixels: number;
+  transparentPixelCount: number;
+  opaquePixelCount: number;
+  cornerAlphas: [number, number, number, number];
+  cornerAlphaAvg: number;
+  centerAlpha: number;
+  uniqueColorSamples: number;
+}
+
+function paethPredictor(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+/**
+ * Pure-Node PNG binary validator and optional full 5-filter scanline pixel/alpha decoder.
+ * Handles multi-IDAT chunks, CRC-32 validation, and PNG filters 0..4 (None/Sub/Up/Average/Paeth).
+ */
+export function verifyPngBuffer(
+  buf: Buffer,
+  opts: { inspectPixels?: boolean } = {}
+): PngVerificationResult {
+  if (buf.length < 33) {
+    throw new Error(`PNG buffer too short (${buf.length} bytes)`);
+  }
+  const validSignature = buf.subarray(0, 8).equals(PNG_SIGNATURE);
+  if (!validSignature) {
+    throw new Error('Invalid PNG 8-byte signature');
+  }
+
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  let hasIhdr = false;
+  let hasIend = false;
+  let hasTrns = false;
+  let plteData: Buffer | null = null;
+  let trnsData: Buffer | null = null;
+  const idatChunks: Buffer[] = [];
+
+  while (offset + 12 <= buf.length) {
+    const chunkLen = buf.readUInt32BE(offset);
+    const typeBuf = buf.subarray(offset + 4, offset + 8);
+    const type = typeBuf.toString('ascii');
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + chunkLen;
+    const crcEnd = dataEnd + 4;
+    if (crcEnd > buf.length) {
+      throw new Error(`Truncated PNG chunk "${type}" at offset ${offset}`);
+    }
+    const chunkData = buf.subarray(dataStart, dataEnd);
+    const expectedCrc = buf.readUInt32BE(dataEnd);
+    const computedCrc = crc32(Buffer.concat([typeBuf, chunkData]));
+    if (expectedCrc !== computedCrc) {
+      throw new Error(`PNG CRC-32 mismatch in chunk "${type}" at offset ${offset}`);
+    }
+
+    if (type === 'IHDR') {
+      if (chunkLen !== 13) {
+        throw new Error(`Invalid IHDR length: ${chunkLen}`);
+      }
+      width = chunkData.readUInt32BE(0);
+      height = chunkData.readUInt32BE(4);
+      bitDepth = chunkData[8];
+      colorType = chunkData[9];
+      interlace = chunkData[12];
+      hasIhdr = true;
+    } else if (type === 'PLTE') {
+      plteData = chunkData;
+    } else if (type === 'tRNS') {
+      hasTrns = true;
+      trnsData = chunkData;
+    } else if (type === 'IDAT') {
+      idatChunks.push(chunkData);
+    } else if (type === 'IEND') {
+      hasIend = true;
+      break;
+    }
+
+    offset = crcEnd;
+  }
+
+  if (!hasIhdr || width <= 0 || height <= 0) {
+    throw new Error('PNG missing valid IHDR dimensions');
+  }
+  if (!hasIend) {
+    throw new Error('PNG missing IEND chunk');
+  }
+  if (idatChunks.length === 0) {
+    throw new Error('PNG missing IDAT data');
+  }
+
+  // Always verify zlib decompression of concatenated IDAT payload even when inspectPixels is false
+  const inflated = zlib.inflateSync(Buffer.concat(idatChunks));
+
+  const hasAlphaChannel = colorType === 6 || colorType === 4 || hasTrns;
+  const totalPixels = width * height;
+  let transparentPixelCount = 0;
+  let opaquePixelCount = 0;
+  let cornerAlphas: [number, number, number, number] = [255, 255, 255, 255];
+  let cornerAlphaAvg = 255;
+  let centerAlpha = 255;
+  let uniqueColorSamples = 0;
+
+  if (opts.inspectPixels) {
+    if (bitDepth !== 8 || interlace !== 0) {
+      throw new Error(
+        `inspectPixels supports 8-bit non-interlaced PNGs (got bitDepth=${bitDepth}, interlace=${interlace})`
+      );
+    }
+    const bppByColorType: Record<number, number> = {
+      0: 1, // Grayscale
+      2: 3, // RGB
+      3: 1, // Indexed
+      4: 2, // Grayscale + Alpha
+      6: 4, // RGBA
+    };
+    const bpp = bppByColorType[colorType];
+    if (!bpp) {
+      throw new Error(`Unsupported PNG colorType=${colorType}`);
+    }
+    if (colorType === 3 && !plteData) {
+      throw new Error('Indexed PNG (colorType=3) missing required PLTE palette chunk');
+    }
+
+    const rowBytes = width * bpp;
+    const expectedLen = height * (1 + rowBytes);
+    if (inflated.length < expectedLen) {
+      throw new Error(
+        `Inflated PNG data shorter than expected (${inflated.length} < ${expectedLen})`
+      );
+    }
+
+    const recon = new Uint8Array(height * rowBytes);
+    for (let y = 0; y < height; y += 1) {
+      const srcRowOff = y * (1 + rowBytes);
+      const filterType = inflated[srcRowOff];
+      const dstRowOff = y * rowBytes;
+      const prevRowOff = (y - 1) * rowBytes;
+
+      for (let i = 0; i < rowBytes; i += 1) {
+        const xVal = inflated[srcRowOff + 1 + i];
+        const a = i >= bpp ? recon[dstRowOff + i - bpp] : 0;
+        const b = y > 0 ? recon[prevRowOff + i] : 0;
+        const c = y > 0 && i >= bpp ? recon[prevRowOff + i - bpp] : 0;
+
+        let out = 0;
+        if (filterType === 0) {
+          out = xVal;
+        } else if (filterType === 1) {
+          out = (xVal + a) & 0xff;
+        } else if (filterType === 2) {
+          out = (xVal + b) & 0xff;
+        } else if (filterType === 3) {
+          out = (xVal + ((a + b) >> 1)) & 0xff;
+        } else if (filterType === 4) {
+          out = (xVal + paethPredictor(a, b, c)) & 0xff;
+        } else {
+          throw new Error(`Unsupported PNG scanline filter type ${filterType} at row ${y}`);
+        }
+        recon[dstRowOff + i] = out;
+      }
+    }
+
+    const readRgbaAt = (px: number, py: number): [number, number, number, number] => {
+      const off = (py * width + px) * bpp;
+      if (colorType === 6) {
+        return [recon[off], recon[off + 1], recon[off + 2], recon[off + 3]];
+      }
+      if (colorType === 2) {
+        return [recon[off], recon[off + 1], recon[off + 2], 255];
+      }
+      if (colorType === 4) {
+        const g = recon[off];
+        return [g, g, g, recon[off + 1]];
+      }
+      if (colorType === 3 && plteData) {
+        const idx = recon[off];
+        const r = plteData[idx * 3] ?? 0;
+        const g = plteData[idx * 3 + 1] ?? 0;
+        const b = plteData[idx * 3 + 2] ?? 0;
+        const a = trnsData && idx < trnsData.length ? trnsData[idx] : 255;
+        return [r, g, b, a];
+      }
+      const g = recon[off];
+      return [g, g, g, 255];
+    };
+
+    const colorSet = new Set<string>();
+    const sampleStepX = Math.max(1, Math.floor(width / 24));
+    const sampleStepY = Math.max(1, Math.floor(height / 24));
+
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const [r, g, b, a] = readRgbaAt(x, y);
+        if (a < 20) transparentPixelCount += 1;
+        if (a > 200) opaquePixelCount += 1;
+        if (x % sampleStepX === 0 && y % sampleStepY === 0 && colorSet.size < 64) {
+          colorSet.add(`${r >> 4},${g >> 4},${b >> 4},${a >> 4}`);
+        }
+      }
+    }
+
+    const tl = readRgbaAt(0, 0)[3];
+    const tr = readRgbaAt(width - 1, 0)[3];
+    const bl = readRgbaAt(0, height - 1)[3];
+    const br = readRgbaAt(width - 1, height - 1)[3];
+    cornerAlphas = [tl, tr, bl, br];
+    cornerAlphaAvg = (tl + tr + bl + br) / 4;
+    centerAlpha = readRgbaAt(Math.floor(width / 2), Math.floor(height / 2))[3];
+    uniqueColorSamples = colorSet.size;
+  }
+
+  return {
+    validSignature,
+    width,
+    height,
+    bitDepth,
+    colorType,
+    hasAlphaChannel,
+    hasIend,
+    byteLength: buf.length,
+    totalPixels,
+    transparentPixelCount,
+    opaquePixelCount,
+    cornerAlphas,
+    cornerAlphaAvg,
+    centerAlpha,
+    uniqueColorSamples,
+  };
+}
+
+export interface WebpVerificationResult {
+  validHeader: boolean;
+  chunkType: string;
+  byteLength: number;
+}
+
+export function verifyWebpBuffer(buf: Buffer): WebpVerificationResult {
+  if (buf.length < 16) {
+    throw new Error(`WebP buffer too short (${buf.length} bytes)`);
+  }
+  const riff = buf.subarray(0, 4).toString('ascii');
+  const webp = buf.subarray(8, 12).toString('ascii');
+  const chunkType = buf.subarray(12, 16).toString('ascii');
+  const validHeader =
+    riff === 'RIFF' && webp === 'WEBP' && ['VP8 ', 'VP8L', 'VP8X'].includes(chunkType);
+  if (!validHeader) {
+    throw new Error(`Invalid WebP header: riff="${riff}", webp="${webp}", chunk="${chunkType}"`);
+  }
+  return { validHeader, chunkType, byteLength: buf.length };
+}
+
+export interface WavVerificationResult {
+  riffHeader: string;
+  waveHeader: string;
+  audioFormat: number;
+  channels: number;
+  sampleRate: number;
+  bitsPerSample: number;
+  dataByteLength: number;
+  sampleFrames: number;
+  durationSec: number;
+  peakAmplitude: number;
+  isNonSilent: boolean;
+  byteLength: number;
+}
+
+/**
+ * Pure-Node RIFF/WAVE chunk-walking verifier supporting optional JUNK/LIST/fact chunks
+ * and PCM16 peak amplitude sampling.
+ */
+export function verifyWavBuffer(buf: Buffer): WavVerificationResult {
+  if (buf.length < 44) {
+    throw new Error(`WAV buffer too short (${buf.length} bytes)`);
+  }
+  const riffHeader = buf.subarray(0, 4).toString('ascii');
+  const waveHeader = buf.subarray(8, 12).toString('ascii');
+  if (riffHeader !== 'RIFF' || waveHeader !== 'WAVE') {
+    throw new Error(`Invalid WAV container: "${riffHeader}" / "${waveHeader}"`);
+  }
+
+  let offset = 12;
+  let audioFormat = 0;
+  let channels = 0;
+  let sampleRate = 0;
+  let bitsPerSample = 0;
+  let hasFmt = false;
+  let dataStart = -1;
+  let dataByteLength = 0;
+
+  while (offset + 8 <= buf.length) {
+    const chunkId = buf.subarray(offset, offset + 4).toString('ascii');
+    const chunkSize = buf.readUInt32LE(offset + 4);
+    const bodyStart = offset + 8;
+
+    if (chunkId === 'fmt ') {
+      if (chunkSize < 16 || bodyStart + chunkSize > buf.length) {
+        throw new Error(`WAV malformed/truncated fmt chunk (chunkSize=${chunkSize})`);
+      }
+      audioFormat = buf.readUInt16LE(bodyStart);
+      channels = buf.readUInt16LE(bodyStart + 2);
+      sampleRate = buf.readUInt32LE(bodyStart + 4);
+      bitsPerSample = buf.readUInt16LE(bodyStart + 14);
+      hasFmt = true;
+    } else if (chunkId === 'data') {
+      if (bodyStart + chunkSize > buf.length) {
+        throw new Error(
+          `WAV truncated data chunk (declared ${chunkSize} bytes, available ${Math.max(0, buf.length - bodyStart)})`
+        );
+      }
+      dataStart = bodyStart;
+      dataByteLength = chunkSize;
+    }
+
+    offset = bodyStart + chunkSize + (chunkSize & 1);
+  }
+
+  if (!hasFmt) {
+    throw new Error('WAV missing fmt chunk');
+  }
+  if (channels <= 0 || sampleRate <= 0 || bitsPerSample <= 0) {
+    throw new Error(
+      `WAV invalid fmt parameters (channels=${channels}, sampleRate=${sampleRate}, bitsPerSample=${bitsPerSample})`
+    );
+  }
+  if (dataStart < 0 || dataByteLength <= 0) {
+    throw new Error('WAV missing non-empty data chunk');
+  }
+
+  const blockAlign = Math.max(1, channels * Math.max(1, Math.floor(bitsPerSample / 8)));
+  const sampleFrames = Math.floor(dataByteLength / blockAlign);
+  const durationSec = sampleRate > 0 ? sampleFrames / sampleRate : 0;
+
+  let peakAmplitude = 0;
+  if (audioFormat === 1 && bitsPerSample === 16) {
+    const sampleCount = Math.floor(dataByteLength / 2);
+    const step = Math.max(1, Math.floor(sampleCount / 4096));
+    for (let i = 0; i < sampleCount; i += step) {
+      const val = Math.abs(buf.readInt16LE(dataStart + i * 2));
+      if (val > peakAmplitude) peakAmplitude = val;
+    }
+  } else if (audioFormat === 3 && bitsPerSample === 32) {
+    const sampleCount = Math.floor(dataByteLength / 4);
+    const step = Math.max(1, Math.floor(sampleCount / 4096));
+    for (let i = 0; i < sampleCount; i += step) {
+      const val = Math.round(Math.abs(buf.readFloatLE(dataStart + i * 4)) * 32767);
+      if (val > peakAmplitude) peakAmplitude = val;
+    }
+  } else {
+    peakAmplitude = 1;
+  }
+
+  return {
+    riffHeader,
+    waveHeader,
+    audioFormat,
+    channels,
+    sampleRate,
+    bitsPerSample,
+    dataByteLength,
+    sampleFrames,
+    durationSec,
+    peakAmplitude,
+    isNonSilent: peakAmplitude > 0,
+    byteLength: buf.length,
+  };
+}
+
+export interface Mp3VerificationResult {
+  hasId3Header: boolean;
+  hasMpegFrameSync: boolean;
+  validFrameCount: number;
+  mpegVersion: number;
+  layer: number;
+  bitrateKbps: number;
+  sampleRate: number;
+  byteLength: number;
+}
+
+const MPEG1_L3_BITRATES = [
+  0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+];
+const MPEG2_L3_BITRATES = [
+  0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+];
+const MPEG_SAMPLE_RATES: Record<number, readonly number[]> = {
+  3: [44100, 48000, 32000], // MPEG 1
+  2: [22050, 24000, 16000], // MPEG 2
+  0: [11025, 12000, 8000], // MPEG 2.5
+};
+
+/**
+ * Pure-Node MPEG Layer III frame walker. Skips optional ID3v2 header and verifies
+ * consecutive MPEG Layer III frames by exact frame length computation.
+ */
+export function verifyMp3Buffer(buf: Buffer): Mp3VerificationResult {
+  if (buf.length < 128) {
+    throw new Error(`MP3 buffer too short (${buf.length} bytes)`);
+  }
+
+  let scanStart = 0;
+  const hasId3Header = buf.subarray(0, 3).toString('ascii') === 'ID3';
+  if (hasId3Header && buf.length >= 10) {
+    const flags = buf[5];
+    const tagSize =
+      ((buf[6] & 0x7f) << 21) |
+      ((buf[7] & 0x7f) << 14) |
+      ((buf[8] & 0x7f) << 7) |
+      (buf[9] & 0x7f);
+    scanStart = 10 + tagSize + ((flags & 0x10) !== 0 ? 10 : 0);
+  }
+
+  const parseFrameHeader = (
+    off: number
+  ): { version: number; layer: number; bitrateKbps: number; sampleRate: number; frameLen: number } | null => {
+    if (off + 4 > buf.length) return null;
+    const b0 = buf[off];
+    const b1 = buf[off + 1];
+    const b2 = buf[off + 2];
+    if (b0 !== 0xff || (b1 & 0xe0) !== 0xe0) return null;
+
+    const versionBits = (b1 >> 3) & 0x03;
+    const layerBits = (b1 >> 1) & 0x03;
+    const bitrateIdx = (b2 >> 4) & 0x0f;
+    const sampleRateIdx = (b2 >> 2) & 0x03;
+    const padding = (b2 >> 1) & 0x01;
+
+    if (versionBits === 1 || layerBits !== 1) return null; // Layer III only
+    if (bitrateIdx === 0 || bitrateIdx === 15 || sampleRateIdx === 3) return null;
+
+    const bitrateKbps =
+      versionBits === 3 ? MPEG1_L3_BITRATES[bitrateIdx] : MPEG2_L3_BITRATES[bitrateIdx];
+    const rates = MPEG_SAMPLE_RATES[versionBits];
+    if (!rates || bitrateKbps <= 0) return null;
+    const sampleRate = rates[sampleRateIdx];
+    const coef = versionBits === 3 ? 144000 : 72000;
+    const frameLen = Math.floor((coef * bitrateKbps) / sampleRate) + padding;
+    if (frameLen < 24 || off + frameLen > buf.length) return null;
+
+    const mpegVersion = versionBits === 3 ? 1 : versionBits === 2 ? 2 : 2.5;
+    return { version: mpegVersion, layer: 3, bitrateKbps, sampleRate, frameLen };
+  };
+
+  let bestCount = 0;
+  let bestMeta: { version: number; layer: number; bitrateKbps: number; sampleRate: number } = {
+    version: 0,
+    layer: 0,
+    bitrateKbps: 0,
+    sampleRate: 0,
+  };
+
+  const maxSearchEnd = Math.min(buf.length - 4, scanStart + 4096);
+  for (let pos = scanStart; pos <= maxSearchEnd; pos += 1) {
+    const first = parseFrameHeader(pos);
+    if (!first) continue;
+
+    let count = 1;
+    let cursor = pos + first.frameLen;
+    while (cursor + 4 <= buf.length && count < 64) {
+      const next = parseFrameHeader(cursor);
+      if (!next) break;
+      count += 1;
+      cursor += next.frameLen;
+    }
+
+    if (count > bestCount) {
+      bestCount = count;
+      bestMeta = {
+        version: first.version,
+        layer: first.layer,
+        bitrateKbps: first.bitrateKbps,
+        sampleRate: first.sampleRate,
+      };
+      if (bestCount >= 4) break;
+    }
+  }
+
+  return {
+    hasId3Header,
+    hasMpegFrameSync: bestCount >= 1,
+    validFrameCount: bestCount,
+    mpegVersion: bestMeta.version,
+    layer: bestMeta.layer,
+    bitrateKbps: bestMeta.bitrateKbps,
+    sampleRate: bestMeta.sampleRate,
+    byteLength: buf.length,
+  };
+}
+
+export interface GifVerificationResult {
+  version: string;
+  width: number;
+  height: number;
+  frameCount: number;
+  hasNetscapeLoop: boolean;
+  hasTrailer: boolean;
+  byteLength: number;
+}
+
+/**
+ * Pure-Node GIF89a block parser verifying Logical Screen Descriptor, Global/Local
+ * Color Tables, NETSCAPE2.0 looping extension, Image Descriptors (frameCount), and 0x3B Trailer.
+ */
+export function verifyGif89aBuffer(buf: Buffer): GifVerificationResult {
+  if (buf.length < 14) {
+    throw new Error(`GIF buffer too short (${buf.length} bytes)`);
+  }
+  const version = buf.subarray(0, 6).toString('ascii');
+  if (version !== 'GIF89a' && version !== 'GIF87a') {
+    throw new Error(`Invalid GIF version header: "${version}"`);
+  }
+
+  const width = buf.readUInt16LE(6);
+  const height = buf.readUInt16LE(8);
+  const packed = buf[10];
+  let offset = 13;
+
+  if ((packed & 0x80) !== 0) {
+    const gctEntries = 1 << ((packed & 0x07) + 1);
+    offset += gctEntries * 3;
+    if (offset > buf.length) {
+      throw new Error('Truncated GIF Global Color Table');
+    }
+  }
+
+  let frameCount = 0;
+  let hasNetscapeLoop = false;
+  let hasTrailer = false;
+
+  const skipSubBlocks = (): void => {
+    while (true) {
+      if (offset >= buf.length) {
+        throw new Error('Truncated GIF sub-block: missing 0x00 terminator');
+      }
+      const subLen = buf[offset];
+      offset += 1;
+      if (subLen === 0) break;
+      if (offset + subLen > buf.length) {
+        throw new Error(`Truncated GIF sub-block payload (need ${subLen} bytes at offset ${offset})`);
+      }
+      offset += subLen;
+    }
+  };
+
+  while (offset < buf.length) {
+    const introducer = buf[offset];
+    offset += 1;
+
+    if (introducer === 0x3b) {
+      hasTrailer = true;
+      break;
+    }
+
+    if (introducer === 0x21) {
+      if (offset >= buf.length) {
+        throw new Error('Truncated GIF extension block');
+      }
+      const extLabel = buf[offset];
+      offset += 1;
+      if (extLabel === 0xff) {
+        if (offset >= buf.length) {
+          throw new Error('Truncated GIF Application Extension');
+        }
+        const blockSize = buf[offset];
+        if (offset + 1 + blockSize > buf.length) {
+          throw new Error('Truncated GIF Application Extension identifier');
+        }
+        const appId = buf.subarray(offset + 1, offset + 1 + blockSize).toString('ascii');
+        skipSubBlocks();
+        if (blockSize >= 11 && appId.startsWith('NETSCAPE2.0')) {
+          hasNetscapeLoop = true;
+        }
+      } else {
+        skipSubBlocks();
+      }
+    } else if (introducer === 0x2c) {
+      if (offset + 9 > buf.length) {
+        throw new Error('Truncated GIF Image Descriptor');
+      }
+      const imgPacked = buf[offset + 8];
+      offset += 9;
+      if ((imgPacked & 0x80) !== 0) {
+        const lctEntries = 1 << ((imgPacked & 0x07) + 1);
+        const lctBytes = lctEntries * 3;
+        if (offset + lctBytes > buf.length) {
+          throw new Error('Truncated GIF Local Color Table');
+        }
+        offset += lctBytes;
+      }
+      // LZW minimum code size byte + image data sub-blocks
+      if (offset >= buf.length) {
+        throw new Error('Truncated GIF LZW minimum code size byte');
+      }
+      offset += 1;
+      skipSubBlocks();
+      frameCount += 1;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    version,
+    width,
+    height,
+    frameCount,
+    hasNetscapeLoop,
+    hasTrailer,
+    byteLength: buf.length,
+  };
+}
+
 

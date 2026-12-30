@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ToolButton, ToolCheckbox, ToolInput } from '../ToolUi';
 import { ImageDropzone } from './ImageDropzone';
 import {
@@ -32,13 +32,25 @@ const PLATFORM_TABS: ReadonlyArray<{ id: PlatformFilter; label: string }> = [
     { id: 'custom', label: 'مخصص' },
 ];
 
+const emptySubscribe = () => () => {};
+
+function getUrlPresetParam(): string | null {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('preset');
+}
+
 export function SocialImageCropper({ defaultMode = 'social' }: SocialImageCropperProps) {
-    const [platformFilter, setPlatformFilter] = useState<PlatformFilter>(
-        defaultMode === 'crop' ? 'custom' : 'all'
+    const urlPresetParam = useSyncExternalStore(emptySubscribe, getUrlPresetParam, () => null);
+    const urlPreset = useMemo(
+        () => (urlPresetParam ? SOCIAL_CROP_PRESETS.find((p) => p.id === urlPresetParam) ?? null : null),
+        [urlPresetParam]
     );
-    const [selectedPresetId, setSelectedPresetId] = useState<string>(
-        defaultMode === 'crop' ? 'custom' : SOCIAL_CROP_PRESETS[0].id
-    );
+    const [customPlatformFilter, setCustomPlatformFilter] = useState<PlatformFilter | null>(null);
+    const [customSelectedPresetId, setCustomSelectedPresetId] = useState<string | null>(null);
+    const platformFilter: PlatformFilter =
+        customPlatformFilter ?? urlPreset?.platform ?? (defaultMode === 'crop' ? 'custom' : 'all');
+    const selectedPresetId: string =
+        customSelectedPresetId ?? urlPreset?.id ?? (defaultMode === 'crop' ? 'custom' : SOCIAL_CROP_PRESETS[0].id);
     const [customWidth, setCustomWidth] = useState<number>(1080);
     const [customHeight, setCustomHeight] = useState<number>(1080);
 
@@ -68,18 +80,6 @@ export function SocialImageCropper({ defaultMode = 'social' }: SocialImageCroppe
         origOX: 0,
         origOY: 0,
     });
-
-    // Hydrate ?preset=... deep link safely in useEffect (SSG-safe without useSearchParams)
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const param = new URLSearchParams(window.location.search).get('preset');
-        if (!param) return;
-        const found = SOCIAL_CROP_PRESETS.find((p) => p.id === param);
-        if (found) {
-            setSelectedPresetId(found.id);
-            setPlatformFilter(found.platform);
-        }
-    }, []);
 
     // Cleanup Object URL on unmount
     useEffect(() => {
@@ -290,12 +290,12 @@ export function SocialImageCropper({ defaultMode = 'social' }: SocialImageCroppe
                             key={tab.id}
                             type="button"
                             onClick={() => {
-                                setPlatformFilter(tab.id);
+                                setCustomPlatformFilter(tab.id);
                                 if (tab.id === 'custom') {
-                                    setSelectedPresetId('custom');
+                                    setCustomSelectedPresetId('custom');
                                 } else if (tab.id !== 'all') {
                                     const first = SOCIAL_CROP_PRESETS.find((p) => p.platform === tab.id);
-                                    if (first) setSelectedPresetId(first.id);
+                                    if (first) setCustomSelectedPresetId(first.id);
                                 }
                             }}
                             className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
@@ -318,7 +318,7 @@ export function SocialImageCropper({ defaultMode = 'social' }: SocialImageCroppe
                                 <button
                                     key={preset.id}
                                     type="button"
-                                    onClick={() => setSelectedPresetId(preset.id)}
+                                    onClick={() => setCustomSelectedPresetId(preset.id)}
                                     className={`text-right p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                                         active
                                             ? 'bg-brand-primary/10 border-brand-primary text-text-primary shadow-sm'

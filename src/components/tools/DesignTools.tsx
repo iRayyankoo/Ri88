@@ -19,7 +19,8 @@ import {
     suggestAccessibleForeground,
     type HarmonyScheme,
 } from '@/lib/tools/design';
-import { ArrowLeftRight, Check, Copy, Download, RefreshCw, Sparkles, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { ArrowLeftRight, Check, Copy, Download, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 async function copyToClipboard(text: string, label = 'الكود') {
@@ -1187,8 +1188,20 @@ function AnimationGen() {
 }
 
 // ============================================================================
-// Main DesignTools Switch Barrel (Exact 8 Surviving Slugs)
+// Main DesignTools Switch Barrel (8 Existing Slugs + svg-optimizer)
 // ============================================================================
+
+const DesignModuleLoader = () => (
+    <div className="flex flex-col items-center justify-center py-20 h-full w-full" dir="rtl">
+        <Loader2 className="w-10 h-10 text-brand-primary animate-spin mb-4" aria-hidden="true" />
+        <p className="text-text-muted font-cairo animate-pulse">جاري تحميل الأداة...</p>
+    </div>
+);
+
+const SvgOptimizerStudio = dynamic(
+    () => import('./images/SvgOptimizerStudio').then((m) => m.SvgOptimizerStudio),
+    { loading: () => <DesignModuleLoader /> }
+);
 
 export default function DesignTools({ toolId }: { toolId: string }) {
     switch (toolId) {
@@ -1208,6 +1221,8 @@ export default function DesignTools({ toolId }: { toolId: string }) {
             return <AspectRatioCalc />;
         case 'design-anim':
             return <AnimationGen />;
+        case 'svg-optimizer':
+            return <SvgOptimizerStudio />;
         default:
             return null;
     }

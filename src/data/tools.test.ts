@@ -15,11 +15,15 @@ import {
     isToolCategoryId,
 } from './tools';
 import {
+    CUSTOM_TOOL_SEO,
+    hasCustomToolSeo,
     TOOL_SEO_MAP,
     getToolSeo,
     buildToolJsonLd,
     serializeJsonLd,
 } from './tool-seo';
+import { UPCOMING_V3_SEO_SLUGS } from './tool-seo-life-v3';
+import { getCategoryStudioHref } from './studios';
 import { IconMap, hasToolIcon } from '@/components/tools/IconMap';
 import { resolveToolRouteTarget, SURVIVING_TOOL_MODULES } from '@/components/tools/ToolRouter';
 import sitemap from '@/app/sitemap';
@@ -100,8 +104,8 @@ const DELETED_MOCK_SLUGS = [
 ] as const;
 
 describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
-    it('contains exactly 144 surviving tools (25 PDF) with unique kebab-case slugs and complete metadata', () => {
-        expect(tools).toHaveLength(144);
+    it('contains exactly 159 surviving tools (25 PDF) with unique kebab-case slugs and complete metadata', () => {
+        expect(tools).toHaveLength(159);
         expect(tools.filter((t) => t.cat === 'pdf')).toHaveLength(25);
 
         const slugSet = new Set<string>();
@@ -173,7 +177,7 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
         }
     });
 
-    it('routes 100% of 144 surviving tools to surviving modules with explicit handlers on disk', () => {
+    it('routes 100% of 159 surviving tools to surviving modules with explicit handlers on disk', () => {
         const moduleSet = new Set<string>(SURVIVING_TOOL_MODULES);
 
         // Verify cross-category overrides
@@ -187,6 +191,12 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
         expect(resolveToolRouteTarget(getToolBySlug('text-readtime')!)).toBe('TextTools');
         expect(resolveToolRouteTarget(getToolBySlug('media-rec')!)).toBe('MediaTools');
         expect(resolveToolRouteTarget(getToolBySlug('media-screen-rec')!)).toBe('MediaTools');
+        expect(resolveToolRouteTarget(getToolBySlug('cv-builder')!)).toBe('SaudiTools');
+        expect(resolveToolRouteTarget(getToolBySlug('img-bg-remove')!)).toBe('MediaTools');
+        expect(resolveToolRouteTarget(getToolBySlug('svg-optimizer')!)).toBe('DesignTools');
+        expect(resolveToolRouteTarget(getToolBySlug('ai-token-calc')!)).toBe('DeveloperTools');
+        expect(resolveToolRouteTarget(getToolBySlug('audio-trimmer')!)).toBe('MediaTools');
+        expect(resolveToolRouteTarget(getToolBySlug('video-to-gif')!)).toBe('MediaTools');
 
         // Read each surviving module file once and verify every routed slug has an explicit handler
         const sourceCache = new Map<string, string>();
@@ -239,7 +249,7 @@ describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
     });
 
     it('contains zero forbidden external CDN or dead-API references in src/components/tools/ and src/lib/tools/', () => {
-        const forbiddenPattern = /(unpkg\.com|summarize\.tech|api\.qrserver\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)/i;
+        const forbiddenPattern = /(unpkg\.com|summarize\.tech|api\.qrserver\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|staticimgly\.com|huggingface\.co)/i;
         const dirs = [
             path.join(REPO_ROOT, 'src/components/tools'),
             path.join(REPO_ROOT, 'src/lib/tools'),
@@ -270,7 +280,7 @@ const LEGACY_DOMAIN = ['ri88', 'info'].join('.');
 
 describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
     it('provides rich Arabic guideAr and >= 2 FAQs + valid JSON-LD for every surviving tool', () => {
-        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(144);
+        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(159);
 
         for (const tool of tools) {
             const seo = getToolSeo(tool);
@@ -295,14 +305,12 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
             expect((bundle.faqPage.mainEntity as unknown[]).length).toBeGreaterThanOrEqual(2);
 
             expect(bundle.breadcrumbList['@type']).toBe('BreadcrumbList');
-            if (tool.cat === 'pdf') {
-                const items = bundle.breadcrumbList.itemListElement as Array<{
-                    position: number;
-                    item: string;
-                }>;
-                const catCrumb = items.find((i) => i.position === 3);
-                expect(catCrumb?.item).toBe('https://www.ri88.org/tools/pdf');
-            }
+            const items = bundle.breadcrumbList.itemListElement as Array<{
+                position: number;
+                item: string;
+            }>;
+            const catCrumb = items.find((i) => i.position === 3);
+            expect(catCrumb?.item).toBe(`https://www.ri88.org${getCategoryStudioHref(tool.cat)}`);
         }
 
         const serialized = serializeJsonLd({ text: '</script><script>alert(1)</script>' });
@@ -310,13 +318,94 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         expect(serialized).toContain('\\u003c/script>');
     });
 
-    it('generates complete sitemap.xml on https://www.ri88.org with all 144 tools and zero legacy domain links', () => {
+    it('provides 100% bespoke Arabic SEO & FAQs in CUSTOM_TOOL_SEO for all 159 active tools (zero fallback, zero duplicates or boilerplate)', () => {
+        const FORBIDDEN_PERSONAL_PATTERN = new RegExp(
+            [
+                ['ريان', 'الض' + 'حيان'].join(' '),
+                ['ريان', 'الد' + 'حيان'].join(' '),
+                ['الض', 'حيان'].join(''),
+                ['Rayyan', 'Al-Duha' + 'yyan'].join(' '),
+                ['Al-', 'Duha', 'yyan'].join(''),
+                ['Rayan', 'Aldo', 'hian'].join(''),
+            ].join('|'),
+            'i'
+        );
+        const activeSlugs = tools.map((t) => t.id);
+        const activeSlugSet = new Set<string>(activeSlugs);
+
+        expect(activeSlugs).toHaveLength(159);
+        expect(Object.keys(CUSTOM_TOOL_SEO)).toHaveLength(159);
+        expect(hasCustomToolSeo('non-existent-slug')).toBe(false);
+
+        for (const slug of activeSlugs) {
+            expect(hasCustomToolSeo(slug), `Missing CUSTOM_TOOL_SEO for active tool "${slug}"`).toBe(true);
+        }
+
+        for (const slug of UPCOMING_V3_SEO_SLUGS) {
+            expect(activeSlugSet.has(slug), `Expected V3 slug "${slug}" to be active in tools.ts`).toBe(true);
+            expect(hasCustomToolSeo(slug), `Missing CUSTOM_TOOL_SEO for V3 slug "${slug}"`).toBe(true);
+            const entry = CUSTOM_TOOL_SEO[slug];
+            expect(entry.featuresAr?.length ?? 0, `V3 slug "${slug}" should provide >= 3 featuresAr`).toBeGreaterThanOrEqual(3);
+        }
+
+        for (const key of Object.keys(CUSTOM_TOOL_SEO)) {
+            expect(activeSlugSet.has(key), `Unexpected orphan key "${key}" in CUSTOM_TOOL_SEO`).toBe(true);
+        }
+
+        const seenSteps = new Map<string, string>();
+        const seenQuestions = new Map<string, string>();
+        const seenAnswers = new Map<string, string>();
+
+        for (const [slug, entry] of Object.entries(CUSTOM_TOOL_SEO)) {
+            expect(entry.guideAr.length, `${slug}: guideAr needs >= 3 steps`).toBeGreaterThanOrEqual(3);
+            for (const step of entry.guideAr) {
+                const clean = step.trim();
+                expect(clean.length, `${slug}: guideAr step too short`).toBeGreaterThanOrEqual(20);
+                expect(clean).not.toContain(LEGACY_DOMAIN);
+                expect(clean).not.toMatch(FORBIDDEN_PERSONAL_PATTERN);
+                expect(clean).not.toMatch(/^تساعدك أداة «.+» على /);
+                expect(seenSteps.has(clean), `Duplicate guideAr step in "${slug}" and "${seenSteps.get(clean)}"`).toBe(false);
+                seenSteps.set(clean, slug);
+            }
+
+            expect(entry.faqs.length, `${slug}: faqs needs >= 2 items`).toBeGreaterThanOrEqual(2);
+            for (const faq of entry.faqs) {
+                const q = faq.q.trim();
+                const a = faq.a.trim();
+                expect(q.length, `${slug}: FAQ question too short`).toBeGreaterThan(5);
+                expect(a.length, `${slug}: FAQ answer too short`).toBeGreaterThan(10);
+                expect(q).not.toContain(LEGACY_DOMAIN);
+                expect(a).not.toContain(LEGACY_DOMAIN);
+                expect(q).not.toMatch(FORBIDDEN_PERSONAL_PATTERN);
+                expect(a).not.toMatch(FORBIDDEN_PERSONAL_PATTERN);
+                expect(seenQuestions.has(q), `Duplicate FAQ question in "${slug}" and "${seenQuestions.get(q)}"`).toBe(false);
+                expect(seenAnswers.has(a), `Duplicate FAQ answer in "${slug}" and "${seenAnswers.get(a)}"`).toBe(false);
+                seenQuestions.set(q, slug);
+                seenAnswers.set(a, slug);
+            }
+
+            expect(entry.keywords.length, `${slug}: keywords needs >= 3 items`).toBeGreaterThanOrEqual(3);
+            for (const kw of entry.keywords) {
+                expect(kw.trim().length, `${slug}: empty keyword`).toBeGreaterThan(0);
+                expect(kw).not.toContain(LEGACY_DOMAIN);
+                expect(kw).not.toMatch(FORBIDDEN_PERSONAL_PATTERN);
+            }
+        }
+    });
+
+    it('generates complete sitemap.xml on https://www.ri88.org with all 5 Hub Studios, all 159 active tools (169 total URLs), and zero legacy domain links', () => {
         const entries = sitemap();
         const urls = new Set(entries.map((e) => e.url));
 
+        expect(entries).toHaveLength(169);
+        expect(entries).toHaveLength(10 + tools.filter((t) => !t.hidden).length);
         expect(urls.has('https://www.ri88.org/')).toBe(true);
         expect(urls.has('https://www.ri88.org/tools')).toBe(true);
         expect(urls.has('https://www.ri88.org/tools/pdf')).toBe(true);
+        expect(urls.has('https://www.ri88.org/tools/saudi')).toBe(true);
+        expect(urls.has('https://www.ri88.org/tools/images')).toBe(true);
+        expect(urls.has('https://www.ri88.org/tools/finance')).toBe(true);
+        expect(urls.has('https://www.ri88.org/tools/dev')).toBe(true);
         expect(urls.has('https://www.ri88.org/about')).toBe(true);
         expect(urls.has('https://www.ri88.org/privacy')).toBe(true);
         expect(urls.has('https://www.ri88.org/terms')).toBe(true);
@@ -369,12 +458,17 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         expect(headers.some((h) => h.source === '/ri88-app/:path*')).toBe(true);
         expect(headers.some((h) => h.source === '/pdfjs/:path*')).toBe(true);
         expect(headers.some((h) => h.source === '/ocr/:path*')).toBe(true);
+        expect(headers.some((h) => h.source === '/bg-remove/:path*')).toBe(true);
     });
 
     it('decouples public routes from NextAuth session fetching', () => {
         expect(isAuthSessionRoute('/')).toBe(false);
         expect(isAuthSessionRoute('/tools')).toBe(false);
         expect(isAuthSessionRoute('/tools/pdf')).toBe(false);
+        expect(isAuthSessionRoute('/tools/saudi')).toBe(false);
+        expect(isAuthSessionRoute('/tools/images')).toBe(false);
+        expect(isAuthSessionRoute('/tools/finance')).toBe(false);
+        expect(isAuthSessionRoute('/tools/dev')).toBe(false);
         expect(isAuthSessionRoute('/tools/saudi-zatca-qr')).toBe(false);
         expect(isAuthSessionRoute('/about')).toBe(false);
         expect(isAuthSessionRoute('/privacy')).toBe(false);

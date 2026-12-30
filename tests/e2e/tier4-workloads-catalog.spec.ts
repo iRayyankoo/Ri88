@@ -9,6 +9,7 @@ import {
 } from './helpers/test-base';
 import {
   FIFTEEN_CATEGORY_REPRESENTATIVES,
+  FORBIDDEN_PERSONAL_NAME_VARIANTS,
   LEGACY_DEPRECATED_DOMAIN,
   SURVIVING_SLUGS,
   createUnsignedJwt,
@@ -16,7 +17,7 @@ import {
   normalizeDigits,
 } from './helpers/fixtures';
 
-test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalog Zero-Mock Sweep', () => {
+test.describe('Tier 4 — Real-World User Workloads & Exhaustive 159-Tool Catalog Zero-Mock Sweep', () => {
   test('Workload 1 (Saudi Freelancer / SME): VAT 15% -> ZATCA TLV QR -> Arabic Invoice -> Tafqeet & Saudi IBAN', async ({
     page,
   }) => {
@@ -131,7 +132,7 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalo
     await utmArea
       .getByLabel(/الحملة|Campaign/i)
       .or(utmArea.locator('div:has(> label:has-text("الحملة")) input'))
-      .or(utmArea.getByPlaceholder(/^(launch(_2026)?|campaign|sale)$/i))
+      .or(utmArea.getByPlaceholder(/^(launch(_202[67])?|campaign|sale)$/i))
       .first()
       .fill('riyadh_q4');
     const utmBtn = utmArea.getByRole('button', { name: /بناء|توليد/ }).first();
@@ -276,17 +277,17 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalo
     }
   });
 
-  test('Workload 5 (Exhaustive 144-Tool Catalog Zero-Mock Sweep + 15-Category Live Browser Verification)', async ({
+  test('Workload 5 (Exhaustive 159-Tool Catalog Zero-Mock Sweep + 15-Category Live Browser Verification)', async ({
     page,
     request,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
 
-    // Part A: Verify all 144 surviving slugs are in /sitemap.xml and EVERY SINGLE ONE returns HTTP 200 with workspace + JSON-LD + zero fallback errors
+    // Part A: Verify all 159 surviving slugs are in /sitemap.xml and EVERY SINGLE ONE returns HTTP 200 with workspace + JSON-LD + SSR FAQs + zero fallback errors
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     const sitemapXml = await sitemapRes.text();
-    expect(SURVIVING_SLUGS.length).toBe(144);
+    expect(SURVIVING_SLUGS.length).toBe(159);
 
     for (const slug of SURVIVING_SLUGS) {
       expect(
@@ -295,8 +296,8 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalo
       ).toContain(`https://www.ri88.org/tools/${slug}`);
     }
 
-    // Batch concurrent SSR HTTP verification across all 144 tool routes (10 at a time)
-    const batchSize = 10;
+    // Batch concurrent SSR HTTP verification across all 159 tool routes (12 at a time)
+    const batchSize = 12;
     for (let i = 0; i < SURVIVING_SLUGS.length; i += batchSize) {
       const batch = SURVIVING_SLUGS.slice(i, i + batchSize);
       await Promise.all(
@@ -309,12 +310,16 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 144-Tool Catalo
             'SoftwareApplication'
           );
           expect(html, `/tools/${slug} missing FAQPage JSON-LD`).toContain('FAQPage');
+          expect(html, `/tools/${slug} missing SSR FAQ <details>`).toContain('<details');
           expect(html, `/tools/${slug} rendered fallback error text`).not.toContain(
             'الأداة المطلوبة غير متوفرة'
           );
           expect(html, `/tools/${slug} leaked deprecated domain`).not.toContain(
             LEGACY_DEPRECATED_DOMAIN
           );
+          for (const forbidden of FORBIDDEN_PERSONAL_NAME_VARIANTS) {
+            expect(html, `/tools/${slug} leaked forbidden personal name`).not.toContain(forbidden);
+          }
         })
       );
     }

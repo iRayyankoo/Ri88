@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ToolShell, ToolInputRow } from './ToolShell';
 import { ToolButton, ToolCheckbox, ToolInput, ToolSelect } from './ToolUi';
+import { useClientNowDate, useClientTodayIso } from '@/lib/tools/clientDate';
+import { formatIsoDateLocal, parseIsoDateLocal } from '@/lib/tools/hijri';
 import {
     calculateBMI,
     calculateBMR,
@@ -321,11 +323,9 @@ function WaterCalculator() {
 function SleepCalculator() {
     const [mode, setMode] = useState<'wake' | 'now'>('wake');
     const [wakeTime, setWakeTime] = useState('06:30');
-    const [nowTime, setNowTime] = useState<Date | null>(null);
-
-    useEffect(() => {
-        setNowTime(new Date());
-    }, []);
+    const initialNowTime = useClientNowDate();
+    const [customNowTime, setCustomNowTime] = useState<Date | null>(null);
+    const nowTime = customNowTime ?? initialNowTime;
 
     const wakeResults = useMemo(() => {
         try {
@@ -399,7 +399,7 @@ function SleepCalculator() {
                     <button
                         type="button"
                         onClick={() => {
-                            setNowTime(new Date());
+                            setCustomNowTime(new Date());
                             setMode('now');
                         }}
                         className={`py-2.5 px-3 rounded-lg text-xs font-bold cursor-pointer ${
@@ -423,7 +423,7 @@ function SleepCalculator() {
                     <ToolButton
                         type="button"
                         variant="secondary"
-                        onClick={() => setNowTime(new Date())}
+                        onClick={() => setCustomNowTime(new Date())}
                         className="w-full"
                     >
                         تحديث الوقت الحالي الآن
@@ -547,39 +547,100 @@ function parseStoredHabits(raw: string): HabitItem[] | null {
     }
 }
 
-function MiniHabitGrid() {
-    const [habits, setHabits] = useState<HabitItem[]>(DEFAULT_HABITS);
-    const [hydrated, setHydrated] = useState(false);
-    const [newHabitName, setNewHabitName] = useState('');
+const habitsListeners = new Set<() => void>();
+let cachedHabitsRaw: string | null | undefined = undefined;
+let cachedHabitsSnapshot: HabitItem[] = DEFAULT_HABITS;
+let hasHabitsMemoryFallback = false;
+let habitsMemoryFallback: HabitItem[] = DEFAULT_HABITS;
+let habitsFailedStorageRaw: string | null | undefined = undefined;
+let habitsFailedStorageReadThrew = false;
 
-    useEffect(() => {
+function clearHabitsMemoryFallback(): void {
+    hasHabitsMemoryFallback = false;
+    habitsMemoryFallback = DEFAULT_HABITS;
+    habitsFailedStorageRaw = undefined;
+    habitsFailedStorageReadThrew = false;
+}
+
+function getHabitsSnapshot(): HabitItem[] {
+    if (typeof window === 'undefined') return DEFAULT_HABITS;
+    if (hasHabitsMemoryFallback) {
         try {
-            const raw = localStorage.getItem(HABITS_STORAGE_KEY);
-            if (raw) {
-                const validated = parseStoredHabits(raw);
-                if (validated !== null) {
-                    setHabits(validated);
-                }
+            const raw = window.localStorage.getItem(HABITS_STORAGE_KEY);
+            if (!habitsFailedStorageReadThrew && raw === habitsFailedStorageRaw) {
+                return habitsMemoryFallback;
             }
+            clearHabitsMemoryFallback();
+            cachedHabitsRaw = raw;
+            const validated = raw ? parseStoredHabits(raw) : null;
+            cachedHabitsSnapshot = validated ?? DEFAULT_HABITS;
+            return cachedHabitsSnapshot;
         } catch {
-            // Fallback to defaults
+            return habitsMemoryFallback;
         }
-        setHydrated(true);
-    }, []);
+    }
+    try {
+        const raw = window.localStorage.getItem(HABITS_STORAGE_KEY);
+        if (raw !== cachedHabitsRaw) {
+            cachedHabitsRaw = raw;
+            const validated = raw ? parseStoredHabits(raw) : null;
+            cachedHabitsSnapshot = validated ?? DEFAULT_HABITS;
+        }
+        return cachedHabitsSnapshot;
+    } catch {
+        return DEFAULT_HABITS;
+    }
+}
 
-    useEffect(() => {
-        if (!hydrated) return;
-        try {
-            localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(habits));
-        } catch {
-            // Ignore quota errors
+function subscribeHabits(callback: () => void): () => void {
+    habitsListeners.add(callback);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === HABITS_STORAGE_KEY) {
+            clearHabitsMemoryFallback();
+            cachedHabitsRaw = undefined;
+            callback();
         }
-    }, [habits, hydrated]);
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        habitsListeners.delete(callback);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function updateHabits(updater: (prev: HabitItem[]) => HabitItem[]): void {
+    const next = updater(getHabitsSnapshot());
+    if (typeof window !== 'undefined') {
+        try {
+            const serialized = JSON.stringify(next);
+            window.localStorage.setItem(HABITS_STORAGE_KEY, serialized);
+            clearHabitsMemoryFallback();
+            cachedHabitsRaw = serialized;
+            cachedHabitsSnapshot = next;
+        } catch {
+            try {
+                habitsFailedStorageRaw = window.localStorage.getItem(HABITS_STORAGE_KEY);
+                habitsFailedStorageReadThrew = false;
+            } catch {
+                habitsFailedStorageRaw = undefined;
+                habitsFailedStorageReadThrew = true;
+            }
+            hasHabitsMemoryFallback = true;
+            habitsMemoryFallback = next;
+            cachedHabitsSnapshot = next;
+        }
+    }
+    habitsListeners.forEach((listener) => listener());
+}
+
+function MiniHabitGrid() {
+    const habits = useSyncExternalStore(subscribeHabits, getHabitsSnapshot, () => DEFAULT_HABITS);
+    const [newHabitName, setNewHabitName] = useState('');
 
     const addHabit = () => {
         const trimmed = newHabitName.trim();
         if (!trimmed) return;
-        setHabits((prev) => [
+        updateHabits((prev) => [
             ...prev,
             { id: String(Date.now()), name: trimmed, days: [false, false, false, false, false, false, false] },
         ]);
@@ -587,7 +648,7 @@ function MiniHabitGrid() {
     };
 
     const toggleDay = (habitId: string, dayIdx: number) => {
-        setHabits((prev) =>
+        updateHabits((prev) =>
             prev.map((h) =>
                 h.id === habitId
                     ? { ...h, days: h.days.map((d, i) => (i === dayIdx ? !d : d)) }
@@ -597,7 +658,7 @@ function MiniHabitGrid() {
     };
 
     const resetWeek = () => {
-        setHabits((prev) => prev.map((h) => ({ ...h, days: [false, false, false, false, false, false, false] })));
+        updateHabits((prev) => prev.map((h) => ({ ...h, days: [false, false, false, false, false, false, false] })));
     };
 
     const totalSlots = habits.length * 7;
@@ -648,7 +709,7 @@ function MiniHabitGrid() {
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setHabits((prev) => prev.filter((item) => item.id !== h.id))}
+                                        onClick={() => updateHabits((prev) => prev.filter((item) => item.id !== h.id))}
                                         title="حذف العادة"
                                         className="p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 cursor-pointer"
                                     >
@@ -894,24 +955,20 @@ function FastingTracker() {
 // 9. Pregnancy Due Date Calculator (life-pregnancy — renders weeks + trimester + Hijri!)
 // ------------------------------------------------------------------
 function PregnancyCalculator() {
-    const [lmp, setLmp] = useState('2026-01-15');
-    const [today, setToday] = useState<Date | null>(null);
-
-    useEffect(() => {
-        const now = new Date();
-        setToday(now);
-        const defaultLmp = new Date(now.getFullYear(), now.getMonth() - 2, now.getDate(), 12, 0, 0);
-        const pad = (n: number) => String(n).padStart(2, '0');
-        setLmp(
-            `${defaultLmp.getFullYear()}-${pad(defaultLmp.getMonth() + 1)}-${pad(defaultLmp.getDate())}`
-        );
-    }, []);
+    const todayIso = useClientTodayIso();
+    const today = useMemo(() => parseIsoDateLocal(todayIso) ?? new Date(2027, 0, 1, 12, 0, 0), [todayIso]);
+    const defaultLmp = useMemo(() => {
+        const d = new Date(today.getFullYear(), today.getMonth() - 2, today.getDate(), 12, 0, 0);
+        return formatIsoDateLocal(d);
+    }, [today]);
+    const [customLmp, setCustomLmp] = useState<string | null>(null);
+    const lmp = customLmp ?? defaultLmp;
 
     const res = useMemo(() => {
         try {
             return {
                 valid: true as const,
-                ...calculatePregnancyDueDate(lmp, today ?? new Date(2026, 5, 15, 12, 0, 0)),
+                ...calculatePregnancyDueDate(lmp, today),
             };
         } catch (err) {
             return { valid: false as const, error: err instanceof Error ? err.message : 'تاريخ غير صالح' };
@@ -967,7 +1024,7 @@ function PregnancyCalculator() {
             }
         >
             <ToolInputRow label="تاريخ أول يوم في آخر دورة شهرية (LMP)">
-                <ToolInput type="date" value={lmp} onChange={(e) => setLmp(e.target.value)} />
+                <ToolInput type="date" value={lmp} onChange={(e) => setCustomLmp(e.target.value)} />
             </ToolInputRow>
         </ToolShell>
     );

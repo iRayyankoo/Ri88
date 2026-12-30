@@ -158,6 +158,28 @@ function MarkupCalc() {
     );
 }
 
+function computeCagrSummary(s: number, e: number, y: number) {
+    const res = calculateCAGR(s, e, y);
+    const trajectory: Array<{ year: number; value: number }> = [];
+    if (res.valid && Number.isFinite(y) && y <= 30) {
+        const steps = Math.min(20, Math.ceil(y));
+        const rate = res.cagrPct / 100;
+        let allFinite = true;
+        for (let idx = 0; idx <= steps; idx++) {
+            const val = Math.round(s * Math.pow(1 + rate, idx) * 100) / 100;
+            if (!Number.isFinite(val)) {
+                allFinite = false;
+                break;
+            }
+            trajectory.push({ year: idx, value: val });
+        }
+        if (!allFinite) {
+            trajectory.length = 0;
+        }
+    }
+    return { res, trajectory };
+}
+
 function CAGRCalc() {
     const [startVal, setStartVal] = useState('100000');
     const [endVal, setEndVal] = useState('250000');
@@ -167,20 +189,7 @@ function CAGRCalc() {
     const e = parseFloat(endVal);
     const y = parseFloat(years);
 
-    const res = useMemo(() => calculateCAGR(s, e, y), [s, e, y]);
-
-    const trajectory = useMemo(() => {
-        if (!res.valid || !Number.isFinite(y) || y > 30) return [];
-        const steps = Math.min(20, Math.ceil(y));
-        const rate = res.cagrPct / 100;
-        const points: Array<{ year: number; value: number }> = [];
-        for (let idx = 0; idx <= steps; idx++) {
-            const val = Math.round(s * Math.pow(1 + rate, idx) * 100) / 100;
-            if (!Number.isFinite(val)) return [];
-            points.push({ year: idx, value: val });
-        }
-        return points;
-    }, [res, s, y]);
+    const { res, trajectory } = useMemo(() => computeCagrSummary(s, e, y), [s, e, y]);
 
     return (
         <ToolShell

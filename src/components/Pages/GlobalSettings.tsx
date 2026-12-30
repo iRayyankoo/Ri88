@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { arSA } from 'date-fns/locale';
 import AccessDenied from '../AccessControl/AccessDenied';
 import { updateWorkspaceSettings } from '@/actions/workspace';
+import type { CustomFieldDefinition, WorkspaceBranding } from '@/types/crm';
 import { Palette, Layers, Plus, Trash2 } from 'lucide-react';
 
 /*
@@ -32,9 +33,9 @@ const GlobalSettings = () => {
     const [isSaving, setIsSaving] = useState(false);
 
     // Workspace States
-    const [branding, setBranding] = useState<any>(currentWorkspace?.branding || {});
-    const [customFields, setCustomFields] = useState<any[]>(
-        (currentWorkspace?.customFieldsDefinition as any)?.Client || []
+    const [branding, setBranding] = useState<WorkspaceBranding>(currentWorkspace?.branding || {});
+    const [customFields, setCustomFields] = useState<CustomFieldDefinition[]>(
+        currentWorkspace?.customFieldsDefinition?.Client || []
     );
 
     const [transactions, setTransactions] = useState<{ type: string; description: string; amount: number; date: Date }[]>([]);
@@ -48,7 +49,7 @@ const GlobalSettings = () => {
     React.useEffect(() => {
         if (currentWorkspace) {
             setBranding(currentWorkspace.branding || {});
-            setCustomFields((currentWorkspace.customFieldsDefinition as any)?.Client || []);
+            setCustomFields(currentWorkspace.customFieldsDefinition?.Client || []);
         }
     }, [currentWorkspace]);
 
@@ -310,7 +311,7 @@ const GlobalSettings = () => {
                                 value={branding.companyName || currentWorkspace?.name || ''}
                                 onChange={(e) => setBranding({ ...branding, companyName: e.target.value })}
                                 className="w-full bg-surface-raised border border-border-subtle rounded-xl py-3 px-4 text-text-primary"
-                                placeholder="مثال: شركة ريان العقارية"
+                                placeholder="مثال: شركة آفاق العقارية"
                                 title="اسم الشركة"
                             />
                         </div>
