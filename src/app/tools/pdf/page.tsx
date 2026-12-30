@@ -8,14 +8,14 @@ import PdfStudioClient from './PdfStudioClient';
 const BASE_URL = 'https://www.ri88.org';
 
 export const metadata: Metadata = {
-    title: 'استوديو PDF المتكامل (25 أداة مجانية محلية 100%) | Ri88',
+    title: 'استوديو PDF المتكامل (27 أداة مجانية محلية 100%) | Ri88',
     description:
-        'استوديو PDF عربي متكامل يضم 25 أداة تعمل محلياً 100% داخل متصفحك: دمج، تقسيم، توقيع وختم، حماية AES-256، فك القفل، تعتيم نهائي، OCR عربي وإنجليزي، وتحويل إلى Word بدون رفع ملفاتك.',
+        'استوديو PDF عربي متكامل يضم 27 أداة تعمل محلياً 100% داخل متصفحك: دمج، تقسيم، توقيع وختم، حماية AES-256، فك القفل، تعتيم نهائي، OCR عربي وإنجليزي، وتحويل إلى Word بدون رفع ملفاتك.',
     alternates: {
         canonical: `${BASE_URL}/tools/pdf`,
     },
     openGraph: {
-        title: 'استوديو PDF المتكامل — 25 أداة محلية 100% | Ri88',
+        title: 'استوديو PDF المتكامل — 27 أداة محلية 100% | Ri88',
         description:
             'دمج، تقسيم، توقيع، حماية AES-256، تعتيم نهائي، OCR عربي، وتحويل PDF إلى Word داخل متصفحك بخصوصية تامة وبصفر رفع.',
         url: `${BASE_URL}/tools/pdf`,
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: 'summary_large_image',
-        title: 'استوديو PDF المتكامل (25 أداة محلية 100%) | Ri88',
+        title: 'استوديو PDF المتكامل (27 أداة محلية 100%) | Ri88',
         description:
             'جميع أدوات PDF العربية في استوديو واحد مع شريط ربط الأدوات المباشر ومعالجة محلية 100% داخل متصفحك.',
     },
@@ -39,7 +39,7 @@ export default function PdfStudioPage() {
         '@type': 'CollectionPage',
         name: 'استوديو PDF المتكامل — Ri88',
         description:
-            '25 أداة PDF احترافية تعمل محلياً 100% داخل المتصفح لتنظيم وتوقيع وحماية وتعتيم وتحويل مستندات PDF.',
+            '27 أداة PDF احترافية تعمل محلياً 100% داخل المتصفح لتنظيم وتوقيع وحماية وتعتيم وتحويل مستندات PDF.',
         url: `${BASE_URL}/tools/pdf`,
         inLanguage: 'ar',
         mainEntity: {

@@ -1262,7 +1262,7 @@ test.describe('Tier 5 — White-Box Adversarial Hardening Suite (Ri88 PDF Studio
     const restoredCards = await toolCardLinks().evaluateAll((els) =>
       Array.from(new Set(els.map((el) => el.getAttribute('href') ?? '')))
     );
-    expect(restoredCards.length).toBe(25);
+    expect(restoredCards.length).toBe(27);
 
     // 3. Mobile 375x812 zero horizontal overflow in Light & Dark themes with active filter + search
     await page.setViewportSize({ width: 375, height: 812 });

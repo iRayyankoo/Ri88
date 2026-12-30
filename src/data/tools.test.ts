@@ -104,9 +104,9 @@ const DELETED_MOCK_SLUGS = [
 ] as const;
 
 describe('M1 Catalog Integrity & Zero-Mock Purge', () => {
-    it('contains exactly 159 surviving tools (25 PDF) with unique kebab-case slugs and complete metadata', () => {
-        expect(tools).toHaveLength(159);
-        expect(tools.filter((t) => t.cat === 'pdf')).toHaveLength(25);
+    it('contains exactly 161 surviving tools (27 PDF) with unique kebab-case slugs and complete metadata', () => {
+        expect(tools).toHaveLength(161);
+        expect(tools.filter((t) => t.cat === 'pdf')).toHaveLength(27);
 
         const slugSet = new Set<string>();
         for (const tool of tools) {
@@ -280,7 +280,7 @@ const LEGACY_DOMAIN = ['ri88', 'info'].join('.');
 
 describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
     it('provides rich Arabic guideAr and >= 2 FAQs + valid JSON-LD for every surviving tool', () => {
-        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(159);
+        expect(Object.keys(TOOL_SEO_MAP)).toHaveLength(161);
 
         for (const tool of tools) {
             const seo = getToolSeo(tool);
@@ -333,8 +333,8 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         const activeSlugs = tools.map((t) => t.id);
         const activeSlugSet = new Set<string>(activeSlugs);
 
-        expect(activeSlugs).toHaveLength(159);
-        expect(Object.keys(CUSTOM_TOOL_SEO)).toHaveLength(159);
+        expect(activeSlugs).toHaveLength(161);
+        expect(Object.keys(CUSTOM_TOOL_SEO)).toHaveLength(161);
         expect(hasCustomToolSeo('non-existent-slug')).toBe(false);
 
         for (const slug of activeSlugs) {
@@ -397,7 +397,7 @@ describe('M1 Arabic SEO, JSON-LD, Sitemap, Robots & Redirects', () => {
         const entries = sitemap();
         const urls = new Set(entries.map((e) => e.url));
 
-        expect(entries).toHaveLength(169);
+        expect(entries).toHaveLength(171);
         expect(entries).toHaveLength(10 + tools.filter((t) => !t.hidden).length);
         expect(urls.has('https://www.ri88.org/')).toBe(true);
         expect(urls.has('https://www.ri88.org/tools')).toBe(true);

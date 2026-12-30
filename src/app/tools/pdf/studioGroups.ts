@@ -15,13 +15,13 @@ export interface PdfStudioGroup {
 }
 
 /**
- * Exact 5 Arabic groups on /tools/pdf covering all 25 PDF tools (6 + 5 + 4 + 6 + 4 = 25).
+ * Exact 5 Arabic groups on /tools/pdf covering all 27 PDF tools (7 + 6 + 4 + 6 + 4 = 27).
  */
 export const PDF_STUDIO_GROUPS: readonly PdfStudioGroup[] = [
     {
         id: 'organize',
         titleAr: 'التنظيم',
-        subtitleAr: 'دمج، تقسيم، حذف، ترتيب، تدوير، وقص صفحات PDF بصرياً',
+        subtitleAr: 'دمج، تقسيم، حذف، ترتيب، تدوير، قص صفحات PDF، وتحرير الفهارس الجانبية',
         icon: 'files',
         accentClass: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
         toolIds: [
@@ -31,16 +31,18 @@ export const PDF_STUDIO_GROUPS: readonly PdfStudioGroup[] = [
             'pdf-ord',
             'pdf-rotate',
             'pdf-crop',
+            'pdf-bookmarks',
         ],
     },
     {
         id: 'sign-edit',
         titleAr: 'التوقيع والتعديل',
-        subtitleAr: 'توقيع وختم، تعبئة وتعليق عربي، ترويسة وتذييل، علامة مائية، وترقيم الصفحات',
+        subtitleAr: 'توقيع وختم، تعبئة نماذج AcroForms وتعليق عربي، ترويسة وتذييل، علامة مائية، وترقيم الصفحات',
         icon: 'file-signature',
         accentClass: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
         toolIds: [
             'pdf-sign',
+            'pdf-forms',
             'pdf-annotate',
             'pdf-header-footer',
             'pdf-watermark',

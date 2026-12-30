@@ -783,6 +783,30 @@ export const tools: Tool[] = [
         descAr: 'محرر فوري لتحويل نصوص Markdown وHTML والنصوص العربية RTL إلى ملف PDF احترافي متعدد الصفحات محلياً.',
         keywords: ['markdown الى pdf', 'html الى pdf', 'نص الى pdf', 'md to pdf', 'html to pdf'],
     },
+    {
+        id: 'pdf-forms',
+        cat: 'pdf',
+        icon: 'file-text',
+        status: 'new',
+        suite: 'pdf',
+        title: 'Interactive PDF Form Filler (AcroForms)',
+        titleAr: 'تعبئة نماذج PDF التفاعلية (AcroForms)',
+        desc: 'Detect and fill interactive PDF form fields (text, checkboxes, radio buttons, dropdowns) with Arabic RTL support and optional flattening.',
+        descAr: 'قراءة وتعبئة حقول نماذج PDF الرسمية التفاعلية (نصوص، مربعات اختيار، قوائم منسدلة) مع دعم العربية وتسطيح الحقول محلياً.',
+        keywords: ['تعبئة نماذج pdf', 'نماذج pdf التفاعلية', 'acroforms', 'fill pdf form', 'تعبئة استمارة pdf'],
+    },
+    {
+        id: 'pdf-bookmarks',
+        cat: 'pdf',
+        icon: 'list-ordered',
+        status: 'new',
+        suite: 'pdf',
+        title: 'PDF Bookmarks & Outline Editor',
+        titleAr: 'محرر فهارس وعلامات PDF الجانبية',
+        desc: 'Create, edit, nest, and reorder PDF sidebar bookmarks (Outlines) in Arabic and English with live page preview.',
+        descAr: 'إنشاء وتعديل وترتيب فهرس التنقل الجانبي (Bookmarks / Outline) لملفات PDF بالعربية والإنجليزية بمستويات هرمية محلياً.',
+        keywords: ['فهرس pdf', 'فهارس pdf', 'تعديل bookmarks pdf', 'pdf outline editor', 'إضافة فهرس لملف pdf'],
+    },
 
     // =========================================================================
     // Image Tools (13 tools)

@@ -575,16 +575,16 @@ test.describe('Tier 4 — Ri88 Tools 3.0 Media/Dev/PDPL Workloads & Exhaustive 1
     request,
   }) => {
     test.setTimeout(120_000);
-    expect(SURVIVING_SLUGS.length).toBe(159);
-    expect(new Set(SURVIVING_SLUGS).size).toBe(159);
+    expect(SURVIVING_SLUGS.length).toBe(161);
+    expect(new Set(SURVIVING_SLUGS).size).toBe(161);
 
-    // Verify sitemap 169 canonical URLs
+    // Verify sitemap 171 canonical URLs
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).not.toContain(LEGACY_DEPRECATED_DOMAIN);
     const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-    expect(locs.length).toBe(169);
+    expect(locs.length).toBe(171);
     for (const loc of locs) {
       expect(loc.startsWith('https://www.ri88.org')).toBe(true);
     }
@@ -647,6 +647,6 @@ test.describe('Tier 4 — Ri88 Tools 3.0 Media/Dev/PDPL Workloads & Exhaustive 1
     guard,
   }) => {
     test.setTimeout(180_000);
-    await runLiveBrowserSmokeBatch(page, guard, SURVIVING_SLUGS.slice(106, 159));
+    await runLiveBrowserSmokeBatch(page, guard, SURVIVING_SLUGS.slice(106, 161));
   });
 });

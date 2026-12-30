@@ -30,10 +30,22 @@ export interface PdfOcrOptions {
     onProgress?: (progress: OcrProgress) => void;
 }
 
+export type OcrConfidenceTier = 'high' | 'medium' | 'suspect';
+
+export interface OcrWordItem {
+    id: string;
+    pageNumber: number;
+    text: string;
+    confidence: number;
+    tier: OcrConfidenceTier;
+}
+
 export interface OcrPageResult {
     pageNumber: number;
     text: string;
     source: 'ocr' | 'native';
+    confidence?: number;
+    words?: OcrWordItem[];
 }
 
 export interface PdfOcrResult {
@@ -43,6 +55,117 @@ export interface PdfOcrResult {
     ocrPageCount: number;
     nativePageCount: number;
     totalPages: number;
+}
+
+export function classifyOcrConfidence(confidence: number): OcrConfidenceTier {
+    if (!Number.isFinite(confidence)) return 'suspect';
+    if (confidence >= 85) return 'high';
+    if (confidence >= 65) return 'medium';
+    return 'suspect';
+}
+
+interface RawTesseractWord {
+    text?: unknown;
+    confidence?: unknown;
+}
+
+interface RawTesseractData {
+    text?: unknown;
+    confidence?: unknown;
+    words?: RawTesseractWord[];
+    blocks?: Array<{
+        paragraphs?: Array<{
+            lines?: Array<{
+                words?: RawTesseractWord[];
+            }>;
+        }>;
+    }>;
+}
+
+/**
+ * Extracts word-level OCR items with confidence tiers from Tesseract.js v7 blocks
+ * (or legacy words array), falling back gracefully to whitespace tokens with page confidence.
+ */
+export function extractOcrWordsFromData(data: unknown, pageNumber: number): OcrWordItem[] {
+    if (!data || typeof data !== 'object') return [];
+    const raw = data as RawTesseractData;
+    const rawWords: RawTesseractWord[] = [];
+
+    if (Array.isArray(raw.blocks)) {
+        for (const block of raw.blocks) {
+            if (!Array.isArray(block?.paragraphs)) continue;
+            for (const para of block.paragraphs) {
+                if (!Array.isArray(para?.lines)) continue;
+                for (const line of para.lines) {
+                    if (!Array.isArray(line?.words)) continue;
+                    for (const w of line.words) {
+                        rawWords.push(w);
+                    }
+                }
+            }
+        }
+    }
+
+    if (rawWords.length === 0 && Array.isArray(raw.words)) {
+        for (const w of raw.words) {
+            rawWords.push(w);
+        }
+    }
+
+    const fallbackConf = typeof raw.confidence === 'number' && Number.isFinite(raw.confidence)
+        ? Math.max(0, Math.min(100, Math.round(raw.confidence)))
+        : 80;
+
+    if (rawWords.length === 0 && typeof raw.text === 'string' && raw.text.trim()) {
+        const tokens = raw.text.trim().split(/\s+/).filter(Boolean);
+        return tokens.map((token, idx) => ({
+            id: `p${pageNumber}-w${idx}`,
+            pageNumber,
+            text: token,
+            confidence: fallbackConf,
+            tier: classifyOcrConfidence(fallbackConf),
+        }));
+    }
+
+    const out: OcrWordItem[] = [];
+    for (const rw of rawWords) {
+        const text = typeof rw?.text === 'string' ? rw.text.trim() : '';
+        if (!text) continue;
+        const conf =
+            typeof rw.confidence === 'number' && Number.isFinite(rw.confidence)
+                ? Math.max(0, Math.min(100, Math.round(rw.confidence)))
+                : fallbackConf;
+        out.push({
+            id: `p${pageNumber}-w${out.length}`,
+            pageNumber,
+            text,
+            confidence: conf,
+            tier: classifyOcrConfidence(conf),
+        });
+    }
+    return out;
+}
+
+/**
+ * Reconstructs combined OCR text across all pages applying user word-level overrides.
+ */
+export function rebuildTextFromOcrWords(
+    pages: OcrPageResult[],
+    overrides: Record<string, string>
+): string {
+    return pages
+        .map((page) => {
+            const pageBody =
+                page.words && page.words.length > 0
+                    ? page.words
+                          .map((w) => (w.id in overrides ? overrides[w.id] : w.text))
+                          .filter((t) => t.trim().length > 0)
+                          .join(' ')
+                    : page.text;
+            return pages.length > 1 ? `--- صفحة ${page.pageNumber} ---\n${pageBody}` : pageBody;
+        })
+        .join('\n\n')
+        .trim();
 }
 
 const NATIVE_TEXT_MIN_LENGTH = 25;
@@ -303,9 +426,15 @@ export async function runPdfOcr(
         recognize: (
             image: HTMLCanvasElement,
             options?: { pdfTitle?: string },
-            output?: { text?: boolean; pdf?: boolean }
+            output?: { text?: boolean; blocks?: boolean; pdf?: boolean }
         ) => Promise<{
-            data: { text?: string; confidence?: number; pdf?: number[] | Uint8Array | null };
+            data: {
+                text?: string;
+                confidence?: number;
+                pdf?: number[] | Uint8Array | null;
+                words?: RawTesseractWord[];
+                blocks?: RawTesseractData['blocks'];
+            };
         }>;
         terminate: () => Promise<unknown>;
     }
@@ -505,7 +634,7 @@ export async function runPdfOcr(
                     worker.recognize(
                         canvas,
                         { pdfTitle: 'Ri88 OCR Document' },
-                        { text: true, pdf: generateSearchablePdf }
+                        { text: true, blocks: true, pdf: generateSearchablePdf }
                     )
                 );
                 if (disposed || signal?.aborted) throw createAbortError();
@@ -522,7 +651,7 @@ export async function runPdfOcr(
                                 worker.recognize(
                                     smoothedCanvas,
                                     { pdfTitle: 'Ri88 OCR Document' },
-                                    { text: true, pdf: generateSearchablePdf }
+                                    { text: true, blocks: true, pdf: generateSearchablePdf }
                                 )
                             );
                             if (disposed || signal?.aborted) throw createAbortError();
@@ -543,11 +672,19 @@ export async function runPdfOcr(
                 }
 
                 const recognizedText = (recognition.data.text ?? '').trim();
+                const finalConfidence =
+                    typeof recognition.data.confidence === 'number' &&
+                    Number.isFinite(recognition.data.confidence)
+                        ? Math.max(0, Math.min(100, Math.round(recognition.data.confidence)))
+                        : undefined;
+                const words = extractOcrWordsFromData(recognition.data, pageNumber);
                 ocrPageCount++;
                 pageResults.push({
                     pageNumber,
                     text: recognizedText,
                     source: 'ocr',
+                    confidence: finalConfidence,
+                    words,
                 });
 
                 if (outDoc && recognition.data.pdf) {

@@ -71,7 +71,7 @@ test.describe('Tier 1 — Ri88 PDF Studio Hub, SEO & All 13 New + Enhanced PDF T
     await expect(page.getByText(/الأدوات المتقدمة/).first()).toBeVisible();
 
     // All 25 PDF tool links present
-    expect(PDF_STUDIO_SLUGS.length).toBe(25);
+    expect(PDF_STUDIO_SLUGS.length).toBe(27);
     for (const slug of PDF_STUDIO_SLUGS) {
       await expect(
         page.locator(`a[href="/tools/${slug}"]`).first(),
@@ -166,7 +166,7 @@ test.describe('Tier 1 — Ri88 PDF Studio Hub, SEO & All 13 New + Enhanced PDF T
     request,
     page,
   }) => {
-    expect(NEW_PDF_SLUGS.length).toBe(13);
+    expect(NEW_PDF_SLUGS.length).toBe(15);
 
     await Promise.all(
       NEW_PDF_SLUGS.map(async (slug) => {

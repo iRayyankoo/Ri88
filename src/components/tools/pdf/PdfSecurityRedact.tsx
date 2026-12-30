@@ -13,12 +13,14 @@ import {
     KeyRound,
     Loader2,
     Lock,
+    Paperclip,
     Plus,
     Save,
     ShieldAlert,
     ShieldCheck,
     Tag,
     Trash2,
+    Type,
     Unlock,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,6 +38,12 @@ import { PdfPagePreview } from './PdfPagePreview';
 import { usePipelineIncoming, type PdfPipelineFile } from '@/context/PdfPipelineContext';
 import { getPdfInfo } from '@/lib/tools/pdf';
 import { loadPdfJsDocument } from '@/lib/tools/pdfClient';
+import {
+    inspectPdfFontsAndAttachments,
+    stripPdfAttachments,
+    type PdfAttachmentInfo,
+    type PdfFontInfo,
+} from '@/lib/tools/pdfCraft';
 import {
     hasPdfHeader,
     inspectPdfMetadata,
@@ -1628,6 +1636,8 @@ function PdfMetadataTool() {
     const [processingMode, setProcessingMode] = useState<'edit' | 'scrub' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [result, setResult] = useState<MetadataResultState | null>(null);
+    const [fonts, setFonts] = useState<PdfFontInfo[]>([]);
+    const [attachments, setAttachments] = useState<PdfAttachmentInfo[]>([]);
 
     const populateFormFromInfo = (info: PdfMetadataInfo) => {
         setTitle(info.title ?? '');
@@ -1643,12 +1653,21 @@ function PdfMetadataTool() {
         setProcessingMode(null);
         setError(null);
         setResult(null);
+        setFonts([]);
+        setAttachments([]);
         try {
             const info = await inspectPdfMetadata(bytes);
+            if (seq !== uploadSeqRef.current) return;
+            const extras = await inspectPdfFontsAndAttachments(bytes).catch(() => ({
+                fonts: [] as PdfFontInfo[],
+                attachments: [] as PdfAttachmentInfo[],
+            }));
             if (seq !== uploadSeqRef.current) return;
             setFileBytes(bytes);
             setFileName(name);
             setInspected(info);
+            setFonts(extras.fonts);
+            setAttachments(extras.attachments);
             populateFormFromInfo(info);
         } catch (err: unknown) {
             if (seq !== uploadSeqRef.current) return;
@@ -1656,6 +1675,8 @@ function PdfMetadataTool() {
             setFileBytes(null);
             setFileName('');
             setInspected(null);
+            setFonts([]);
+            setAttachments([]);
             setError(msg);
             toast.error(msg);
         }
@@ -1680,14 +1701,23 @@ function PdfMetadataTool() {
         setProcessingMode(null);
         setError(null);
         setResult(null);
+        setFonts([]);
+        setAttachments([]);
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
             if (seq !== uploadSeqRef.current) return;
             const info = await inspectPdfMetadata(bytes);
             if (seq !== uploadSeqRef.current) return;
+            const extras = await inspectPdfFontsAndAttachments(bytes).catch(() => ({
+                fonts: [] as PdfFontInfo[],
+                attachments: [] as PdfAttachmentInfo[],
+            }));
+            if (seq !== uploadSeqRef.current) return;
             setFileBytes(bytes);
             setFileName(file.name);
             setInspected(info);
+            setFonts(extras.fonts);
+            setAttachments(extras.attachments);
             populateFormFromInfo(info);
         } catch (err: unknown) {
             if (seq !== uploadSeqRef.current) return;
@@ -1695,8 +1725,48 @@ function PdfMetadataTool() {
             setFileBytes(null);
             setFileName('');
             setInspected(null);
+            setFonts([]);
+            setAttachments([]);
             setError(msg);
             toast.error(msg);
+        }
+    };
+
+    const handleStripAttachments = async () => {
+        if (!fileBytes || !inspected) return;
+        const seq = uploadSeqRef.current;
+        setProcessingMode('scrub');
+        setError(null);
+        try {
+            const outBytes = await stripPdfAttachments(fileBytes);
+            if (seq !== uploadSeqRef.current) return;
+            const afterInfo = await inspectPdfMetadata(outBytes);
+            const afterExtras = await inspectPdfFontsAndAttachments(outBytes).catch(() => ({
+                fonts,
+                attachments: [] as PdfAttachmentInfo[],
+            }));
+            if (seq !== uploadSeqRef.current) return;
+            const outName = `no_attachments_${getBaseFilename(fileName)}.pdf`;
+            setFileBytes(outBytes);
+            setAttachments(afterExtras.attachments);
+            setResult({
+                bytes: outBytes,
+                filename: outName,
+                mode: 'edit',
+                before: inspected,
+                after: afterInfo,
+            });
+            downloadUint8Array(outBytes, outName);
+            toast.success('تمت إزالة جميع المرفقات المضمّنة وتحميل الملف بنجاح');
+        } catch (err: unknown) {
+            if (seq !== uploadSeqRef.current) return;
+            const msg = toArabicErrorMessage(err, 'تعذّر إزالة المرفقات المضمّنة');
+            setError(msg);
+            toast.error(msg);
+        } finally {
+            if (seq === uploadSeqRef.current) {
+                setProcessingMode(null);
+            }
         }
     };
 
@@ -1706,6 +1776,8 @@ function PdfMetadataTool() {
         setFileBytes(null);
         setFileName('');
         setInspected(null);
+        setFonts([]);
+        setAttachments([]);
         setTitle('');
         setAuthor('');
         setSubject('');
@@ -2002,6 +2074,109 @@ function PdfMetadataTool() {
                                         </tr>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+
+                        <div
+                            className="grid grid-cols-1 md:grid-cols-2 gap-3"
+                            data-testid="pdf-fonts-attachments-panel"
+                        >
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-xs font-black font-cairo text-text-primary flex items-center gap-1.5">
+                                        <Type className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+                                        <span>الخطوط المستخدمة ({fonts.length})</span>
+                                    </h3>
+                                </div>
+                                {fonts.length === 0 ? (
+                                    <p className="text-[11px] text-text-muted">
+                                        لم يتم العثور على خطوط نصية مسجّلة في صفحات الملف.
+                                    </p>
+                                ) : (
+                                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                                        {fonts.map((font) => (
+                                            <div
+                                                key={`${font.name}-${font.subtype}`}
+                                                className="px-2.5 py-1.5 rounded-lg bg-surface-raised border border-border-subtle flex items-center justify-between gap-2 text-[11px]"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="font-mono font-bold text-text-primary truncate" dir="ltr">
+                                                        {font.name}
+                                                    </p>
+                                                    <p className="text-[10px] text-text-muted">
+                                                        {font.subtype} • {font.pages.length} صفحة
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                                        font.embedded
+                                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                    }`}
+                                                >
+                                                    {font.embedded ? 'مضمّن' : 'غير مضمّن'}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-xs font-black font-cairo text-text-primary flex items-center gap-1.5">
+                                        <Paperclip className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+                                        <span>المرفقات المضمّنة ({attachments.length})</span>
+                                    </h3>
+                                    {attachments.length > 0 && (
+                                        <button
+                                            type="button"
+                                            disabled={processingMode !== null}
+                                            onClick={handleStripAttachments}
+                                            className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer disabled:opacity-40"
+                                            data-testid="pdf-strip-attachments"
+                                        >
+                                            إزالة كل المرفقات
+                                        </button>
+                                    )}
+                                </div>
+                                {attachments.length === 0 ? (
+                                    <p className="text-[11px] text-text-muted">
+                                        لا توجد ملفات مرفقة مخفية داخل هذا المستند.
+                                    </p>
+                                ) : (
+                                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                                        {attachments.map((att) => (
+                                            <div
+                                                key={att.id}
+                                                className="px-2.5 py-1.5 rounded-lg bg-surface-raised border border-border-subtle flex items-center justify-between gap-2 text-[11px]"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="font-mono font-bold text-text-primary truncate" dir="ltr">
+                                                        {att.name}
+                                                    </p>
+                                                    <p className="text-[10px] text-text-muted font-mono">
+                                                        {formatBytes(att.size)}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        downloadUint8Array(
+                                                            att.bytes,
+                                                            att.name,
+                                                            att.mimeType || 'application/octet-stream'
+                                                        )
+                                                    }
+                                                    className="px-2 py-1 rounded-md bg-brand-primary/10 text-brand-primary font-bold hover:bg-brand-primary/20 cursor-pointer shrink-0 flex items-center gap-1"
+                                                >
+                                                    <Download className="w-3 h-3" />
+                                                    <span>تحميل</span>
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </div>
 

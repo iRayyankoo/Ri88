@@ -13,7 +13,14 @@ import {
     renderSanitizedHtmlPreview,
     type MarkupInputMode,
 } from '@/lib/tools/pdfAdvanced';
-import { runPdfOcr, type OcrLanguage, type OcrProgress, type PdfOcrResult } from '@/lib/tools/pdfOcr';
+import {
+    rebuildTextFromOcrWords,
+    runPdfOcr,
+    type OcrLanguage,
+    type OcrProgress,
+    type OcrWordItem,
+    type PdfOcrResult,
+} from '@/lib/tools/pdfOcr';
 import { UTF8_BOM } from '@/lib/tools/spreadsheet';
 import { usePipelineIncoming } from '@/context/PdfPipelineContext';
 import {
@@ -67,8 +74,54 @@ function PdfOcrTool() {
     const [progress, setProgress] = useState<OcrProgress | null>(null);
     const [result, setResult] = useState<PdfOcrResult | null>(null);
     const [editableText, setEditableText] = useState('');
+    const [wordOverrides, setWordOverrides] = useState<Record<string, string>>({});
+    const [activeWordId, setActiveWordId] = useState<string | null>(null);
+    const [verifyFilter, setVerifyFilter] = useState<'all' | 'suspect'>('all');
 
     const abortRef = useRef<AbortController | null>(null);
+
+    const allOcrWords = useMemo<OcrWordItem[]>(() => {
+        if (!result) return [];
+        const out: OcrWordItem[] = [];
+        for (const page of result.pages) {
+            if (page.words && page.words.length > 0) {
+                for (const w of page.words) out.push(w);
+            }
+        }
+        return out;
+    }, [result]);
+
+    const suspectWords = useMemo(
+        () => allOcrWords.filter((w) => w.tier !== 'high' && !(w.id in wordOverrides)),
+        [allOcrWords, wordOverrides]
+    );
+
+    const visibleVerifyWords = useMemo(
+        () => (verifyFilter === 'suspect' ? allOcrWords.filter((w) => w.tier !== 'high') : allOcrWords),
+        [allOcrWords, verifyFilter]
+    );
+
+    const activeWord = useMemo(
+        () => allOcrWords.find((w) => w.id === activeWordId) ?? null,
+        [allOcrWords, activeWordId]
+    );
+
+    const handleWordCorrection = (wordId: string, nextValue: string) => {
+        if (!result) return;
+        const nextOverrides = { ...wordOverrides, [wordId]: nextValue };
+        setWordOverrides(nextOverrides);
+        setEditableText(rebuildTextFromOcrWords(result.pages, nextOverrides));
+    };
+
+    const handleJumpNextSuspect = () => {
+        if (suspectWords.length === 0) {
+            toast.success('تمت مراجعة جميع الكلمات المشكوك فيها');
+            return;
+        }
+        const currIdx = suspectWords.findIndex((w) => w.id === activeWordId);
+        const nextWord = suspectWords[(currIdx + 1) % suspectWords.length];
+        setActiveWordId(nextWord.id);
+    };
 
     useEffect(() => {
         return () => {
@@ -89,6 +142,8 @@ function PdfOcrTool() {
             setRangeStr('');
             setResult(null);
             setEditableText('');
+            setWordOverrides({});
+            setActiveWordId(null);
         } catch {
             toast.error('تعذر قراءة ملف PDF — تأكد أن الملف سليم وغير مشفّر');
             throw new Error('INVALID_PDF');
@@ -128,6 +183,8 @@ function PdfOcrTool() {
         setRunning(true);
         setResult(null);
         setEditableText('');
+        setWordOverrides({});
+        setActiveWordId(null);
         setProgress({
             stage: 'init',
             pageNumber: targetPages?.[0] ?? 1,
@@ -191,6 +248,116 @@ function PdfOcrTool() {
                                 </span>
                             </div>
                         </div>
+
+                        {allOcrWords.length > 0 && (
+                            <div
+                                className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-3"
+                                data-testid="ocr-verify-panel"
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="space-y-0.5">
+                                        <span className="text-xs font-black font-cairo text-text-primary block">
+                                            مراجعة الكلمات بثقة المحرك (OCR Verify)
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+                                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                                عالية ≥85%
+                                            </span>
+                                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                                متوسطة 65–84%
+                                            </span>
+                                            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                                                مشكوك فيها &lt;65% ({suspectWords.length})
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setVerifyFilter((prev) => (prev === 'all' ? 'suspect' : 'all'))
+                                            }
+                                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-border-subtle bg-surface-raised text-text-primary hover:border-brand-primary/40 cursor-pointer"
+                                        >
+                                            {verifyFilter === 'all' ? 'إظهار المشكوك فقط' : 'إظهار الكل'}
+                                        </button>
+                                        <ToolButton
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={handleJumpNextSuspect}
+                                            data-testid="ocr-verify-next-suspect"
+                                        >
+                                            <span>التالي المشكوك فيه</span>
+                                        </ToolButton>
+                                    </div>
+                                </div>
+
+                                {activeWord && (
+                                    <div className="p-2.5 rounded-lg bg-brand-primary/5 border border-brand-primary/25 flex flex-wrap items-center gap-2">
+                                        <span className="text-[11px] font-bold text-text-muted">
+                                            تصحيح كلمة (صفحة {activeWord.pageNumber} • ثقة {activeWord.confidence}%):
+                                        </span>
+                                        <ToolInput
+                                            value={
+                                                activeWord.id in wordOverrides
+                                                    ? wordOverrides[activeWord.id]
+                                                    : activeWord.text
+                                            }
+                                            onChange={(e) =>
+                                                handleWordCorrection(activeWord.id, e.target.value)
+                                            }
+                                            dir="auto"
+                                            className="flex-1 min-w-[140px] py-1 text-xs"
+                                            data-testid="ocr-verify-word-input"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveWordId(null)}
+                                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-primary text-white cursor-pointer"
+                                        >
+                                            تم
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div
+                                    className="max-h-36 overflow-y-auto p-2 rounded-lg bg-surface-raised border border-border-subtle flex flex-wrap gap-1.5"
+                                    dir="auto"
+                                >
+                                    {visibleVerifyWords.slice(0, 250).map((word) => {
+                                        const isEdited = word.id in wordOverrides;
+                                        const display = isEdited ? wordOverrides[word.id] : word.text;
+                                        const isSelected = activeWordId === word.id;
+                                        const colorCls = isEdited
+                                            ? 'bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-200'
+                                            : word.tier === 'high'
+                                              ? 'bg-emerald-500/10 border-emerald-500/25 text-text-primary'
+                                              : word.tier === 'medium'
+                                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-900 dark:text-amber-200'
+                                                : 'bg-rose-500/15 border-rose-500/40 text-rose-900 dark:text-rose-200';
+                                        return (
+                                            <button
+                                                key={word.id}
+                                                type="button"
+                                                title={`ثقة ${word.confidence}% — انقر للتعديل`}
+                                                onClick={() => setActiveWordId(word.id)}
+                                                className={`px-2 py-0.5 rounded-md border text-[11px] font-bold transition-all cursor-pointer ${colorCls} ${
+                                                    isSelected ? 'ring-2 ring-brand-primary' : ''
+                                                }`}
+                                            >
+                                                {display}
+                                            </button>
+                                        );
+                                    })}
+                                    {visibleVerifyWords.length === 0 && (
+                                        <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">
+                                            لا توجد كلمات منخفضة الثقة — دقة ممتازة!
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
 
                         {result.searchablePdfBytes && (
                             <div className="p-3.5 rounded-xl bg-surface-base border border-border-subtle space-y-3">

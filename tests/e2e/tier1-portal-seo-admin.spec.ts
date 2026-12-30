@@ -172,7 +172,7 @@ test.describe('Tier 1 — Portal Shell, SEO, AdSense, PWA & admin.ri88.org Contr
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).not.toContain(LEGACY_DEPRECATED_DOMAIN);
     const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-    expect(locs.length).toBe(169);
+    expect(locs.length).toBe(171);
     for (const loc of locs) {
       expect(loc.startsWith('https://www.ri88.org')).toBe(true);
     }

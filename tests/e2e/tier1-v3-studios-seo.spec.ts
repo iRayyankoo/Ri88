@@ -439,7 +439,7 @@ test.describe('Tier 1 — Ri88 Tools 3.0 Hub Studios, SEO, Bento & Bundle Isolat
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).not.toContain(LEGACY_DEPRECATED_DOMAIN);
     const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-    expect(locs.length).toBe(169);
+    expect(locs.length).toBe(171);
     for (const studioRoute of NEW_HUB_STUDIO_ROUTES) {
       expect(locs).toContain(`https://www.ri88.org${studioRoute}`);
     }

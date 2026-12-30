@@ -3,7 +3,7 @@ import { tools } from '@/data/tools';
 import { ALL_PDF_STUDIO_SLUGS, PDF_STUDIO_GROUPS } from './studioGroups';
 
 describe('PDF Studio Hub (/tools/pdf) 5-Group Taxonomy', () => {
-    it('defines exactly 5 Arabic groups with the expected sizes (6 + 5 + 4 + 6 + 4 = 25)', () => {
+    it('defines exactly 5 Arabic groups with the expected sizes (7 + 6 + 4 + 6 + 4 = 27)', () => {
         expect(PDF_STUDIO_GROUPS).toHaveLength(5);
         expect(PDF_STUDIO_GROUPS.map((g) => g.id)).toEqual([
             'organize',
@@ -12,19 +12,19 @@ describe('PDF Studio Hub (/tools/pdf) 5-Group Taxonomy', () => {
             'convert-ocr',
             'advanced',
         ]);
-        expect(PDF_STUDIO_GROUPS.map((g) => g.toolIds.length)).toEqual([6, 5, 4, 6, 4]);
-        expect(ALL_PDF_STUDIO_SLUGS).toHaveLength(25);
+        expect(PDF_STUDIO_GROUPS.map((g) => g.toolIds.length)).toEqual([7, 6, 4, 6, 4]);
+        expect(ALL_PDF_STUDIO_SLUGS).toHaveLength(27);
     });
 
-    it('covers all 25 catalog PDF tools with zero duplicates and zero missing slugs', () => {
+    it('covers all 27 catalog PDF tools with zero duplicates and zero missing slugs', () => {
         const catalogPdfSlugs = tools
             .filter((t) => !t.hidden && t.cat === 'pdf')
             .map((t) => t.id);
 
-        expect(catalogPdfSlugs).toHaveLength(25);
+        expect(catalogPdfSlugs).toHaveLength(27);
 
         const groupSlugSet = new Set(ALL_PDF_STUDIO_SLUGS);
-        expect(groupSlugSet.size).toBe(25);
+        expect(groupSlugSet.size).toBe(27);
 
         for (const slug of catalogPdfSlugs) {
             expect(groupSlugSet.has(slug), `Missing PDF tool "${slug}" in PDF_STUDIO_GROUPS`).toBe(true);

@@ -287,7 +287,7 @@ test.describe('Tier 4 — Real-World User Workloads & Exhaustive 159-Tool Catalo
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     const sitemapXml = await sitemapRes.text();
-    expect(SURVIVING_SLUGS.length).toBe(159);
+    expect(SURVIVING_SLUGS.length).toBe(161);
 
     for (const slug of SURVIVING_SLUGS) {
       expect(

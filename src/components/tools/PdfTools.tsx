@@ -69,6 +69,10 @@ const PdfAdvancedTools = dynamic(
     () => import('./pdf/PdfAdvancedTools').then((m) => m.PdfAdvancedTools),
     { loading: () => <PdfModuleLoader /> }
 );
+const PdfCraftTools = dynamic(
+    () => import('./pdf/PdfCraftTools').then((m) => m.PdfCraftTools),
+    { loading: () => <PdfModuleLoader /> }
+);
 
 interface ToolProps {
     toolId: string;
@@ -126,6 +130,10 @@ export default function PdfTools({ toolId }: ToolProps) {
             return <PdfAdvancedTools toolId="pdf-nup" />;
         case 'pdf-extract-images':
             return <PdfAdvancedTools toolId="pdf-extract-images" />;
+        case 'pdf-forms':
+            return <PdfCraftTools toolId="pdf-forms" />;
+        case 'pdf-bookmarks':
+            return <PdfCraftTools toolId="pdf-bookmarks" />;
         case 'dev-json-csv':
             return <ExcelCsvJsonConverter />;
         default:

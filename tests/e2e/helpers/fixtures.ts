@@ -48,6 +48,8 @@ export const NEW_PDF_SLUGS: readonly string[] = [
   'pdf-compare',
   'pdf-nup',
   'pdf-extract-images',
+  'pdf-forms',
+  'pdf-bookmarks',
 ] as const;
 
 export const PDF_STUDIO_SLUGS: readonly string[] = [
@@ -272,6 +274,8 @@ export const SURVIVING_SLUGS: readonly string[] = [
   'pdf-compare',
   'pdf-nup',
   'pdf-extract-images',
+  'pdf-forms',
+  'pdf-bookmarks',
   // business (3)
   'bus-margin',
   'bus-markup',
